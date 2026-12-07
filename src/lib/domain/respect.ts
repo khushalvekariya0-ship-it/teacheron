@@ -20,13 +20,13 @@ const LATIN = [
   // Hindi (Latin letters)
   "madarchod", "maderchod", "madharchod", "behenchod", "bhenchod", "benchod", "bhenchot", "chutiya", "chutia", "chutiye",
   "bhosdike", "bhosadike", "bhosdi", "bhosda", "bhosadi", "gandu", "harami", "haramkhor", "lund", "lauda", "lavda", "lawda", "loda",
-  "bsdk", "lodu",
+  "bsdk", "lodu", "bkl", "randwa", "bhadwa", "bhadwe", "bhadve", "kutiya", "kamina", "kamine", "kaminey", "chinal",
   // Gujarati (Latin letters)
   "bhosdina", "bhosadina", "bhosdino", "bhosdini",
 ];
 
 /** Phrases (words in order, single spaces): threats and the worst insults. */
-const PHRASES = ["kill yourself", "kill urself", "go die", "jaan se maar", "maa chod", "ma chod", "son of a bitch", "piece of shit"];
+const PHRASES = ["kill yourself", "kill urself", "go die", "jaan se maar", "maa chod", "ma chod", "son of a bitch", "piece of shit", "teri maa ki", "teri ma ki", "teri behen ki", "mc bc", "bc mc"];
 
 /** Written as patterns: the racial slur needs its double "g" (Niger, the country, is fine). */
 const RAW = ["n[i1!*]+g{2,}(?:er|a|ah|uh)s?"];
@@ -74,6 +74,9 @@ export function abusiveIn(...texts: (string | undefined | null)[]): AbuseCheck {
     if (!raw) continue;
     const text = normalise(raw);
     for (const re of [LATIN_RE, PHRASE_RE, SCRIPT_RE]) for (const m of text.matchAll(re)) matches.push(m[0]);
+    // A word spelled out with spaces ("f u c k", "b h e n c h o d"): runs of three or more single letters are read joined up.
+    const spaced = text.replace(/(?<!\p{L})\p{L}(?:[\s.]+\p{L}(?!\p{L})){2,}/gu, (run) => run.replace(/[\s.]+/g, ""));
+    if (spaced !== text) for (const m of spaced.matchAll(LATIN_RE)) if (!matches.includes(m[0])) matches.push(m[0]);
   }
   return { found: matches.length > 0, matches };
 }

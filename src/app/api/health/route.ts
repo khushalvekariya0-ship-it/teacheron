@@ -1,23 +1,36 @@
-import { db } from "@/server/db";
+import { mdb } from "@/server/db";
 import { backendStatus } from "@/server/env";
 import { json } from "@/server/http";
 
 /*
- * GET /api/health — which backend services are connected, and whether the database answers and
- * has the migrations applied. Shows names of missing settings only, never their values.
+ * GET /api/health — which backend services are connected, and whether the database answers, is a
+ * replica set (transactions need one) and has its collections set up. Shows names of missing settings
+ * only, never their values.
  */
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const status = backendStatus();
-  let database: { ok: boolean; migrations?: string[]; error?: string } = { ok: false, error: "SUPABASE_DB_URL is not set" };
+  let database: { ok: boolean; replicaSet?: string | null; collections?: string[]; error?: string } = { ok: false, error: "MONGODB_URI is not set" };
   if (status.database) {
     try {
-      const rows = await db()`select version from public.schema_migrations order by version`;
-      database = { ok: true, migrations: rows.map((r) => String(r.version)) };
-    } catch (e) {
-      const msg = (e as Error).message ?? "";
-      database = { ok: false, error: /schema_migrations/.test(msg) ? "Connected, but migrations haven't been applied — run npm run db:migrate" : "Can't connect — check SUPABASE_DB_URL" };
+      const d = await mdb();
+      const hello = await d.admin().command({ hello: 1 });
+      const collections = (await d.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name).sort();
+      const replicaSet = typeof hello.setName === "string" ? hello.setName : null;
+      const setUp = collections.includes("schema_info") && collections.includes("users");
+      database = {
+        ok: !!replicaSet && setUp,
+        replicaSet,
+        collections,
+        ...(!setUp
+          ? { error: "Connected, but the database hasn't been set up — run npm run db:migrate" }
+          : !replicaSet
+            ? { error: "Connected, but MongoDB isn't a replica set, so transactions won't work — see docs/MONGODB_SETUP.md" }
+            : {}),
+      };
+    } catch {
+      database = { ok: false, error: "Can't connect — check MONGODB_URI" };
     }
   }
   return json({

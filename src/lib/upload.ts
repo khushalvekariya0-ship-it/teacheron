@@ -1,11 +1,9 @@
 "use client";
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-
 /*
  * File uploads from the browser. The server checks who is uploading what and returns a one-time
- * signed URL (POST /api/uploads); the file then goes straight to Supabase Storage with the public
- * key — no secret ever reaches the browser, and the signed URL only allows that one file.
+ * signed upload token (POST /api/uploads); the file is then sent with it (PUT /api/storage/upload),
+ * and the token only allows that one file.
  */
 
 export type UploadKind = "video" | "verification" | "messages" | "disputes" | "requirements" | "homework";
@@ -19,15 +17,6 @@ export interface UploadedFile {
   publicUrl: string | null;
 }
 
-let client: SupabaseClient | null = null;
-function storageClient(): SupabaseClient | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  client ??= createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-  return client;
-}
-
 const TYPE_BY_EXT: Record<string, string> = {
   pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", heic: "image/heic", txt: "text/plain",
   doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
@@ -38,8 +27,6 @@ export function fileType(file: File): string {
 }
 
 export async function uploadFile(kind: UploadKind, file: File): Promise<{ ok: true; file: UploadedFile } | { ok: false; error: string }> {
-  const storage = storageClient();
-  if (!storage) return { ok: false, error: "File uploads aren't connected yet." };
   const type = fileType(file);
   let ticket: { ok?: boolean; error?: string; bucket?: string; path?: string; token?: string; publicUrl?: string | null } | null = null;
   try {
@@ -54,8 +41,15 @@ export async function uploadFile(kind: UploadKind, file: File): Promise<{ ok: tr
     return { ok: false, error: "We couldn't reach the server. Check your connection and try again." };
   }
   if (!ticket?.ok || !ticket.bucket || !ticket.path || !ticket.token) return { ok: false, error: ticket?.error ?? "The upload couldn't start. Please try again." };
-  const { error } = await storage.storage.from(ticket.bucket).uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: type });
-  if (error) return { ok: false, error: "The upload didn't finish. Check your connection and try again." };
+  try {
+    const put = await fetch(`/api/storage/upload?token=${encodeURIComponent(ticket.token)}`, { method: "PUT", headers: { "Content-Type": type }, credentials: "same-origin", body: file });
+    if (!put.ok) {
+      const body = (await put.json().catch(() => null)) as { error?: string } | null;
+      return { ok: false, error: body?.error ?? "The upload didn't finish. Check your connection and try again." };
+    }
+  } catch {
+    return { ok: false, error: "The upload didn't finish. Check your connection and try again." };
+  }
   return { ok: true, file: { name: file.name, sizeKb: Math.max(1, Math.ceil(file.size / 1024)), path: ticket.path, publicUrl: ticket.publicUrl ?? null } };
 }
 

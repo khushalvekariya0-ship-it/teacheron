@@ -103,7 +103,25 @@ const MIN_IMAGE_PX = 32;
 const SNAP_CHUNK = 18_000;
 const HISTORY_LIMIT = 60;
 const MAX_POINTS = 6000;
-const STORAGE_PREFIX = `${(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "")}/storage/v1/object/sign/private-files/classroom/`;
+// Pictures the server stored for a class come as signed links to its own file route (src/server/media.ts,
+// signedDownload): "/api/storage/file?token=<base64url JSON {p, exp}>.<signature>".
+const STORAGE_LINK = "/api/storage/file?token=";
+
+/**
+ * The private-files path a stored class picture's link points at ("classroom/<booking>/…"), or null for any
+ * other link. Only the server can check the signature; a forged link here just doesn't load.
+ */
+function classroomPathOf(url: string): string | null {
+  if (!url.startsWith(STORAGE_LINK) || url.length > 2000) return null;
+  try {
+    const body = decodeURIComponent(url.slice(STORAGE_LINK.length).split("&")[0]).split(".")[0];
+    const json = atob(body.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(body.length / 4) * 4, "="));
+    const p = (JSON.parse(json) as { p?: unknown }).p;
+    return typeof p === "string" && p.startsWith("classroom/") && !p.includes("..") ? p : null;
+  } catch {
+    return null;
+  }
+}
 
 const HANDLES = [
   { k: "nw", fx: 0, fy: 0, cursor: "nwse-resize" },
@@ -130,7 +148,7 @@ function cleanStroke(raw: unknown): Stroke | null {
 function cleanStrokeBody(s: Record<string, unknown>): Stroke | null {
   if (typeof s.id !== "string" || s.id.length > 160) return null;
   if (s.tool === "image") {
-    if (typeof s.url !== "string" || !s.url.startsWith(STORAGE_PREFIX) || s.url.length > 2000) return null;
+    if (typeof s.url !== "string" || !classroomPathOf(s.url)) return null;
     if (![s.x, s.y].every((v) => finite(v)) || ![s.w, s.h].every((v) => finite(v, 0, 10))) return null;
     return { id: s.id, tool: "image", url: s.url, x: s.x as number, y: s.y as number, w: s.w as number, h: s.h as number, sar: finite(s.sar, 0, 1000) ? s.sar : undefined };
   }
@@ -730,7 +748,7 @@ export function MeetingWhiteboard({
           const st = cleanStroke(msg.stroke);
           if (!st || !mayDraw(participant, fromHost)) return;
           // A student's picture must be one the server stored (after reading it) for this lesson, and theirs.
-          if (st.tool === "image" && !fromHost && (!st.url?.startsWith(`${STORAGE_PREFIX}${bookingId}/`) || !strokeOwnedBy(st, participant?.identity))) return;
+          if (st.tool === "image" && !fromHost && (!classroomPathOf(st.url ?? "")?.startsWith(`classroom/${bookingId}/`) || !strokeOwnedBy(st, participant?.identity))) return;
           if (strokesRef.current.some((x) => x.id === st.id)) return;
           strokesRef.current.push(st);
           rebaseHistory((list) => (list.some((x) => x.id === st.id) ? list : [...list, st]));

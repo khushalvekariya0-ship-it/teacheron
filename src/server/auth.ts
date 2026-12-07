@@ -1,7 +1,7 @@
 import "server-only";
-import type { User as AuthUser } from "@supabase/supabase-js";
 import type { User } from "@/lib/types";
-import { db } from "./db";
+import { db, nowIso } from "./db";
+import { configuredProviders, type AuthUser } from "./local-auth";
 import { env } from "./env";
 import { after } from "next/server";
 import { emailNotifications } from "./notify-email";
@@ -19,8 +19,8 @@ export function safePath(raw: unknown, fallback = "/dashboard"): string {
 }
 
 /**
- * The account row for a Supabase sign-in. The database trigger creates it at sign-up; this covers
- * sign-ins that predate the trigger (same rules: only learner and tutor roles can be self-assigned).
+ * The account row for a sign-in. It is created with the sign-in (local-auth.ts); this covers a sign-in
+ * whose row is missing (same rules: only learner and tutor roles can be self-assigned).
  */
 export async function ensureAccount(au: AuthUser): Promise<User | null> {
   const existing = await accountById(au.id);
@@ -32,10 +32,11 @@ export async function ensureAccount(au: AuthUser): Promise<User | null> {
   const full = String(meta.full_name ?? meta.name ?? "").trim();
   const first = String(meta.first_name ?? full.split(" ")[0] ?? "").slice(0, 60);
   const last = String(meta.last_name ?? full.split(" ").slice(1).join(" ") ?? "").slice(0, 60);
-  await db()`
-    insert into public.users (id, role, first_name, last_name, email, email_verified, needs_role)
-    values (${au.id}, ${role}, ${first}, ${last}, ${(au.email ?? "").toLowerCase()}, ${!!au.email_confirmed_at}, ${needsRole})
-    on conflict (id) do nothing`;
+  const row = {
+    id: au.id, role, first_name: first, last_name: last, email: (au.email ?? "").toLowerCase(), email_verified: !!au.email_confirmed_at, needs_role: needsRole,
+    timezone: "America/New_York", created_at: nowIso(), status: "active", mfa_enabled: false, tutor_id: null, trusted_identities: [], pending_link: null,
+  };
+  await (await db()).updateOne("users", { _id: au.id }, { $setOnInsert: row }, { upsert: true });
   return accountById(au.id);
 }
 
@@ -48,47 +49,36 @@ export function deviceLabel(request: Request): string {
 
 export async function recordLogin(userId: string, success: boolean, request: Request) {
   const id = `le_${globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
-  await db()`insert into public.login_events (id, user_id, device, success) values (${id}, ${userId}, ${deviceLabel(request)}, ${success})`;
-  if (success) await db()`update public.users set last_login_at = now() where id = ${userId}`;
+  const d = await db();
+  await d.insertOne("login_events", { _id: id, id, user_id: userId, device: deviceLabel(request), success, at: nowIso() });
+  if (success) await d.updateOne("users", { id: userId }, { $set: { last_login_at: nowIso() } });
 }
 
 export async function recordFailedLogin(email: string, request: Request) {
-  const [u] = await db()`select id from public.users where lower(email) = ${email.toLowerCase()}`;
+  const u = await (await db()).findOne("users", { email: email.toLowerCase() }, { projection: { id: 1 } });
   if (u) await recordLogin(String(u.id), false, request);
 }
 
-/** Sign-in providers switched on in the Supabase dashboard (Authentication → Providers). */
-let providerCache: { at: number; list: string[] } | null = null;
+/** Sign-in providers whose settings are filled in (GOOGLE_CLIENT_ID …, see .env.example). */
 export async function enabledProviders(): Promise<string[]> {
-  if (!env.supabaseUrl || !env.supabaseAnonKey) return [];
-  if (providerCache && Date.now() - providerCache.at < 5 * 60_000) return providerCache.list;
-  try {
-    const res = await fetch(`${env.supabaseUrl}/auth/v1/settings`, { headers: { apikey: env.supabaseAnonKey }, cache: "no-store" });
-    const body = (await res.json()) as { external?: Record<string, boolean> };
-    const list = ["google", "facebook", "apple", "azure"].filter((p) => body.external?.[p]);
-    providerCache = { at: Date.now(), list };
-    return list;
-  } catch {
-    return [];
-  }
+  return env.mongoUri ? configuredProviders() : [];
 }
 
 const rid = (prefix: string) => `${prefix}_${globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
 /** An audit-log entry for account-security events handled outside the domain actions. */
 export async function auditDirect(actorId: string, action: string, targetType: string, targetId: string, meta?: Record<string, unknown>) {
-  await db()`insert into public.audit_logs (id, actor_id, action, target_type, target_id, meta, created_at)
-             values (${rid("aud")}, ${actorId}, ${action}, ${targetType}, ${targetId}, ${meta ? db().json(meta as never) : null}, now())`;
+  const id = rid("aud");
+  await (await db()).insertOne("audit_logs", { _id: id, id, actor_id: actorId, action, target_type: targetType, target_id: targetId, meta: meta ?? null, created_at: nowIso() });
 }
 
 /** A security notice (in-app and by email), for account events handled outside the domain actions. Route handlers only. */
 export async function notifyDirect(userId: string, n: { title: string; body: string; href?: string }, origin?: string) {
   const id = rid("ntf");
-  await db()`insert into public.notifications (id, user_id, type, title, body, href, created_at, read)
-             values (${id}, ${userId}, 'security', ${n.title}, ${n.body}, ${n.href ?? null}, now(), false)`;
+  await (await db()).insertOne("notifications", { _id: id, id, user_id: userId, type: "security", title: n.title, body: n.body, href: n.href ?? null, created_at: nowIso(), read: false });
   after(() => emailNotifications([{ id, userId, type: "security", title: n.title, body: n.body, href: n.href, createdAt: new Date().toISOString(), read: false }], origin));
 }
 
 export async function setMfaFlag(userId: string, on: boolean) {
-  await db()`update public.users set mfa_enabled = ${on} where id = ${userId} and mfa_enabled is distinct from ${on}`;
+  await (await db()).updateOne("users", { id: userId, mfa_enabled: { $ne: on } }, { $set: { mfa_enabled: on } });
 }

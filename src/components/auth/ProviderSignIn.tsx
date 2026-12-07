@@ -5,10 +5,10 @@ import { cn } from "@/lib/utils";
 import { AppleIcon, FacebookIcon, GoogleIcon } from "./SocialIcons";
 
 /*
- * "Continue with Google / Facebook / Apple" — real OAuth / OpenID Connect sign-in through Supabase Auth
+ * "Continue with Google / Facebook / Apple" — real OAuth / OpenID Connect sign-in (src/server/local-auth.ts)
  * (/api/auth/oauth → the provider → /auth/callback). Styled after each provider's button guidelines:
  * Google's neutral button, Facebook blue (#1877F2) with the white "f", Apple black (white in dark mode).
- * Only providers switched on in Supabase (Authentication → Sign In / Providers) are shown, so no button
+ * Only providers whose settings are filled in (GOOGLE_CLIENT_ID … in the environment) are shown, so no button
  * appears that can't work. A first-time social sign-in then chooses Student, Parent or Tutor (/welcome).
  */
 
@@ -18,7 +18,7 @@ const PROVIDERS: { id: "google" | "facebook" | "apple"; name: string; className:
   { id: "apple", name: "Apple", className: "border border-ink bg-ink text-on-ink hover:opacity-90", icon: <AppleIcon className="size-5" /> },
 ];
 
-/** Social sign-ins switched on in Supabase (Authentication → Providers). Empty until one is configured. */
+/** Social sign-ins whose settings are filled in. Empty until one is configured. */
 export function useEnabledProviders(): string[] | null {
   const [list, setList] = React.useState<string[] | null>(null);
   React.useEffect(() => {

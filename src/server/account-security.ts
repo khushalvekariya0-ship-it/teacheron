@@ -1,11 +1,10 @@
 import "server-only";
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { createClient, type User as AuthUser } from "@supabase/supabase-js";
 import { SITE } from "@/lib/site";
 import type { SignInMethod } from "@/lib/types";
-import { db } from "./db";
+import { db, nowIso, transaction } from "./db";
 import { escapeHtml, sendEmail } from "./email";
-import { env } from "./env";
+import { accountHasPassword, passwordIsRight, type AuthUser } from "./local-auth";
 import { resetOrigin } from "./password-reset";
 import { identityKey, maskEmail, providerLabel } from "./social";
 
@@ -15,31 +14,23 @@ import { identityKey, maskEmail, providerLabel } from "./social";
  *   - checking the current password without touching the browser's session (a session that passed
  *     two-step login must not be swapped for a password-only one);
  *   - backup codes for two-step login: ten single-use codes shown once when it's turned on, for when the
- *     phone with the authenticator app is lost. Only fingerprints are stored (public.mfa_recovery_codes).
+ *     phone with the authenticator app is lost. Only fingerprints are stored (mfa_recovery_codes).
  */
 
 /** Whether the account has a password (accounts made with Google / Facebook / Apple start without one). */
 export async function hasPassword(userId: string, au?: AuthUser): Promise<boolean> {
   try {
-    const [row] = await db()`select coalesce(encrypted_password, '') <> '' as has from auth.users where id = ${userId}::uuid`;
-    if (row) return row.has === true;
+    return await accountHasPassword(userId);
   } catch (e) {
     console.error("[account] couldn't read whether the account has a password:", (e as Error).message);
   }
   return (au?.identities ?? []).some((i) => i.provider === "email");
 }
 
-/**
- * Checks a password with a separate, throw-away sign-in (the browser's cookies are never touched),
- * and ends that sign-in again right away.
- */
+/** Checks a password against the stored hash without signing anyone in (the browser's cookies are never touched). */
 export async function passwordMatches(email: string, password: string): Promise<boolean> {
-  if (!env.supabaseUrl || !env.supabaseAnonKey || !email) return false;
-  const client = createClient(env.supabaseUrl, env.supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-  const { data, error } = await client.auth.signInWithPassword({ email, password });
-  if (error || !data.session) return false;
-  await client.auth.signOut({ scope: "local" }).catch(() => {});
-  return true;
+  if (!email) return false;
+  return passwordIsRight(email, password);
 }
 
 /* ─── Sign-in methods ───────────────────────────────────────────────────────── */
@@ -60,7 +51,7 @@ export async function signInMethods(au: AuthUser, userId: string): Promise<{ has
       email: typeof i.identity_data?.email === "string" ? i.identity_data.email : null,
       connectedAt: i.created_at ?? null,
       lastUsedAt: i.last_sign_in_at ?? null,
-      // Supabase keeps at least one connected sign-in on every account.
+      // The sign-in keeps at least one way in on every account (unlinkIdentity refuses the last one).
       locked: social.length < 2 && !passwordWorks ? "only" : all.length < 2 ? "last" : null,
     })),
   };
@@ -80,11 +71,15 @@ export async function newRecoveryCodes(userId: string): Promise<string[]> {
     for (let i = 0; i < 10; i++) s += ALPHABET[randomInt(0, ALPHABET.length)];
     return `${s.slice(0, 5)}-${s.slice(5)}`;
   });
-  await db().begin(async (tx) => {
-    await tx`delete from public.mfa_recovery_codes where user_id = ${userId}`;
-    for (const c of codes) {
-      await tx`insert into public.mfa_recovery_codes (id, user_id, code_hash) values (${`rc_${randomBytes(9).toString("hex")}`}, ${userId}, ${fingerprint(userId, cleanRecovery(c))})`;
-    }
+  await transaction(async (tx) => {
+    await tx.deleteMany("mfa_recovery_codes", { user_id: userId });
+    await tx.insertMany(
+      "mfa_recovery_codes",
+      codes.map((c) => {
+        const id = `rc_${randomBytes(9).toString("hex")}`;
+        return { _id: id, id, user_id: userId, code_hash: fingerprint(userId, cleanRecovery(c)), used_at: null, created_at: nowIso() };
+      }),
+    );
   });
   return codes;
 }
@@ -93,17 +88,16 @@ export async function newRecoveryCodes(userId: string): Promise<string[]> {
 export async function spendRecoveryCode(userId: string, raw: string): Promise<boolean> {
   const code = cleanRecovery(raw);
   if (code.length !== 10) return false;
-  const used = await db()`update public.mfa_recovery_codes set used_at = now() where user_id = ${userId} and code_hash = ${fingerprint(userId, code)} and used_at is null returning id`;
-  return used.length > 0;
+  const used = await (await db()).updateOne("mfa_recovery_codes", { user_id: userId, code_hash: fingerprint(userId, code), used_at: null }, { $set: { used_at: nowIso() } });
+  return used > 0;
 }
 
 export async function recoveryCodesLeft(userId: string): Promise<number> {
-  const [row] = await db()`select count(*)::int n from public.mfa_recovery_codes where user_id = ${userId} and used_at is null`;
-  return Number(row?.n ?? 0);
+  return (await db()).count("mfa_recovery_codes", { user_id: userId, used_at: null });
 }
 
 export async function clearRecoveryCodes(userId: string) {
-  await db()`delete from public.mfa_recovery_codes where user_id = ${userId}`;
+  await (await db()).deleteMany("mfa_recovery_codes", { user_id: userId });
 }
 
 /* ─── Notices sent to an address that's no longer the account's ─────────────── */

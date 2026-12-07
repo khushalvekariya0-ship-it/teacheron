@@ -1,7 +1,7 @@
 import "server-only";
 import { closeFinishedClassrooms, forgetOldSafetyRecords, liftExpiredRestrictions } from "./classroom";
 import { placeTutor } from "./geocode";
-import { db } from "./db";
+import { ago, db, nowIso } from "./db";
 import { runAction } from "./engine";
 import { emailNotifications } from "./notify-email";
 import { retryPendingRefunds } from "./payment-ops";
@@ -9,9 +9,10 @@ import { razorpayReady } from "./razorpay";
 import { refreshTutorStats } from "./tutor-stats";
 
 /*
- * Lifecycle jobs (expire unanswered booking requests, auto-complete finished lessons). They run from
- * the cron endpoint (/api/cron, e.g. a Vercel Cron every 10 minutes) and, as a fallback, at most once
- * every 5 minutes after a page load — whichever server instance claims the slot first runs them.
+ * Lifecycle jobs (expire unanswered booking requests, auto-complete finished lessons). They run every
+ * 10 minutes from a timer inside the server process (src/instrumentation.ts, on a long-running Node server)
+ * or from the cron endpoint (/api/cron, e.g. a Vercel Cron), and, as a fallback, at most once every
+ * 5 minutes after a page load — whichever server instance claims the slot first runs them.
  */
 
 export async function runScheduler(): Promise<number> {
@@ -21,7 +22,9 @@ export async function runScheduler(): Promise<number> {
   // Live classrooms of finished lessons are closed, so a room can't be kept open after the lesson.
   const closed = await closeFinishedClassrooms().catch((e) => (console.error("[scheduler] classrooms", e), 0));
   // Tutors outside the US whose city couldn't be placed on the map when they saved it (a few per run).
-  const unplaced = await db()`select id from public.tutors where country is not null and country <> 'US' and lat = 0 and lng = 0 and city <> '' limit 5`.catch(() => []);
+  const unplaced = await db()
+    .then((d) => d.find("tutors", { country: { $nin: [null, "US"] }, lat: 0, lng: 0, city: { $nin: [null, ""] } }, { limit: 5, projection: { id: 1 } }))
+    .catch(() => []);
   for (const t of unplaced) await placeTutor(t.id as string);
   // Card / UPI refunds that couldn't be sent to Razorpay when they were made (each is sent once, never twice).
   const refunds = razorpayReady() ? await retryPendingRefunds().catch((e) => (console.error("[scheduler] refunds", e), 0)) : 0;
@@ -36,13 +39,11 @@ export async function runScheduler(): Promise<number> {
 
 export async function maybeRunScheduler(): Promise<void> {
   try {
-    const sql = db();
-    await sql`insert into public.platform_settings (key, value) values ('scheduler', '{"lastRunAt": "1970-01-01T00:00:00Z"}') on conflict (key) do nothing`;
-    const claimed = await sql`
-      update public.platform_settings set value = jsonb_build_object('lastRunAt', now()), updated_at = now()
-      where key = 'scheduler' and (value ->> 'lastRunAt')::timestamptz < now() - interval '5 minutes'
-      returning key`;
-    if (claimed.length) await runScheduler();
+    const d = await db();
+    await d.updateOne("platform_settings", { _id: "scheduler" }, { $setOnInsert: { key: "scheduler", value: { lastRunAt: "1970-01-01T00:00:00.000Z" }, updated_at: nowIso() } }, { upsert: true });
+    // Only one instance moves lastRunAt forward (the old time is part of the filter), and only that one runs the jobs.
+    const claimed = await d.updateOne("platform_settings", { _id: "scheduler", "value.lastRunAt": { $lt: ago(5 * 60) } }, { $set: { value: { lastRunAt: nowIso() }, updated_at: nowIso() } });
+    if (claimed) await runScheduler();
   } catch (e) {
     console.error("[scheduler]", e);
   }

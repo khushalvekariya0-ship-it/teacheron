@@ -176,7 +176,7 @@ export function SecurityView() {
                 <p className="mt-0.5 text-[12.5px] text-muted">Signed in {me.lastLoginAt ? formatDateTime(me.lastLoginAt, tz) : "earlier"}</p>
               </div>
             </div>
-            <p className="mt-3 text-[12.5px] leading-relaxed text-muted">Sessions are managed by Supabase Auth. Each person can sign out of every device from their own Settings.</p>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-muted">Sessions are kept by the site (signed-in browsers, 30 days). Each person can sign out of every device from their own Settings.</p>
             <Button variant="secondary" size="sm" className="mt-3" onClick={() => setSignOut(true)}>
               <LogOut /> Sign out of this session
             </Button>

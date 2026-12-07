@@ -2,7 +2,7 @@ import "server-only";
 import { DEFAULT_NOTIFICATION_PREFS } from "@/lib/domain/data";
 import type { AppNotification, NotificationPrefs, NotificationType } from "@/lib/types";
 import { SITE } from "@/lib/site";
-import { db } from "./db";
+import { ago, db } from "./db";
 import { emailReady, escapeHtml, sendEmails } from "./email";
 import { env } from "./env";
 
@@ -38,12 +38,14 @@ const GROUP: Record<NotificationType, keyof NotificationPrefs | "account" | "in_
 type Recipient = { id: string; email: string; firstName: string; prefs: NotificationPrefs };
 
 async function recipients(userIds: string[]): Promise<Map<string, Recipient>> {
-  const rows = await db()`
-    select u.id, u.email, u.first_name, p.prefs
-      from public.users u left join public.notification_prefs p on p.user_id = u.id
-     where u.id = any(${userIds}) and u.email_verified and u.status = 'active' and u.email <> ''`;
+  const d = await db();
+  const [rows, prefs] = await Promise.all([
+    d.find("users", { id: { $in: userIds }, email_verified: true, status: "active", email: { $gt: "" } }, { projection: { id: 1, email: 1, first_name: 1 } }),
+    d.find("notification_prefs", { user_id: { $in: userIds } }, { projection: { user_id: 1, prefs: 1 } }),
+  ]);
+  const prefsOf = new Map(prefs.map((p) => [String(p.user_id), p.prefs as Partial<NotificationPrefs> | null]));
   return new Map(
-    rows.map((r) => [String(r.id), { id: String(r.id), email: String(r.email), firstName: String(r.first_name), prefs: { ...DEFAULT_NOTIFICATION_PREFS, ...((r.prefs as Partial<NotificationPrefs> | null) ?? {}) } }]),
+    rows.map((r) => [String(r.id), { id: String(r.id), email: String(r.email), firstName: String(r.first_name), prefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(prefsOf.get(String(r.id)) ?? {}) } }]),
   );
 }
 
@@ -51,13 +53,14 @@ async function recipients(userIds: string[]): Promise<Map<string, Recipient>> {
 async function recentlyEmailedMessages(list: AppNotification[]): Promise<Set<string>> {
   const ids = list.filter((n) => n.type === "message").map((n) => n.id);
   if (!ids.length) return new Set();
-  const rows = await db()`
-    select n.id from public.notifications n
-     where n.id = any(${ids}) and exists (
-       select 1 from public.notifications o
-        where o.user_id = n.user_id and o.type = 'message' and not o.read and o.id <> all(${ids})
-          and o.created_at > now() - interval '30 minutes')`;
-  return new Set(rows.map((r) => String(r.id)));
+  const d = await db();
+  const saved = await d.find("notifications", { id: { $in: ids } }, { projection: { id: 1, user_id: 1 } });
+  if (!saved.length) return new Set();
+  const earlier = await d.distinct("notifications", "user_id", {
+    user_id: { $in: [...new Set(saved.map((n) => n.user_id))] }, type: "message", read: false, id: { $nin: ids }, created_at: { $gt: ago(30 * 60) },
+  });
+  const waiting = new Set(earlier.map(String));
+  return new Set(saved.filter((n) => waiting.has(String(n.user_id))).map((n) => String(n.id)));
 }
 
 export async function emailNotifications(list: AppNotification[], origin = env.siteUrl): Promise<number> {

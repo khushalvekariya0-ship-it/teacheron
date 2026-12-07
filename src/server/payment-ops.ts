@@ -1,6 +1,6 @@
 import "server-only";
 import type { ProviderOp } from "@/lib/domain/actions";
-import { db } from "./db";
+import { ago, db } from "./db";
 import { capturePayment, fetchPayment, listRefunds, RazorpayError, refundPayment } from "./razorpay";
 
 /*
@@ -52,21 +52,21 @@ async function captureOnce(paymentId: string, amount: number, currency: Provider
 export async function refundOnce(rowId: string, paymentId: string, amount: number): Promise<string> {
   const existing = (await listRefunds(paymentId)).find((r) => r.notes?.row === rowId);
   const refund = existing ?? (await refundPayment(paymentId, amount, { row: rowId }));
-  await db()`update public.payments set provider_refund_id = ${refund.id} where id = ${rowId} and provider_refund_id is null`;
+  await (await db()).updateOne("payments", { id: rowId, provider_refund_id: null }, { $set: { provider_refund_id: refund.id } });
   return refund.id;
 }
 
 /** Refunds recorded but not yet sent to Razorpay (the service was down, or the server stopped); run by the scheduler. */
 export async function retryPendingRefunds(limit = 20): Promise<number> {
-  const rows = await db()`
-    select id, provider_payment_id, -amount_cents as amount from public.payments
-    where provider = 'razorpay' and amount_cents < 0 and provider_refund_id is null and provider_payment_id is not null
-      and created_at > now() - interval '60 days'
-    order by created_at limit ${limit}`;
+  const rows = await (await db()).find(
+    "payments",
+    { provider: "razorpay", amount_cents: { $lt: 0 }, provider_refund_id: null, provider_payment_id: { $ne: null }, created_at: { $gt: ago(60 * 86_400) } },
+    { sort: { created_at: 1 }, limit, projection: { id: 1, provider_payment_id: 1, amount_cents: 1 } },
+  );
   let sent = 0;
   for (const r of rows) {
     try {
-      await refundOnce(String(r.id), String(r.provider_payment_id), Number(r.amount));
+      await refundOnce(String(r.id), String(r.provider_payment_id), -Number(r.amount_cents));
       sent++;
     } catch (e) {
       console.error("[payments] refund retry failed for row", r.id, (e as Error).message);

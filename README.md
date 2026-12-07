@@ -2,7 +2,7 @@
 
 **Find the right tutor. Learn with confidence.** TutorLink is a US tutoring marketplace that connects students and parents with qualified tutors for online and in-person lessons — search and transparent matching, tutor jobs, messaging, scheduling and payments, learning progress, and a full trust & safety console for staff.
 
-> **Preview build.** This repository is a complete frontend running on **fictional sample data**. All state (accounts, bookings, messages, payments) lives **only in your browser's localStorage** — nothing is sent to a server, **no real payments are taken**, and no emails or SMS are sent. Tutors, reviews, ratings and figures are illustrative and disclosed by the banner at the top of every public page. The production architecture (NestJS API, PostgreSQL, Stripe, …) is specified in [`docs/`](docs/ARCHITECTURE.md).
+> **Backend.** Data, sign-in and files run on **MongoDB** (a replica set) and the server's disk; payments on Razorpay, live classes on LiveKit. Setup: [`docs/MONGODB_SETUP.md`](docs/MONGODB_SETUP.md); how it works: [`docs/BACKEND.md`](docs/BACKEND.md). Parts of this README and of `docs/` (architecture, roadmap) still describe the earlier browser-only preview and the original production plan.
 
 ## Quick start
 
@@ -10,12 +10,12 @@ Requires **Node.js 20.9 or later**.
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in MONGODB_URI and AUTH_SECRET
+npm run db:migrate           # collections, indexes and starting content
 npm run dev
 ```
 
-Open <http://localhost:3000>. If port 3000 is already in use, Next.js picks the next free port (for example 3001) — use the URL printed in the terminal.
-
-No environment variables are needed for the preview. [`.env.example`](.env.example) lists everything the production system will need.
+Open <http://localhost:3000>. If port 3000 is already in use, Next.js picks the next free port (for example 3001) — use the URL printed in the terminal. [`.env.example`](.env.example) lists every setting.
 
 ## Demo accounts
 

@@ -6,7 +6,7 @@ import { isFlagOn } from "@/lib/flags";
 import { publicContactSafety } from "@/lib/safety-settings";
 import { maskContactInfo } from "@/lib/domain/data";
 import { fileNameContact, maskMatches } from "@/lib/domain/contact";
-import { db } from "./db";
+import { db, nowIso, type Q, type Tx } from "./db";
 import { Loader } from "./load";
 import { env } from "./env";
 
@@ -33,24 +33,34 @@ function stub(u: User): User {
   };
 }
 
-async function loginEvents(L: Loader, where: string, params: unknown[], limit: number): Promise<LoginEvent[]> {
-  const rows = await L.raw(`select user_id, at, device, success from public.login_events where ${where} order by at desc limit ${limit}`, params);
-  return rows.map((r) => ({ userId: String(r.user_id), at: (r.at as Date).toISOString(), device: String(r.device), success: !!r.success }));
+async function loginEvents(L: Loader, filter: Q, limit: number): Promise<LoginEvent[]> {
+  const rows = await L.db.find("login_events", filter, { sort: { at: -1 }, limit, projection: { user_id: 1, at: 1, device: 1, success: 1 } });
+  return rows.map((r) => ({ userId: String(r.user_id), at: new Date(r.at as string).toISOString(), device: String(r.device), success: !!r.success }));
+}
+
+/** Conversations reported by someone, or between a family and a tutor with a dispute about one of their lessons. */
+async function flaggedConversations(L: Loader) {
+  const disputed = await L.db.find("disputes", {}, { projection: { booking_id: 1 } });
+  const pairs = await L.db.find("bookings", { id: { $in: [...new Set(disputed.map((x) => x.booking_id as string))] } }, { projection: { tutor_id: 1, booker_id: 1 } });
+  const or: Q[] = [{ reported: true }, ...pairs.map((b) => ({ tutor_id: b.tutor_id, user_id: b.booker_id }))];
+  // Many disputes: one query per 500 pairs keeps each $or small.
+  for (let i = 0; i < or.length; i += 500) await L.load("conversations", { $or: or.slice(i, i + 500) });
 }
 
 export async function buildState(userId: string | null): Promise<ClientState> {
-  return (await db().begin("isolation level repeatable read read only", async (tx) => {
+  // Reads only, outside a transaction: the queries can run side by side.
+  return (await (async (tx: Tx) => {
     const L = new Loader(tx);
     const d = L.data;
     await Promise.all([
       L.globals(),
       // Tutors whose account is active are listed publicly.
-      L.load("tutors", "not hidden and exists (select 1 from public.users u where u.tutor_id = tutors.id and u.status = 'active')"),
-      L.load("reviews", "status = 'published'"),
-      L.load("requirements", "status = 'published'", [], 1000),
-      L.load("blog_posts", "status = 'published'"),
-      L.load("faqs", "published"),
-      L.load("testimonials", "published"),
+      L.db.distinct("users", "tutor_id", { status: "active", tutor_id: { $ne: null } }).then((ids) => L.load("tutors", { hidden: { $ne: true }, id: { $in: ids } })),
+      L.load("reviews", { status: "published" }),
+      L.load("requirements", { status: "published" }, 1000),
+      L.load("blog_posts", { status: "published" }),
+      L.load("faqs", { published: true }),
+      L.load("testimonials", { published: true }),
     ]);
     const listed = new Set(d.registeredTutors.map((t) => t.id));
     d.reviews = d.reviews.filter((r) => listed.has(r.tutorId));
@@ -69,12 +79,14 @@ export async function buildState(userId: string | null): Promise<ClientState> {
       await L.self(me);
       const myTutor = me.tutorId;
       await Promise.all([
-        L.load("messages", "id in (select id from public.messages where conversation_id = any($1) order by created_at desc limit 3000)", [d.conversations.map((c) => c.id)]),
-        L.load("notifications", "user_id = $1", [me.id], 200),
+        L.db
+          .find("messages", { conversation_id: { $in: d.conversations.map((c) => c.id) } }, { sort: { created_at: -1 }, limit: 3000, projection: { id: 1 } })
+          .then((latest) => L.byId("messages", latest.map((m) => m.id as string))),
+        L.load("notifications", { user_id: me.id }, 200),
         // Their own class restrictions and appeals (to see a restriction's end and an appeal's answer).
-        L.load("class_restrictions", "user_id = $1", [me.id], 50),
-        L.load("safety_appeals", "user_id = $1", [me.id], 50),
-        loginEvents(L, "user_id = $1", [me.id], 20).then((list) => (d.loginHistory = list)),
+        L.load("class_restrictions", { user_id: me.id }, 50),
+        L.load("safety_appeals", { user_id: me.id }, 50),
+        loginEvents(L, { user_id: me.id }, 20).then((list) => (d.loginHistory = list)),
         // Jobs a tutor applied to or saved stay visible after they close.
         myTutor ? L.byId("requirements", d.applications.filter((a) => a.tutorId === myTutor).map((a) => a.requirementId)) : null,
         L.byId("requirements", d.savedJobs[me.id] ?? []),
@@ -92,25 +104,25 @@ export async function buildState(userId: string | null): Promise<ClientState> {
         const loads: Promise<unknown>[] = [];
         if (can("users.read")) {
           loads.push(
-            L.load("users", "true"), L.load("tutors", "true"), L.load("children", "true"), L.load("requirements", "true", [], 3000),
-            L.load("applications", "true", [], 3000),
-            loginEvents(L, "true", [], 500).then((list) => (d.loginHistory = list)),
+            L.load("users"), L.load("tutors"), L.load("children"), L.load("requirements", {}, 3000),
+            L.load("applications", {}, 3000),
+            loginEvents(L, {}, 500).then((list) => (d.loginHistory = list)),
           );
         }
-        if (can("bookings.manage") || can("payments.read") || can("disputes.manage")) loads.push(L.load("bookings", "true", [], 3000), L.load("tutors", "true"));
+        if (can("bookings.manage") || can("payments.read") || can("disputes.manage")) loads.push(L.load("bookings", {}, 3000), L.load("tutors"));
         if (can("payments.read")) {
           loads.push(
-            L.load("payments", "true", [], 3000), L.load("wallet_transactions", "true", [], 3000), L.load("lead_transactions", "true", [], 3000), L.load("payouts", "true", [], 3000),
-            L.load("subscriptions", "true"), L.load("payout_accounts", "true"),
+            L.load("payments", {}, 3000), L.load("wallet_transactions", {}, 3000), L.load("lead_transactions", {}, 3000), L.load("payouts", {}, 3000),
+            L.load("subscriptions"), L.load("payout_accounts"),
           );
         }
-        if (can("disputes.manage")) loads.push(L.load("disputes", "true", [], 2000));
-        if (can("reports.moderate")) loads.push(L.load("reports", "true", [], 2000), L.load("reviews", "true", [], 3000), L.load("contact_flags", "true", [], 3000), L.load("class_restrictions", "true", [], 2000), L.load("safety_appeals", "true", [], 2000));
-        if (can("tutors.verify")) loads.push(L.load("verification_requests", "true", [], 2000), L.load("tutors", "true"));
-        if (can("conversations.read_flagged")) loads.push(L.load("conversations", "reported or exists (select 1 from public.disputes x join public.bookings b on b.id = x.booking_id where b.tutor_id = conversations.tutor_id and b.booker_id = conversations.user_id)"));
-        if (can("audit.read")) loads.push(L.load("audit_logs", "true", [], 500));
-        if (can("settings.manage")) loads.push(L.load("coupons", "true"));
-        if (can("content.manage")) loads.push(L.load("blog_posts", "true"), L.load("faqs", "true"), L.load("testimonials", "true"));
+        if (can("disputes.manage")) loads.push(L.load("disputes", {}, 2000));
+        if (can("reports.moderate")) loads.push(L.load("reports", {}, 2000), L.load("reviews", {}, 3000), L.load("contact_flags", {}, 3000), L.load("class_restrictions", {}, 2000), L.load("safety_appeals", {}, 2000));
+        if (can("tutors.verify")) loads.push(L.load("verification_requests", {}, 2000), L.load("tutors"));
+        if (can("conversations.read_flagged")) loads.push(flaggedConversations(L));
+        if (can("audit.read")) loads.push(L.load("audit_logs", {}, 500));
+        if (can("settings.manage")) loads.push(L.load("coupons"));
+        if (can("content.manage")) loads.push(L.load("blog_posts"), L.load("faqs"), L.load("testimonials"));
         await Promise.all(loads);
         // Names for everyone the staff queues mention.
         await L.users([
@@ -165,6 +177,19 @@ export async function buildState(userId: string | null): Promise<ClientState> {
       const related = new Set([me?.tutorId, ...d.bookings.map((b) => b.tutorId), ...d.conversations.map((c) => c.tutorId)]);
       d.registeredTutors = d.registeredTutors.filter((t) => !t.hidden || related.has(t.id));
     }
+    // Rating and review count from the published reviews, as on the public profile (src/server/public.ts):
+    // nothing keeps the tutors' own rating / review_count fields up to date.
+    if (d.registeredTutors.length) {
+      const stats = await L.db.aggregate<{ _id: string; avg: number; n: number }>("reviews", [
+        { $match: { status: "published", tutor_id: { $in: d.registeredTutors.map((t) => t.id) } } },
+        { $group: { _id: "$tutor_id", avg: { $avg: "$rating" }, n: { $sum: 1 } } },
+      ]);
+      const byTutor = new Map(stats.map((s) => [s._id, s]));
+      d.registeredTutors = d.registeredTutors.map((t) => {
+        const s = byTutor.get(t.id);
+        return { ...t, rating: s?.n ? Math.round(s.avg * 10) / 10 : null, reviewCount: s?.n ?? 0 };
+      });
+    }
     // Until online payments are connected, trial lessons are free to book: families see them as free. Staff
     // and the tutor themselves still see the tutor's own trial price (it applies again once payments are on).
     if (!env.paymentsEnabled) d.registeredTutors = d.registeredTutors.map((t) => (staff || t.id === me?.tutorId || !t.trial.priceCents ? t : { ...t, trial: { ...t.trial, priceCents: 0 } }));
@@ -173,12 +198,13 @@ export async function buildState(userId: string | null): Promise<ClientState> {
     const visibleBookings = new Set(d.bookings.map((b) => b.id));
     const tutorIds = d.registeredTutors.map((t) => t.id).join(",");
     d.tutorBusy = tutorIds
-      ? (await L.raw(
-          `select id, tutor_id, start_utc, duration_min from public.bookings
-           where tutor_id = any(string_to_array($1, ',')) and status in ('pending', 'confirmed', 'in_progress') and end_utc > now()
-           order by start_utc limit 5000`,
-          [tutorIds],
-        ))
+      ? (
+          await L.db.find(
+            "bookings",
+            { tutor_id: { $in: tutorIds.split(",") }, status: { $in: ["pending", "confirmed", "in_progress"] }, end_utc: { $gt: nowIso() } },
+            { sort: { start_utc: 1 }, limit: 5000, projection: { id: 1, tutor_id: 1, start_utc: 1, duration_min: 1 } },
+          )
+        )
           .filter((r) => !visibleBookings.has(String(r.id)))
           .map((r) => ({ tutorId: String(r.tutor_id), startUtc: new Date(r.start_utc as string).toISOString(), durationMin: Number(r.duration_min) }))
       : [];
@@ -207,5 +233,5 @@ export async function buildState(userId: string | null): Promise<ClientState> {
     d.notifications = d.notifications.filter((n) => n.userId === myId);
     d.sessionUserId = myId ?? null;
     return d;
-  })) as ClientState;
+  })(await db())) as ClientState;
 }

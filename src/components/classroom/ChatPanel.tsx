@@ -115,7 +115,7 @@ export function ChatPanel({
     if (!err) {
       setDraft("");
       setFile(null);
-    } else if (/^This file/.test(err)) setFile(null);
+    } else if (/^(?:This file|The file name)/.test(err)) setFile(null);
   };
 
   const shareLink = async (e: React.FormEvent) => {

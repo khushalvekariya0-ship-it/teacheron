@@ -1,16 +1,15 @@
 import "server-only";
-import type { User as AuthUser } from "@supabase/supabase-js";
 import type { User } from "@/lib/types";
 import { db } from "./db";
 import { env } from "./env";
-import { supabaseForRequest } from "./supabase";
+import { authForRequest } from "./auth-client";
+import type { AuthUser } from "./local-auth";
 import { fromRowWith } from "./tables";
 import { SPECS } from "./tables";
 
 /*
- * Who is making this request. The Supabase session cookie is verified with Supabase Auth on every
- * call (getUser asks the auth server, so a revoked or expired session is rejected), then mapped to
- * the account row in public.users.
+ * Who is making this request. The session cookie is looked up on every call (a signed-out or expired
+ * session is rejected at once), then mapped to the account row in `users`.
  *
  * Two-step login: an account with a verified authenticator app counts as signed in only once the
  * session has been upgraded with a code (assurance level aal2). Until then it gets no data and can
@@ -25,18 +24,8 @@ export interface Session {
 const USER_COLS = SPECS.find((s) => s.table === "users")!.cols;
 
 export async function accountById(id: string): Promise<User | null> {
-  const [row] = await db()`select * from public.users where id = ${id}`;
+  const row = await (await db()).findOne("users", { id });
   return row ? fromRowWith<User>(USER_COLS, row) : null;
-}
-
-/** Reads the assurance level from an access token that Supabase Auth has just accepted. */
-function tokenAal(token: string | undefined): string | null {
-  try {
-    const payload = JSON.parse(Buffer.from(String(token).split(".")[1], "base64url").toString("utf8")) as { aal?: string };
-    return payload.aal ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export const hasVerifiedFactor = (u: AuthUser) => (u.factors ?? []).some((f) => f.status === "verified");
@@ -59,17 +48,14 @@ export interface AuthState {
  */
 export async function authState(): Promise<AuthState> {
   const out: AuthState = { session: null, mfaPending: false, linkPending: null };
-  if (!env.supabaseUrl || !env.supabaseAnonKey || !env.dbUrl) return out;
-  const supabase = await supabaseForRequest();
-  const { data, error } = await supabase.auth.getUser();
+  if (!env.mongoUri) return out;
+  const auth = (await authForRequest()).auth;
+  const { data, error } = await auth.getUser();
   if (error || !data.user) return out;
-  const [lock] = await db()`select pending_link, email from public.users where id = ${data.user.id}`;
+  const lock = await (await db()).findOne("users", { id: data.user.id }, { projection: { pending_link: 1, email: 1 } });
   const pending = lock?.pending_link as { provider?: string } | null;
-  if (pending) return { ...out, linkPending: { provider: String(pending.provider ?? ""), email: String(lock.email ?? "").replace(/^(.{1,2})[^@]*@/, "$1***@") } };
-  if (hasVerifiedFactor(data.user)) {
-    const { data: s } = await supabase.auth.getSession();
-    if (tokenAal(s.session?.access_token) !== "aal2") return { ...out, mfaPending: true };
-  }
+  if (pending) return { ...out, linkPending: { provider: String(pending.provider ?? ""), email: String(lock?.email ?? "").replace(/^(.{1,2})[^@]*@/, "$1***@") } };
+  if (hasVerifiedFactor(data.user) && (await auth.aal()) !== "aal2") return { ...out, mfaPending: true };
   const user = await accountById(data.user.id);
   return { ...out, session: user ? { authUser: data.user, user } : null };
 }

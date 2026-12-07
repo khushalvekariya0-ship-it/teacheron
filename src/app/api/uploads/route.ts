@@ -7,7 +7,7 @@ import { currentSession } from "@/server/session";
 /*
  * POST /api/uploads { kind, name, type, size } → { bucket, path, token, publicUrl }
  * Issues a one-time upload URL for Supabase Storage after checking the file type, size and whether
- * this account may upload that kind of file. The browser then uploads straight to Storage.
+ * this account may upload that kind of file. The browser then uploads the file with that token (PUT /api/storage/upload).
  */
 export const dynamic = "force-dynamic";
 

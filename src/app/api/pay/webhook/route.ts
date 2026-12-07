@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   try {
     const payment = evt.payload?.payment?.entity;
     if ((evt.event === "payment.authorized" || evt.event === "payment.captured") && payment?.id && payment.order_id) {
-      const [row] = await db()`select status from public.payment_orders where id = ${payment.order_id}`;
+      const row = await (await db()).findOne("payment_orders", { id: payment.order_id }, { projection: { status: 1 } });
       if (row?.status === "created") {
         const origin = env.siteUrl || new URL(request.url).origin;
         const r = await finishCheckout(payment.order_id, payment.id, { onNotified: (created) => after(() => emailNotifications(created, origin)) });
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     } else if (evt.event === "refund.processed") {
       const refund = evt.payload?.refund?.entity;
       const rowId = refund?.notes?.row;
-      if (refund?.id && rowId) await db()`update public.payments set provider_refund_id = ${refund.id} where id = ${rowId} and provider_refund_id is null`;
+      if (refund?.id && rowId) await (await db()).updateOne("payments", { id: rowId, provider_refund_id: null }, { $set: { provider_refund_id: refund.id } });
     }
     return json({ ok: true });
   } catch (e) {

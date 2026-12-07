@@ -2,7 +2,7 @@
 
 TutorLink is a US tutoring marketplace. Students, parents and tutors find each other, message, book and pay for online or in-person lessons, and track learning progress. Administrators and support staff run verification, trust & safety, payments and content.
 
-> **Update (November 2026):** the browser-only preview store has been replaced by a real backend — Supabase (Postgres, Auth, Storage) with the business rules running in Next.js API routes. See [BACKEND.md](BACKEND.md) and [SUPABASE_SETUP.md](SUPABASE_SETUP.md). The NestJS/AWS plan below is kept as the longer-term reference.
+> **Update (December 2026):** the backend now runs on MongoDB (data and sign-in) with files on the server — see [BACKEND.md](BACKEND.md) and [MONGODB_SETUP.md](MONGODB_SETUP.md); it replaced the Supabase backend of November 2026, which had replaced the browser-only preview store with the business rules running in Next.js API routes. The NestJS/AWS plan below is kept as the longer-term reference.
 
 This document describes **what exists today (the preview build)** and **the production system it is designed to become**. Companion documents:
 

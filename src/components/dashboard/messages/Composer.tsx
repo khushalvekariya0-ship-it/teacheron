@@ -63,8 +63,8 @@ export function Composer({ conversationId, recipient, onSent }: { conversationId
     const res = await send(conversationId, text, attachment);
     setStep("idle");
     if (!res.ok) {
-      // A file that showed contact details was deleted on the server; it has to be chosen again.
-      if (res.code === "contact_blocked" && /^This file/.test(res.error)) setFile(null);
+      // A file that showed contact details (or whose name did) was deleted on the server; it has to be chosen again.
+      if (res.code === "contact_blocked" && /^(?:This file|The file name)/.test(res.error)) setFile(null);
       setError({ message: res.error, blocked: res.code === "contact_blocked" || res.code === "chat_paused" || res.code === "abusive_language", rude: res.code === "abusive_language" });
       taRef.current?.focus();
       return;

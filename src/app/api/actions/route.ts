@@ -6,13 +6,13 @@ import { siteOrigin } from "@/server/auth";
 import { runAction } from "@/server/engine";
 import { backendStatus } from "@/server/env";
 import { clientIp, json, rateLimit, readJson, sameOrigin, serverError, tooMany } from "@/server/http";
-import { removePublicFile } from "@/server/media";
+import { isOwnPrivatePath, PRIVATE_BUCKET, removeFile, removePublicFile } from "@/server/media";
 import { clientConfig } from "@/server/offline";
 import { prepareArgs } from "@/server/prepare";
 import { ACTION_ARGS, parseArgs } from "@/server/schemas";
 import { accountById, authState } from "@/server/session";
 import { buildState } from "@/server/snapshot";
-import { supabaseAdmin, supabaseForRequest } from "@/server/supabase";
+import { authAdmin, authForRequest } from "@/server/auth-client";
 import { db } from "@/server/db";
 import { emailNotifications } from "@/server/notify-email";
 import { forgetContactSafety } from "@/server/safety-settings";
@@ -82,17 +82,24 @@ export async function POST(request: Request) {
     // Email copies go out after the response, so a slow mail service never delays the page.
     const result = await runAction(action, prepared.args, { userId: me.id }, (created) => after(() => emailNotifications(created, origin)));
     if (result.ok && PUBLIC_CHANGES.has(action)) refreshPublicPages();
+    // A message file refused for its name was never attached: it's removed from storage (the person attaches it
+    // again, renamed). Homework isn't included: its path can be an earlier submission's file that is still in use.
+    if (!result.ok && action === "sendMessage" && /^The file name looks like/.test(result.error)) {
+      const path = (prepared.args[2] as { path?: unknown } | undefined)?.path;
+      if (typeof path === "string" && isOwnPrivatePath(path, me.id)) await removeFile(PRIVATE_BUCKET, path).catch(() => {});
+    }
     // New protection settings apply to the class and file checks on this server at once (others within 30 s).
     if (result.ok && action === "saveContactSafety") forgetContactSafety();
 
     if (result.ok && action === "deleteMyAccount") {
-      const { error } = await supabaseAdmin().auth.admin.deleteUser(session.authUser.id);
+      // Removes the sign-in (password, connected sign-ins, sessions) and whatever of the account row is left.
+      const { error } = await authAdmin().auth.admin.deleteUser(session.authUser.id);
       if (error) console.error("[actions] couldn't delete the sign-in for", me.id, error.message);
-      await (await supabaseForRequest()).auth.signOut().catch(() => {});
+      await (await authForRequest()).auth.signOut().catch(() => {});
       return json({ result, state: await buildState(null) });
     }
     if (result.ok && action === "deleteAccount") {
-      const { error } = await supabaseAdmin().auth.admin.deleteUser(String(prepared.args[0]));
+      const { error } = await authAdmin().auth.admin.deleteUser(String(prepared.args[0]));
       if (error) console.error("[actions] couldn't delete the sign-in for", prepared.args[0], error.message);
     }
     if (result.ok && replacing.length) {
@@ -102,8 +109,8 @@ export async function POST(request: Request) {
     // A tutor outside the US gets their city's map position for distance search, after the answer (saves stay fast).
     if (result.ok && (action === "submitOnboarding" || action === "updateTutorProfile")) {
       after(async () => {
-        const [row] = await db()`select tutor_id from public.users where id = ${me.id}`;
-        if (row?.tutor_id) await placeTutor(row.tutor_id).catch(() => false);
+        const row = await (await db()).findOne("users", { id: me.id }, { projection: { tutor_id: 1 } });
+        if (row?.tutor_id) await placeTutor(String(row.tutor_id)).catch(() => false);
       });
     }
     // A suspended or deleted account sees the public view.
@@ -116,6 +123,6 @@ export async function POST(request: Request) {
 
 async function currentMedia(tutorId: string, patch: Record<string, unknown>): Promise<string[]> {
   if (!("photoUrl" in patch) && !("introVideoUrl" in patch)) return [];
-  const [row] = await db()`select photo_url, intro_video_url from public.tutors where id = ${tutorId}`;
+  const row = await (await db()).findOne("tutors", { id: tutorId }, { projection: { photo_url: 1, intro_video_url: 1 } });
   return [row?.photo_url, row?.intro_video_url].filter((x): x is string => typeof x === "string" && x.length > 0);
 }

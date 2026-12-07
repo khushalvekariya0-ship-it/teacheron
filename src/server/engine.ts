@@ -3,7 +3,8 @@ import { createActions, type ActionName, type DomainActions, type DomainState, t
 import { fail, type Data, type Result } from "@/lib/domain/data";
 import type { AppNotification } from "@/lib/types";
 import { buildCatalog, setLiveCatalog } from "@/lib/data/catalog";
-import { transaction, type Tx } from "./db";
+import { cascadeFrom } from "./cascade";
+import { duplicateIndex, transaction, type Tx } from "./db";
 import { env } from "./env";
 import { Loader } from "./load";
 import { PLANS } from "./plan";
@@ -12,11 +13,12 @@ import { SPECS, WRITE_ORDER, keyOf, type Row, type TableSpec } from "./tables";
 
 /*
  * Runs one domain action as a unit of work:
- *   1. load the rows the action needs (./plan.ts) inside a SERIALIZABLE transaction,
+ *   1. load the rows the action needs (./plan.ts) inside a transaction,
  *   2. run the action (src/lib/domain/actions.ts) against them as the signed-in account,
  *   3. compare every collection before and after, and write only the rows that changed.
- * A conflicting concurrent request makes Postgres abort one of the two transactions; it is retried
- * from step 1 against fresh rows (src/server/db.ts).
+ * The loader locks the accounts and tutor profiles it loads (Tx.lock), so a concurrent request about the
+ * same people makes MongoDB abort one of the two transactions; it is retried from step 1 against fresh
+ * rows (src/server/db.ts).
  */
 
 export interface Actor {
@@ -48,24 +50,26 @@ const tableRank = (t: string) => {
   return i < 0 ? WRITE_ORDER.length : i;
 };
 
+/** Booking statuses that hold the tutor's time (Postgres: the bookings_no_overlap exclusion constraint). */
+const LIVE_BOOKING = ["pending", "confirmed", "in_progress"];
+
+/** A rule the database used to enforce, broken by this change. */
+class RuleBroken extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
 async function persist(tx: Tx, before: Snapshot, data: Data) {
   const after = snapshot(data);
   const specs = [...SPECS].sort((a, b) => tableRank(a.table) - tableRank(b.table));
-  // Deletes children-first, then inserts/updates parents-first, so foreign keys always hold.
+  // Deletes children-first, then inserts/updates parents-first (the order the old foreign keys needed).
   for (const spec of [...specs].reverse()) {
     const gone = [...before.get(spec)!.keys()].filter((k) => !after.rows.get(spec)!.has(k));
     if (!gone.length) continue;
-    const keys = gone.map((k) => k.split("\u0000"));
-    const cond = spec.key.map((col, i) => `${col} = any($${i + 1})`).join(" and ");
-    // Composite keys are matched pairwise via unnest to avoid deleting cross-combinations.
-    if (spec.key.length === 1) await tx.unsafe(`delete from public.${spec.table} where ${cond}`, [keys.map((k) => k[0])]);
-    else {
-      const cols = spec.key.map((c, i) => `$${i + 1}::text[]`).join(", ");
-      await tx.unsafe(
-        `delete from public.${spec.table} t using unnest(${cols}) as d(${spec.key.join(", ")}) where ${spec.key.map((c) => `t.${c} = d.${c}`).join(" and ")}`,
-        spec.key.map((_, i) => keys.map((k) => k[i])) as never[],
-      );
-    }
+    // What used to be the foreign keys' job: rows that belonged to these go too (or lose the link).
+    if (spec.key.length === 1) await cascadeFrom(tx, spec.table, gone);
+    await tx.deleteMany(spec.table, { _id: { $in: gone } });
   }
   for (const spec of specs) {
     const prev = before.get(spec)!;
@@ -74,36 +78,46 @@ async function persist(tx: Tx, before: Snapshot, data: Data) {
     // per student, for instance).
     const changed = [...after.rows.get(spec)!.entries()]
       .filter(([k]) => prev.get(k) !== after.json.get(spec)!.get(k))
-      .sort(([a], [b]) => Number(!prev.has(a)) - Number(!prev.has(b)))
-      .map(([, row]) => row);
+      .sort(([a], [b]) => Number(!prev.has(a)) - Number(!prev.has(b)));
     if (!changed.length) continue;
-    const cols = Object.keys(changed[0]);
-    const updatable = cols.filter((c) => !spec.key.includes(c) && !spec.insertOnly?.includes(c));
-    for (let start = 0; start < changed.length; start += 200) {
-      const batch = changed.slice(start, start + 200);
-      const values = batch.map((_, i) => `(${cols.map((__, j) => `$${i * cols.length + j + 1}`).join(", ")})`).join(", ");
-      const params = batch.flatMap((r) => cols.map((c) => r[c] ?? null));
-      const onConflict = updatable.length ? `do update set ${updatable.map((c) => `${c} = excluded.${c}`).join(", ")}` : "do nothing";
-      await tx.unsafe(`insert into public.${spec.table} (${cols.join(", ")}) values ${values} on conflict (${spec.key.join(", ")}) ${onConflict}`, params as never[]);
+    if (spec.table === "bookings") await checkNoOverlap(tx, changed.map(([, r]) => r));
+    for (const [k, row] of changed) {
+      const set: Row = {};
+      const onInsert: Row = {};
+      for (const [c, v] of Object.entries(row)) {
+        if (spec.key.includes(c) || spec.insertOnly?.includes(c)) onInsert[c] = v ?? null;
+        else set[c] = v ?? null;
+      }
+      await tx.updateOne(spec.table, { _id: k }, { ...(Object.keys(set).length ? { $set: set } : {}), $setOnInsert: onInsert }, { upsert: true });
     }
+  }
+}
+
+/** No two live bookings of one tutor may overlap (buffer included). */
+async function checkNoOverlap(tx: Tx, rows: Row[]) {
+  const live = rows.filter((r) => LIVE_BOOKING.includes(String(r.status)));
+  for (const r of live) {
+    const clash = await tx.findOne("bookings", {
+      tutor_id: r.tutor_id, id: { $ne: r.id }, status: { $in: LIVE_BOOKING },
+      start_utc: { $lt: r.blocked_until }, blocked_until: { $gt: r.start_utc },
+    });
+    const inBatch = live.some((o) => o !== r && o.tutor_id === r.tutor_id && String(o.start_utc) < String(r.blocked_until) && String(o.blocked_until) > String(r.start_utc));
+    if (clash || inBatch) throw new RuleBroken("overlap");
   }
 }
 
 /** Database errors that mean "someone else got there first" or a broken rule, with a message people can act on. */
 function friendly(e: unknown): string | null {
-  const err = e as { code?: string; constraint_name?: string; constraint?: string };
-  const constraint = err.constraint_name ?? err.constraint ?? "";
-  if (err.code === "23P01") return "That time was just booked. Please choose another slot.";
-  if (err.code === "23505") {
-    if (constraint.includes("one_trial")) return "You've already had a trial with this tutor. Book a regular lesson instead.";
-    if (constraint.includes("one_open_per_booking")) return "There's already an open dispute for this lesson.";
-    if (constraint.includes("one_active_per_tutor")) return "You've already applied to this job.";
-    if (constraint.includes("idempotency")) return "This booking was already made.";
-    if (constraint.includes("name_key")) return "Something with that name already exists.";
+  if (e instanceof RuleBroken && e.code === "overlap") return "That time was just booked. Please choose another slot.";
+  const index = duplicateIndex(e);
+  if (index !== null) {
+    if (index.includes("one_trial")) return "You've already had a trial with this tutor. Book a regular lesson instead.";
+    if (index.includes("one_open_per_booking")) return "There's already an open dispute for this lesson.";
+    if (index.includes("one_active_per_tutor")) return "You've already applied to this job.";
+    if (index.includes("idempotency")) return "This booking was already made.";
+    if (index.includes("name")) return "Something with that name already exists.";
     return "That was just changed by someone else. Please refresh and try again.";
   }
-  if (err.code === "23503") return "Something this change depends on no longer exists. Please refresh and try again.";
-  if (err.code === "23514") return "Some of the values aren't allowed. Check the form and try again.";
   return null;
 }
 

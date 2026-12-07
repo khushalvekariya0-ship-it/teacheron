@@ -1,0 +1,2343 @@
+{
+ "subject_categories": [
+  {
+   "slug": "math",
+   "name": "Mathematics",
+   "description": "From early numeracy to calculus and statistics.",
+   "hidden": false,
+   "position": 0
+  },
+  {
+   "slug": "science",
+   "name": "Science",
+   "description": "Biology, chemistry, physics and earth science.",
+   "hidden": false,
+   "position": 1
+  },
+  {
+   "slug": "english",
+   "name": "English & Writing",
+   "description": "Reading, writing, literature and composition.",
+   "hidden": false,
+   "position": 2
+  },
+  {
+   "slug": "test-prep",
+   "name": "Test Prep",
+   "description": "SAT, ACT, AP, IELTS, TOEFL and other exams.",
+   "hidden": false,
+   "position": 3
+  },
+  {
+   "slug": "languages",
+   "name": "World Languages",
+   "description": "Spanish, French, Mandarin and more.",
+   "hidden": false,
+   "position": 4
+  },
+  {
+   "slug": "computer-science",
+   "name": "Computer Science",
+   "description": "Programming, data and computational thinking.",
+   "hidden": false,
+   "position": 5
+  },
+  {
+   "slug": "social-studies",
+   "name": "History & Social Studies",
+   "description": "US and world history, government, economics.",
+   "hidden": false,
+   "position": 6
+  },
+  {
+   "slug": "arts",
+   "name": "Music & Arts",
+   "description": "Instruments, voice, drawing and design.",
+   "hidden": false,
+   "position": 7
+  },
+  {
+   "slug": "learning-support",
+   "name": "Learning Support",
+   "description": "Study skills, executive function and specialized support.",
+   "hidden": false,
+   "position": 8
+  },
+  {
+   "slug": "business",
+   "name": "Business & Finance",
+   "description": "Accounting, economics, management and finance.",
+   "hidden": false,
+   "position": 9
+  },
+  {
+   "slug": "engineering",
+   "name": "Engineering & Technology",
+   "description": "Engineering, electronics and the maths behind them.",
+   "hidden": false,
+   "position": 10
+  },
+  {
+   "slug": "health",
+   "name": "Medicine & Health",
+   "description": "Anatomy, nursing, pharmacology and health sciences.",
+   "hidden": false,
+   "position": 11
+  },
+  {
+   "slug": "early-years",
+   "name": "Early Years",
+   "description": "Preschool and kindergarten learning through play.",
+   "hidden": false,
+   "position": 12
+  }
+ ],
+ "subjects": [
+  {
+   "slug": "elementary-math",
+   "name": "Elementary Math",
+   "category": "math",
+   "summary": "Number sense, operations, fractions and early problem solving.",
+   "popular": false,
+   "hidden": false,
+   "position": 0
+  },
+  {
+   "slug": "pre-algebra",
+   "name": "Pre-Algebra",
+   "category": "math",
+   "summary": "Ratios, integers, expressions and the bridge to algebra.",
+   "popular": false,
+   "hidden": false,
+   "position": 1
+  },
+  {
+   "slug": "algebra",
+   "name": "Algebra",
+   "category": "math",
+   "summary": "Linear equations, functions, systems and polynomials.",
+   "popular": true,
+   "hidden": false,
+   "position": 2
+  },
+  {
+   "slug": "geometry",
+   "name": "Geometry",
+   "category": "math",
+   "summary": "Proofs, congruence, similarity, trigonometry and area.",
+   "popular": false,
+   "hidden": false,
+   "position": 3
+  },
+  {
+   "slug": "precalculus",
+   "name": "Precalculus",
+   "category": "math",
+   "summary": "Functions, trigonometry and limits in preparation for calculus.",
+   "popular": false,
+   "hidden": false,
+   "position": 4
+  },
+  {
+   "slug": "calculus",
+   "name": "Calculus",
+   "category": "math",
+   "summary": "Limits, derivatives, integrals, AP Calculus AB and BC.",
+   "popular": true,
+   "hidden": false,
+   "position": 5
+  },
+  {
+   "slug": "statistics",
+   "name": "Statistics",
+   "category": "math",
+   "summary": "Probability, distributions, inference and AP Statistics.",
+   "popular": false,
+   "hidden": false,
+   "position": 6
+  },
+  {
+   "slug": "biology",
+   "name": "Biology",
+   "category": "science",
+   "summary": "Cells, genetics, ecology and AP Biology.",
+   "popular": true,
+   "hidden": false,
+   "position": 7
+  },
+  {
+   "slug": "chemistry",
+   "name": "Chemistry",
+   "category": "science",
+   "summary": "Stoichiometry, bonding, reactions and AP Chemistry.",
+   "popular": true,
+   "hidden": false,
+   "position": 8
+  },
+  {
+   "slug": "physics",
+   "name": "Physics",
+   "category": "science",
+   "summary": "Mechanics, electricity, waves and AP Physics.",
+   "popular": true,
+   "hidden": false,
+   "position": 9
+  },
+  {
+   "slug": "earth-science",
+   "name": "Earth Science",
+   "category": "science",
+   "summary": "Geology, weather, climate and astronomy.",
+   "popular": false,
+   "hidden": false,
+   "position": 10
+  },
+  {
+   "slug": "reading",
+   "name": "Reading",
+   "category": "english",
+   "summary": "Phonics, fluency and reading comprehension.",
+   "popular": false,
+   "hidden": false,
+   "position": 11
+  },
+  {
+   "slug": "writing",
+   "name": "Writing",
+   "category": "english",
+   "summary": "Grammar, structure, argument and revision.",
+   "popular": true,
+   "hidden": false,
+   "position": 12
+  },
+  {
+   "slug": "english-literature",
+   "name": "English Literature",
+   "category": "english",
+   "summary": "Close reading, analysis and AP Literature.",
+   "popular": false,
+   "hidden": false,
+   "position": 13
+  },
+  {
+   "slug": "college-essays",
+   "name": "College Essays",
+   "category": "english",
+   "summary": "Personal statements and supplemental essays.",
+   "popular": false,
+   "hidden": false,
+   "position": 14
+  },
+  {
+   "slug": "sat",
+   "name": "SAT Prep",
+   "category": "test-prep",
+   "summary": "Digital SAT math, reading and writing strategy.",
+   "popular": true,
+   "hidden": false,
+   "position": 15
+  },
+  {
+   "slug": "act",
+   "name": "ACT Prep",
+   "category": "test-prep",
+   "summary": "English, math, reading and science sections.",
+   "popular": true,
+   "hidden": false,
+   "position": 16
+  },
+  {
+   "slug": "ap-exams",
+   "name": "AP Exams",
+   "category": "test-prep",
+   "summary": "Subject-specific preparation for AP exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 17
+  },
+  {
+   "slug": "gre",
+   "name": "GRE",
+   "category": "test-prep",
+   "summary": "Quantitative, verbal and analytical writing.",
+   "popular": false,
+   "hidden": false,
+   "position": 18
+  },
+  {
+   "slug": "lsat",
+   "name": "LSAT",
+   "category": "test-prep",
+   "summary": "Logical reasoning and reading comprehension.",
+   "popular": false,
+   "hidden": false,
+   "position": 19
+  },
+  {
+   "slug": "spanish",
+   "name": "Spanish",
+   "category": "languages",
+   "summary": "Conversation, grammar and AP Spanish.",
+   "popular": true,
+   "hidden": false,
+   "position": 20
+  },
+  {
+   "slug": "french",
+   "name": "French",
+   "category": "languages",
+   "summary": "Conversation, grammar and AP French.",
+   "popular": false,
+   "hidden": false,
+   "position": 21
+  },
+  {
+   "slug": "mandarin",
+   "name": "Mandarin Chinese",
+   "category": "languages",
+   "summary": "Pinyin, characters, speaking and listening.",
+   "popular": false,
+   "hidden": false,
+   "position": 22
+  },
+  {
+   "slug": "esl",
+   "name": "English as a Second Language",
+   "category": "languages",
+   "summary": "Conversational and academic English for learners.",
+   "popular": false,
+   "hidden": false,
+   "position": 23
+  },
+  {
+   "slug": "python",
+   "name": "Python",
+   "category": "computer-science",
+   "summary": "Programming fundamentals, data and automation.",
+   "popular": true,
+   "hidden": false,
+   "position": 24
+  },
+  {
+   "slug": "java",
+   "name": "Java",
+   "category": "computer-science",
+   "summary": "Object-oriented programming and AP Computer Science A.",
+   "popular": false,
+   "hidden": false,
+   "position": 25
+  },
+  {
+   "slug": "web-development",
+   "name": "Web Development",
+   "category": "computer-science",
+   "summary": "HTML, CSS, JavaScript and modern frameworks.",
+   "popular": false,
+   "hidden": false,
+   "position": 26
+  },
+  {
+   "slug": "ap-computer-science",
+   "name": "AP Computer Science",
+   "category": "computer-science",
+   "summary": "AP CSA and AP CS Principles.",
+   "popular": false,
+   "hidden": false,
+   "position": 27
+  },
+  {
+   "slug": "us-history",
+   "name": "US History",
+   "category": "social-studies",
+   "summary": "APUSH, primary sources and document-based questions.",
+   "popular": false,
+   "hidden": false,
+   "position": 28
+  },
+  {
+   "slug": "world-history",
+   "name": "World History",
+   "category": "social-studies",
+   "summary": "Global history and AP World History.",
+   "popular": false,
+   "hidden": false,
+   "position": 29
+  },
+  {
+   "slug": "economics",
+   "name": "Economics",
+   "category": "social-studies",
+   "summary": "Micro and macroeconomics, AP Economics.",
+   "popular": false,
+   "hidden": false,
+   "position": 30
+  },
+  {
+   "slug": "government",
+   "name": "Government & Civics",
+   "category": "social-studies",
+   "summary": "US government, politics and AP Gov.",
+   "popular": false,
+   "hidden": false,
+   "position": 31
+  },
+  {
+   "slug": "piano",
+   "name": "Piano",
+   "category": "arts",
+   "summary": "Technique, theory and repertoire for all levels.",
+   "popular": false,
+   "hidden": false,
+   "position": 32
+  },
+  {
+   "slug": "guitar",
+   "name": "Guitar",
+   "category": "arts",
+   "summary": "Acoustic and electric, chords, theory and style.",
+   "popular": false,
+   "hidden": false,
+   "position": 33
+  },
+  {
+   "slug": "drawing",
+   "name": "Drawing",
+   "category": "arts",
+   "summary": "Fundamentals, observation and portfolio work.",
+   "popular": false,
+   "hidden": false,
+   "position": 34
+  },
+  {
+   "slug": "study-skills",
+   "name": "Study Skills",
+   "category": "learning-support",
+   "summary": "Organization, note-taking and test preparation habits.",
+   "popular": false,
+   "hidden": false,
+   "position": 35
+  },
+  {
+   "slug": "executive-function",
+   "name": "Executive Function Coaching",
+   "category": "learning-support",
+   "summary": "Planning, prioritization and follow-through.",
+   "popular": false,
+   "hidden": false,
+   "position": 36
+  },
+  {
+   "slug": "dyslexia-support",
+   "name": "Dyslexia Support",
+   "category": "learning-support",
+   "summary": "Structured literacy approaches such as Orton-Gillingham.",
+   "popular": false,
+   "hidden": false,
+   "position": 37
+  },
+  {
+   "slug": "discrete-math",
+   "name": "Discrete Math",
+   "category": "math",
+   "summary": "Logic, sets, counting, graphs and proofs.",
+   "popular": false,
+   "hidden": false,
+   "position": 100
+  },
+  {
+   "slug": "applied-mathematics",
+   "name": "Applied Mathematics",
+   "category": "math",
+   "summary": "Maths for real problems in science, engineering and finance.",
+   "popular": false,
+   "hidden": false,
+   "position": 101
+  },
+  {
+   "slug": "pure-mathematics",
+   "name": "Pure Mathematics",
+   "category": "math",
+   "summary": "Proof-based university maths: analysis, algebra and number theory.",
+   "popular": false,
+   "hidden": false,
+   "position": 102
+  },
+  {
+   "slug": "general-science",
+   "name": "General Science",
+   "category": "science",
+   "summary": "Core ideas across biology, chemistry and physics.",
+   "popular": false,
+   "hidden": false,
+   "position": 103
+  },
+  {
+   "slug": "physical-science",
+   "name": "Physical Science",
+   "category": "science",
+   "summary": "Matter, energy, forces and motion.",
+   "popular": false,
+   "hidden": false,
+   "position": 104
+  },
+  {
+   "slug": "organic-chemistry",
+   "name": "Organic Chemistry",
+   "category": "science",
+   "summary": "Carbon compounds, reactions, mechanisms and synthesis.",
+   "popular": false,
+   "hidden": false,
+   "position": 105
+  },
+  {
+   "slug": "biochemistry",
+   "name": "Biochemistry",
+   "category": "science",
+   "summary": "The chemistry of living things: proteins, enzymes and metabolism.",
+   "popular": false,
+   "hidden": false,
+   "position": 106
+  },
+  {
+   "slug": "mechanics",
+   "name": "Mechanics",
+   "category": "science",
+   "summary": "Forces, motion, energy and momentum.",
+   "popular": false,
+   "hidden": false,
+   "position": 107
+  },
+  {
+   "slug": "microbiology",
+   "name": "Microbiology",
+   "category": "science",
+   "summary": "Bacteria, viruses and fungi, and how they affect health.",
+   "popular": false,
+   "hidden": false,
+   "position": 108
+  },
+  {
+   "slug": "genetics",
+   "name": "Genetics",
+   "category": "science",
+   "summary": "DNA, genes, inheritance and variation.",
+   "popular": false,
+   "hidden": false,
+   "position": 109
+  },
+  {
+   "slug": "ecology",
+   "name": "Ecology",
+   "category": "science",
+   "summary": "How living things interact with each other and their environment.",
+   "popular": false,
+   "hidden": false,
+   "position": 110
+  },
+  {
+   "slug": "geology",
+   "name": "Geology",
+   "category": "science",
+   "summary": "Rocks, minerals, landforms and the history of the Earth.",
+   "popular": false,
+   "hidden": false,
+   "position": 111
+  },
+  {
+   "slug": "neuroscience",
+   "name": "Neuroscience",
+   "category": "science",
+   "summary": "The brain and nervous system, and how they shape behaviour.",
+   "popular": false,
+   "hidden": false,
+   "position": 112
+  },
+  {
+   "slug": "conversational-english",
+   "name": "Conversational English",
+   "category": "english",
+   "summary": "Speaking practice for everyday confidence and fluency.",
+   "popular": false,
+   "hidden": false,
+   "position": 113
+  },
+  {
+   "slug": "english-grammar",
+   "name": "English Grammar",
+   "category": "english",
+   "summary": "Tenses, sentence building and punctuation, explained clearly.",
+   "popular": false,
+   "hidden": false,
+   "position": 114
+  },
+  {
+   "slug": "business-english",
+   "name": "Business English",
+   "category": "english",
+   "summary": "Emails, meetings, presentations and workplace vocabulary.",
+   "popular": false,
+   "hidden": false,
+   "position": 115
+  },
+  {
+   "slug": "academic-english",
+   "name": "Academic English",
+   "category": "english",
+   "summary": "Essays, reports and reading for school and university.",
+   "popular": false,
+   "hidden": false,
+   "position": 116
+  },
+  {
+   "slug": "accent-reduction",
+   "name": "Accent Reduction",
+   "category": "english",
+   "summary": "Clear pronunciation, including American and British accents.",
+   "popular": false,
+   "hidden": false,
+   "position": 117
+  },
+  {
+   "slug": "english-for-kids",
+   "name": "English for Kids",
+   "category": "english",
+   "summary": "Playful English lessons for young learners.",
+   "popular": false,
+   "hidden": false,
+   "position": 118
+  },
+  {
+   "slug": "creative-writing",
+   "name": "Creative Writing",
+   "category": "english",
+   "summary": "Stories, poems and personal writing with feedback.",
+   "popular": false,
+   "hidden": false,
+   "position": 119
+  },
+  {
+   "slug": "phonics",
+   "name": "Phonics",
+   "category": "english",
+   "summary": "Letter sounds and blending for early readers.",
+   "popular": false,
+   "hidden": false,
+   "position": 120
+  },
+  {
+   "slug": "debate",
+   "name": "Debate",
+   "category": "english",
+   "summary": "Building arguments, rebuttals and confident public speaking.",
+   "popular": false,
+   "hidden": false,
+   "position": 121
+  },
+  {
+   "slug": "legal-english",
+   "name": "Legal English",
+   "category": "english",
+   "summary": "English for law: contracts, cases and legal terms.",
+   "popular": false,
+   "hidden": false,
+   "position": 122
+  },
+  {
+   "slug": "medical-english",
+   "name": "Medical English",
+   "category": "english",
+   "summary": "English for doctors, nurses and health workers.",
+   "popular": false,
+   "hidden": false,
+   "position": 123
+  },
+  {
+   "slug": "ielts",
+   "name": "IELTS",
+   "category": "test-prep",
+   "summary": "Listening, reading, writing and speaking for the IELTS exam.",
+   "popular": false,
+   "hidden": false,
+   "position": 124
+  },
+  {
+   "slug": "toefl",
+   "name": "TOEFL",
+   "category": "test-prep",
+   "summary": "Strategy and practice for every section of the TOEFL test.",
+   "popular": false,
+   "hidden": false,
+   "position": 125
+  },
+  {
+   "slug": "pte",
+   "name": "PTE Academic",
+   "category": "test-prep",
+   "summary": "Practice and strategy for the Pearson English test.",
+   "popular": false,
+   "hidden": false,
+   "position": 126
+  },
+  {
+   "slug": "oet",
+   "name": "OET",
+   "category": "test-prep",
+   "summary": "The English test for healthcare professionals.",
+   "popular": false,
+   "hidden": false,
+   "position": 127
+  },
+  {
+   "slug": "toeic",
+   "name": "TOEIC",
+   "category": "test-prep",
+   "summary": "Workplace English, as tested by TOEIC.",
+   "popular": false,
+   "hidden": false,
+   "position": 128
+  },
+  {
+   "slug": "celpip",
+   "name": "CELPIP",
+   "category": "test-prep",
+   "summary": "Canadian English test practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 129
+  },
+  {
+   "slug": "cael",
+   "name": "CAEL",
+   "category": "test-prep",
+   "summary": "Canadian academic English test practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 130
+  },
+  {
+   "slug": "cambridge-english",
+   "name": "Cambridge English (FCE, CAE)",
+   "category": "test-prep",
+   "summary": "Preparation for Cambridge B2 First and C1 Advanced.",
+   "popular": false,
+   "hidden": false,
+   "position": 131
+  },
+  {
+   "slug": "bec",
+   "name": "BEC (Business English Certificate)",
+   "category": "test-prep",
+   "summary": "Cambridge business English exam practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 132
+  },
+  {
+   "slug": "languagecert",
+   "name": "LanguageCert",
+   "category": "test-prep",
+   "summary": "English certificate exam practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 133
+  },
+  {
+   "slug": "ocr-english",
+   "name": "OCR English",
+   "category": "test-prep",
+   "summary": "OCR English language and literature exam practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 134
+  },
+  {
+   "slug": "tefl",
+   "name": "TEFL",
+   "category": "test-prep",
+   "summary": "Training for people who want to teach English.",
+   "popular": false,
+   "hidden": false,
+   "position": 135
+  },
+  {
+   "slug": "delf-dalf",
+   "name": "DELF / DALF",
+   "category": "test-prep",
+   "summary": "French language diplomas from A1 to C2.",
+   "popular": false,
+   "hidden": false,
+   "position": 136
+  },
+  {
+   "slug": "tcf-tef",
+   "name": "TCF / TEF",
+   "category": "test-prep",
+   "summary": "French tests for study, work and immigration.",
+   "popular": false,
+   "hidden": false,
+   "position": 137
+  },
+  {
+   "slug": "tfi",
+   "name": "TFI",
+   "category": "test-prep",
+   "summary": "French test for international work.",
+   "popular": false,
+   "hidden": false,
+   "position": 138
+  },
+  {
+   "slug": "siele",
+   "name": "SIELE",
+   "category": "test-prep",
+   "summary": "Spanish language certificate preparation.",
+   "popular": false,
+   "hidden": false,
+   "position": 139
+  },
+  {
+   "slug": "torfl",
+   "name": "TORFL",
+   "category": "test-prep",
+   "summary": "Russian as a foreign language exam preparation.",
+   "popular": false,
+   "hidden": false,
+   "position": 140
+  },
+  {
+   "slug": "celpe-bras",
+   "name": "CELPE-Bras",
+   "category": "test-prep",
+   "summary": "Brazilian Portuguese proficiency exam.",
+   "popular": false,
+   "hidden": false,
+   "position": 141
+  },
+  {
+   "slug": "ciple-deple",
+   "name": "CIPLE / DEPLE",
+   "category": "test-prep",
+   "summary": "European Portuguese language exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 142
+  },
+  {
+   "slug": "osd",
+   "name": "ÖSD",
+   "category": "test-prep",
+   "summary": "Austrian German language diploma.",
+   "popular": false,
+   "hidden": false,
+   "position": 143
+  },
+  {
+   "slug": "nt2",
+   "name": "NT2",
+   "category": "test-prep",
+   "summary": "Dutch as a second language exam.",
+   "popular": false,
+   "hidden": false,
+   "position": 144
+  },
+  {
+   "slug": "bjt",
+   "name": "BJT",
+   "category": "test-prep",
+   "summary": "Business Japanese proficiency test.",
+   "popular": false,
+   "hidden": false,
+   "position": 145
+  },
+  {
+   "slug": "cnavt",
+   "name": "CNAVT",
+   "category": "test-prep",
+   "summary": "Luxembourgish language certificate.",
+   "popular": false,
+   "hidden": false,
+   "position": 146
+  },
+  {
+   "slug": "yki",
+   "name": "YKI",
+   "category": "test-prep",
+   "summary": "Finnish and Swedish language proficiency test.",
+   "popular": false,
+   "hidden": false,
+   "position": 147
+  },
+  {
+   "slug": "swedex-tisus",
+   "name": "Swedex / TISUS",
+   "category": "test-prep",
+   "summary": "Swedish language exams for work and study.",
+   "popular": false,
+   "hidden": false,
+   "position": 148
+  },
+  {
+   "slug": "tys",
+   "name": "TYS",
+   "category": "test-prep",
+   "summary": "Turkish language proficiency exam.",
+   "popular": false,
+   "hidden": false,
+   "position": 149
+  },
+  {
+   "slug": "ib",
+   "name": "IB (International Baccalaureate)",
+   "category": "test-prep",
+   "summary": "IB Diploma subjects, internal assessments and exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 150
+  },
+  {
+   "slug": "igcse",
+   "name": "IGCSE",
+   "category": "test-prep",
+   "summary": "International GCSE subjects and exam practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 151
+  },
+  {
+   "slug": "gcse",
+   "name": "GCSE",
+   "category": "test-prep",
+   "summary": "UK GCSE subjects and exam practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 152
+  },
+  {
+   "slug": "a-level",
+   "name": "A-Level",
+   "category": "test-prep",
+   "summary": "UK A-Level subjects and exam practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 153
+  },
+  {
+   "slug": "concursos",
+   "name": "Concursos",
+   "category": "test-prep",
+   "summary": "Preparation for Brazilian public service exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 154
+  },
+  {
+   "slug": "hindi",
+   "name": "Hindi",
+   "category": "languages",
+   "summary": "Speak, read and write Hindi with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 155
+  },
+  {
+   "slug": "gujarati",
+   "name": "Gujarati",
+   "category": "languages",
+   "summary": "Speak, read and write Gujarati with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 156
+  },
+  {
+   "slug": "marathi",
+   "name": "Marathi",
+   "category": "languages",
+   "summary": "Speak, read and write Marathi with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 157
+  },
+  {
+   "slug": "tamil",
+   "name": "Tamil",
+   "category": "languages",
+   "summary": "Speak, read and write Tamil with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 158
+  },
+  {
+   "slug": "telugu",
+   "name": "Telugu",
+   "category": "languages",
+   "summary": "Speak, read and write Telugu with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 159
+  },
+  {
+   "slug": "kannada",
+   "name": "Kannada",
+   "category": "languages",
+   "summary": "Speak, read and write Kannada with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 160
+  },
+  {
+   "slug": "malayalam",
+   "name": "Malayalam",
+   "category": "languages",
+   "summary": "Speak, read and write Malayalam with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 161
+  },
+  {
+   "slug": "bengali",
+   "name": "Bengali",
+   "category": "languages",
+   "summary": "Speak, read and write Bengali with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 162
+  },
+  {
+   "slug": "punjabi",
+   "name": "Punjabi",
+   "category": "languages",
+   "summary": "Speak, read and write Punjabi with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 163
+  },
+  {
+   "slug": "urdu",
+   "name": "Urdu",
+   "category": "languages",
+   "summary": "Speak, read and write Urdu with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 164
+  },
+  {
+   "slug": "sanskrit",
+   "name": "Sanskrit",
+   "category": "languages",
+   "summary": "Speak, read and write Sanskrit with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 165
+  },
+  {
+   "slug": "nepali",
+   "name": "Nepali",
+   "category": "languages",
+   "summary": "Speak, read and write Nepali with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 166
+  },
+  {
+   "slug": "sindhi",
+   "name": "Sindhi",
+   "category": "languages",
+   "summary": "Speak, read and write Sindhi with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 167
+  },
+  {
+   "slug": "sinhala",
+   "name": "Sinhala",
+   "category": "languages",
+   "summary": "Speak, read and write Sinhala with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 168
+  },
+  {
+   "slug": "german",
+   "name": "German",
+   "category": "languages",
+   "summary": "Speak, read and write German with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 169
+  },
+  {
+   "slug": "italian",
+   "name": "Italian",
+   "category": "languages",
+   "summary": "Speak, read and write Italian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 170
+  },
+  {
+   "slug": "portuguese",
+   "name": "Portuguese",
+   "category": "languages",
+   "summary": "Speak, read and write Portuguese with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 171
+  },
+  {
+   "slug": "japanese",
+   "name": "Japanese",
+   "category": "languages",
+   "summary": "Speak, read and write Japanese with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 172
+  },
+  {
+   "slug": "korean",
+   "name": "Korean",
+   "category": "languages",
+   "summary": "Speak, read and write Korean with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 173
+  },
+  {
+   "slug": "arabic",
+   "name": "Arabic",
+   "category": "languages",
+   "summary": "Speak, read and write Arabic with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 174
+  },
+  {
+   "slug": "russian",
+   "name": "Russian",
+   "category": "languages",
+   "summary": "Speak, read and write Russian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 175
+  },
+  {
+   "slug": "polish",
+   "name": "Polish",
+   "category": "languages",
+   "summary": "Speak, read and write Polish with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 176
+  },
+  {
+   "slug": "dutch",
+   "name": "Dutch",
+   "category": "languages",
+   "summary": "Speak, read and write Dutch with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 177
+  },
+  {
+   "slug": "greek",
+   "name": "Greek",
+   "category": "languages",
+   "summary": "Speak, read and write Greek with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 178
+  },
+  {
+   "slug": "turkish",
+   "name": "Turkish",
+   "category": "languages",
+   "summary": "Speak, read and write Turkish with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 179
+  },
+  {
+   "slug": "hebrew",
+   "name": "Hebrew",
+   "category": "languages",
+   "summary": "Speak, read and write Hebrew with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 180
+  },
+  {
+   "slug": "ukrainian",
+   "name": "Ukrainian",
+   "category": "languages",
+   "summary": "Speak, read and write Ukrainian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 181
+  },
+  {
+   "slug": "czech",
+   "name": "Czech",
+   "category": "languages",
+   "summary": "Speak, read and write Czech with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 182
+  },
+  {
+   "slug": "indonesian",
+   "name": "Indonesian",
+   "category": "languages",
+   "summary": "Speak, read and write Indonesian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 183
+  },
+  {
+   "slug": "norwegian",
+   "name": "Norwegian",
+   "category": "languages",
+   "summary": "Speak, read and write Norwegian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 184
+  },
+  {
+   "slug": "swedish",
+   "name": "Swedish",
+   "category": "languages",
+   "summary": "Speak, read and write Swedish with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 185
+  },
+  {
+   "slug": "danish",
+   "name": "Danish",
+   "category": "languages",
+   "summary": "Speak, read and write Danish with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 186
+  },
+  {
+   "slug": "vietnamese",
+   "name": "Vietnamese",
+   "category": "languages",
+   "summary": "Speak, read and write Vietnamese with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 187
+  },
+  {
+   "slug": "thai",
+   "name": "Thai",
+   "category": "languages",
+   "summary": "Speak, read and write Thai with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 188
+  },
+  {
+   "slug": "persian",
+   "name": "Persian (Farsi)",
+   "category": "languages",
+   "summary": "Speak, read and write Persian (Farsi) with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 189
+  },
+  {
+   "slug": "dari",
+   "name": "Dari",
+   "category": "languages",
+   "summary": "Speak, read and write Dari with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 190
+  },
+  {
+   "slug": "serbian",
+   "name": "Serbian",
+   "category": "languages",
+   "summary": "Speak, read and write Serbian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 191
+  },
+  {
+   "slug": "croatian",
+   "name": "Croatian",
+   "category": "languages",
+   "summary": "Speak, read and write Croatian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 192
+  },
+  {
+   "slug": "bosnian",
+   "name": "Bosnian",
+   "category": "languages",
+   "summary": "Speak, read and write Bosnian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 193
+  },
+  {
+   "slug": "slovenian",
+   "name": "Slovenian",
+   "category": "languages",
+   "summary": "Speak, read and write Slovenian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 194
+  },
+  {
+   "slug": "macedonian",
+   "name": "Macedonian",
+   "category": "languages",
+   "summary": "Speak, read and write Macedonian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 195
+  },
+  {
+   "slug": "albanian",
+   "name": "Albanian",
+   "category": "languages",
+   "summary": "Speak, read and write Albanian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 196
+  },
+  {
+   "slug": "latvian",
+   "name": "Latvian",
+   "category": "languages",
+   "summary": "Speak, read and write Latvian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 197
+  },
+  {
+   "slug": "lithuanian",
+   "name": "Lithuanian",
+   "category": "languages",
+   "summary": "Speak, read and write Lithuanian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 198
+  },
+  {
+   "slug": "icelandic",
+   "name": "Icelandic",
+   "category": "languages",
+   "summary": "Speak, read and write Icelandic with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 199
+  },
+  {
+   "slug": "maltese",
+   "name": "Maltese",
+   "category": "languages",
+   "summary": "Speak, read and write Maltese with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 200
+  },
+  {
+   "slug": "luxembourgish",
+   "name": "Luxembourgish",
+   "category": "languages",
+   "summary": "Speak, read and write Luxembourgish with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 201
+  },
+  {
+   "slug": "catalan",
+   "name": "Catalan",
+   "category": "languages",
+   "summary": "Speak, read and write Catalan with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 202
+  },
+  {
+   "slug": "basque",
+   "name": "Basque",
+   "category": "languages",
+   "summary": "Speak, read and write Basque with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 203
+  },
+  {
+   "slug": "yiddish",
+   "name": "Yiddish",
+   "category": "languages",
+   "summary": "Speak, read and write Yiddish with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 204
+  },
+  {
+   "slug": "armenian",
+   "name": "Armenian",
+   "category": "languages",
+   "summary": "Speak, read and write Armenian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 205
+  },
+  {
+   "slug": "georgian",
+   "name": "Georgian",
+   "category": "languages",
+   "summary": "Speak, read and write Georgian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 206
+  },
+  {
+   "slug": "azerbaijani",
+   "name": "Azerbaijani",
+   "category": "languages",
+   "summary": "Speak, read and write Azerbaijani with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 207
+  },
+  {
+   "slug": "kazakh",
+   "name": "Kazakh",
+   "category": "languages",
+   "summary": "Speak, read and write Kazakh with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 208
+  },
+  {
+   "slug": "mongolian",
+   "name": "Mongolian",
+   "category": "languages",
+   "summary": "Speak, read and write Mongolian with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 209
+  },
+  {
+   "slug": "tibetan",
+   "name": "Tibetan",
+   "category": "languages",
+   "summary": "Speak, read and write Tibetan with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 210
+  },
+  {
+   "slug": "burmese",
+   "name": "Burmese",
+   "category": "languages",
+   "summary": "Speak, read and write Burmese with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 211
+  },
+  {
+   "slug": "khmer",
+   "name": "Khmer",
+   "category": "languages",
+   "summary": "Speak, read and write Khmer with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 212
+  },
+  {
+   "slug": "lao",
+   "name": "Lao",
+   "category": "languages",
+   "summary": "Speak, read and write Lao with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 213
+  },
+  {
+   "slug": "malay",
+   "name": "Malay",
+   "category": "languages",
+   "summary": "Speak, read and write Malay with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 214
+  },
+  {
+   "slug": "tagalog",
+   "name": "Tagalog",
+   "category": "languages",
+   "summary": "Speak, read and write Tagalog with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 215
+  },
+  {
+   "slug": "cebuano",
+   "name": "Cebuano",
+   "category": "languages",
+   "summary": "Speak, read and write Cebuano with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 216
+  },
+  {
+   "slug": "amharic",
+   "name": "Amharic",
+   "category": "languages",
+   "summary": "Speak, read and write Amharic with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 217
+  },
+  {
+   "slug": "yoruba",
+   "name": "Yoruba",
+   "category": "languages",
+   "summary": "Speak, read and write Yoruba with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 218
+  },
+  {
+   "slug": "zulu",
+   "name": "Zulu",
+   "category": "languages",
+   "summary": "Speak, read and write Zulu with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 219
+  },
+  {
+   "slug": "xhosa",
+   "name": "Xhosa",
+   "category": "languages",
+   "summary": "Speak, read and write Xhosa with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 220
+  },
+  {
+   "slug": "afrikaans",
+   "name": "Afrikaans",
+   "category": "languages",
+   "summary": "Speak, read and write Afrikaans with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 221
+  },
+  {
+   "slug": "kinyarwanda",
+   "name": "Kinyarwanda",
+   "category": "languages",
+   "summary": "Speak, read and write Kinyarwanda with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 222
+  },
+  {
+   "slug": "luganda",
+   "name": "Luganda",
+   "category": "languages",
+   "summary": "Speak, read and write Luganda with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 223
+  },
+  {
+   "slug": "tamazight",
+   "name": "Tamazight",
+   "category": "languages",
+   "summary": "Speak, read and write Tamazight with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 224
+  },
+  {
+   "slug": "crimean-tatar",
+   "name": "Crimean Tatar",
+   "category": "languages",
+   "summary": "Speak, read and write Crimean Tatar with a tutor, at your own level.",
+   "popular": false,
+   "hidden": false,
+   "position": 225
+  },
+  {
+   "slug": "latin",
+   "name": "Latin",
+   "category": "languages",
+   "summary": "Latin grammar, translation and classical texts.",
+   "popular": false,
+   "hidden": false,
+   "position": 226
+  },
+  {
+   "slug": "ancient-greek",
+   "name": "Ancient Greek",
+   "category": "languages",
+   "summary": "Grammar and translation of classical Greek texts.",
+   "popular": false,
+   "hidden": false,
+   "position": 227
+  },
+  {
+   "slug": "sign-language",
+   "name": "Sign Language",
+   "category": "languages",
+   "summary": "Signing to communicate with deaf and hard-of-hearing people.",
+   "popular": false,
+   "hidden": false,
+   "position": 228
+  },
+  {
+   "slug": "general-computer-science",
+   "name": "General Computer Science",
+   "category": "computer-science",
+   "summary": "How computers, programs and algorithms work.",
+   "popular": false,
+   "hidden": false,
+   "position": 229
+  },
+  {
+   "slug": "cpp",
+   "name": "C++",
+   "category": "computer-science",
+   "summary": "Pointers, memory, object-oriented code and algorithms in C++.",
+   "popular": false,
+   "hidden": false,
+   "position": 230
+  },
+  {
+   "slug": "django",
+   "name": "Django",
+   "category": "computer-science",
+   "summary": "Building web apps and APIs with Python's Django.",
+   "popular": false,
+   "hidden": false,
+   "position": 231
+  },
+  {
+   "slug": "information-technology",
+   "name": "Information Technology",
+   "category": "computer-science",
+   "summary": "Computers, software, networks and everyday digital skills.",
+   "popular": false,
+   "hidden": false,
+   "position": 232
+  },
+  {
+   "slug": "networking",
+   "name": "Networking",
+   "category": "computer-science",
+   "summary": "How networks work: TCP/IP, routing and security basics.",
+   "popular": false,
+   "hidden": false,
+   "position": 233
+  },
+  {
+   "slug": "excel",
+   "name": "Excel",
+   "category": "computer-science",
+   "summary": "Spreadsheets, formulas, charts and data analysis.",
+   "popular": false,
+   "hidden": false,
+   "position": 234
+  },
+  {
+   "slug": "history",
+   "name": "History",
+   "category": "social-studies",
+   "summary": "Key events and ideas from ancient times to today.",
+   "popular": false,
+   "hidden": false,
+   "position": 235
+  },
+  {
+   "slug": "ancient-history",
+   "name": "Ancient History",
+   "category": "social-studies",
+   "summary": "Early civilisations: Egypt, Greece, Rome and beyond.",
+   "popular": false,
+   "hidden": false,
+   "position": 236
+  },
+  {
+   "slug": "european-history",
+   "name": "European History",
+   "category": "social-studies",
+   "summary": "Europe from the Middle Ages to the modern era.",
+   "popular": false,
+   "hidden": false,
+   "position": 237
+  },
+  {
+   "slug": "geography",
+   "name": "Geography",
+   "category": "social-studies",
+   "summary": "Places, people, climate and the physical world.",
+   "popular": false,
+   "hidden": false,
+   "position": 238
+  },
+  {
+   "slug": "social-studies-general",
+   "name": "Social Studies",
+   "category": "social-studies",
+   "summary": "Society, culture, government and citizenship.",
+   "popular": false,
+   "hidden": false,
+   "position": 239
+  },
+  {
+   "slug": "sociology",
+   "name": "Sociology",
+   "category": "social-studies",
+   "summary": "How societies, groups and institutions work.",
+   "popular": false,
+   "hidden": false,
+   "position": 240
+  },
+  {
+   "slug": "psychology",
+   "name": "Psychology",
+   "category": "social-studies",
+   "summary": "The mind, behaviour, learning and development.",
+   "popular": false,
+   "hidden": false,
+   "position": 241
+  },
+  {
+   "slug": "philosophy",
+   "name": "Philosophy",
+   "category": "social-studies",
+   "summary": "Big questions, arguments and the great thinkers.",
+   "popular": false,
+   "hidden": false,
+   "position": 242
+  },
+  {
+   "slug": "logic",
+   "name": "Logic",
+   "category": "social-studies",
+   "summary": "Reasoning, arguments and formal logic.",
+   "popular": false,
+   "hidden": false,
+   "position": 243
+  },
+  {
+   "slug": "political-science",
+   "name": "Political Science",
+   "category": "social-studies",
+   "summary": "Governments, power, policy and political ideas.",
+   "popular": false,
+   "hidden": false,
+   "position": 244
+  },
+  {
+   "slug": "law",
+   "name": "Law",
+   "category": "social-studies",
+   "summary": "Legal systems, cases and legal reasoning.",
+   "popular": false,
+   "hidden": false,
+   "position": 245
+  },
+  {
+   "slug": "criminology",
+   "name": "Criminology",
+   "category": "social-studies",
+   "summary": "Crime, its causes and society's response.",
+   "popular": false,
+   "hidden": false,
+   "position": 246
+  },
+  {
+   "slug": "criminal-justice",
+   "name": "Criminal Justice",
+   "category": "social-studies",
+   "summary": "Police, courts, corrections and how justice works.",
+   "popular": false,
+   "hidden": false,
+   "position": 247
+  },
+  {
+   "slug": "archaeology",
+   "name": "Archaeology",
+   "category": "social-studies",
+   "summary": "Studying the past through what people left behind.",
+   "popular": false,
+   "hidden": false,
+   "position": 248
+  },
+  {
+   "slug": "classical-civilisation",
+   "name": "Classical Civilisation",
+   "category": "social-studies",
+   "summary": "The culture, literature and history of Greece and Rome.",
+   "popular": false,
+   "hidden": false,
+   "position": 249
+  },
+  {
+   "slug": "religious-studies",
+   "name": "Religious Studies",
+   "category": "social-studies",
+   "summary": "World religions, beliefs and ethics.",
+   "popular": false,
+   "hidden": false,
+   "position": 250
+  },
+  {
+   "slug": "humanities",
+   "name": "Humanities",
+   "category": "social-studies",
+   "summary": "History, literature, philosophy and the arts together.",
+   "popular": false,
+   "hidden": false,
+   "position": 251
+  },
+  {
+   "slug": "singing",
+   "name": "Singing",
+   "category": "arts",
+   "summary": "Voice technique, breathing and songs you love.",
+   "popular": false,
+   "hidden": false,
+   "position": 252
+  },
+  {
+   "slug": "drums",
+   "name": "Drums",
+   "category": "arts",
+   "summary": "Rhythm, technique and grooves on the drum kit.",
+   "popular": false,
+   "hidden": false,
+   "position": 253
+  },
+  {
+   "slug": "art",
+   "name": "Art",
+   "category": "arts",
+   "summary": "Painting, sketching and art techniques.",
+   "popular": false,
+   "hidden": false,
+   "position": 254
+  },
+  {
+   "slug": "acting",
+   "name": "Acting",
+   "category": "arts",
+   "summary": "Voice, movement, scenes and auditions.",
+   "popular": false,
+   "hidden": false,
+   "position": 255
+  },
+  {
+   "slug": "accounting",
+   "name": "Accounting",
+   "category": "business",
+   "summary": "Bookkeeping, financial statements and cost accounting.",
+   "popular": false,
+   "hidden": false,
+   "position": 256
+  },
+  {
+   "slug": "business-management",
+   "name": "Business & Management",
+   "category": "business",
+   "summary": "How organisations are run, planned and led.",
+   "popular": false,
+   "hidden": false,
+   "position": 257
+  },
+  {
+   "slug": "business-studies",
+   "name": "Business Studies",
+   "category": "business",
+   "summary": "School and college business courses and exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 258
+  },
+  {
+   "slug": "macroeconomics",
+   "name": "Macroeconomics",
+   "category": "business",
+   "summary": "Growth, inflation, unemployment and government policy.",
+   "popular": false,
+   "hidden": false,
+   "position": 259
+  },
+  {
+   "slug": "microeconomics",
+   "name": "Microeconomics",
+   "category": "business",
+   "summary": "Markets, prices, supply and demand.",
+   "popular": false,
+   "hidden": false,
+   "position": 260
+  },
+  {
+   "slug": "econometrics",
+   "name": "Econometrics",
+   "category": "business",
+   "summary": "Statistics and models for economic data.",
+   "popular": false,
+   "hidden": false,
+   "position": 261
+  },
+  {
+   "slug": "cfa",
+   "name": "CFA",
+   "category": "business",
+   "summary": "Preparation for the Chartered Financial Analyst exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 262
+  },
+  {
+   "slug": "general-engineering",
+   "name": "General Engineering",
+   "category": "engineering",
+   "summary": "Engineering principles, problem solving and design.",
+   "popular": false,
+   "hidden": false,
+   "position": 263
+  },
+  {
+   "slug": "mechanical-engineering",
+   "name": "Mechanical Engineering",
+   "category": "engineering",
+   "summary": "Statics, dynamics, thermodynamics and machine design.",
+   "popular": false,
+   "hidden": false,
+   "position": 264
+  },
+  {
+   "slug": "electrical-engineering",
+   "name": "Electrical Engineering",
+   "category": "engineering",
+   "summary": "Circuits, power and electrical systems.",
+   "popular": false,
+   "hidden": false,
+   "position": 265
+  },
+  {
+   "slug": "electronics",
+   "name": "Electronics",
+   "category": "engineering",
+   "summary": "Components, circuits and how devices work.",
+   "popular": false,
+   "hidden": false,
+   "position": 266
+  },
+  {
+   "slug": "anatomy",
+   "name": "Anatomy",
+   "category": "health",
+   "summary": "The structure of the human body.",
+   "popular": false,
+   "hidden": false,
+   "position": 267
+  },
+  {
+   "slug": "physiology",
+   "name": "Physiology",
+   "category": "health",
+   "summary": "How the body's systems work together.",
+   "popular": false,
+   "hidden": false,
+   "position": 268
+  },
+  {
+   "slug": "nursing",
+   "name": "Nursing",
+   "category": "health",
+   "summary": "Nursing theory, practice and exam preparation.",
+   "popular": false,
+   "hidden": false,
+   "position": 269
+  },
+  {
+   "slug": "pharmacology",
+   "name": "Pharmacology",
+   "category": "health",
+   "summary": "How medicines work in the body.",
+   "popular": false,
+   "hidden": false,
+   "position": 270
+  },
+  {
+   "slug": "pathology",
+   "name": "Pathology",
+   "category": "health",
+   "summary": "The causes and effects of disease.",
+   "popular": false,
+   "hidden": false,
+   "position": 271
+  },
+  {
+   "slug": "epidemiology",
+   "name": "Epidemiology",
+   "category": "health",
+   "summary": "How diseases spread in populations, and how to study it.",
+   "popular": false,
+   "hidden": false,
+   "position": 272
+  },
+  {
+   "slug": "preschool",
+   "name": "Preschool",
+   "category": "early-years",
+   "summary": "Early learning through play: letters, numbers, shapes and colours.",
+   "popular": false,
+   "hidden": false,
+   "position": 273
+  },
+  {
+   "slug": "kindergarten",
+   "name": "Kindergarten",
+   "category": "early-years",
+   "summary": "Reading readiness, early maths and classroom skills.",
+   "popular": false,
+   "hidden": false,
+   "position": 274
+  }
+ ],
+ "faqs": [
+  {
+   "id": "faq_01",
+   "audience": "families",
+   "question": "How do I find the right tutor?",
+   "answer": "Search by subject, grade, location and schedule, then compare up to three tutors side by side. If you'd rather not search, use Help Me Find a Tutor — describe what you need and we'll show a shortlist with a clear explanation of why each tutor matches.",
+   "published": true,
+   "position": 0
+  },
+  {
+   "id": "faq_02",
+   "audience": "families",
+   "question": "Is it free to search and message tutors?",
+   "answer": "Yes. Creating an account, searching, posting a requirement and messaging tutors is free. You pay only when you book a lesson.",
+   "published": true,
+   "position": 1
+  },
+  {
+   "id": "faq_03",
+   "audience": "families",
+   "question": "What is a trial lesson?",
+   "answer": "Many tutors offer a short trial — free or at a reduced price — so you can confirm the fit before committing. Trial terms are set by each tutor and shown on their profile before you book.",
+   "published": true,
+   "position": 2
+  },
+  {
+   "id": "faq_04",
+   "audience": "families",
+   "question": "Can I book lessons for my child?",
+   "answer": "Yes. Parent accounts can add child profiles, post requirements for each child, book and pay for lessons, and see attendance, homework and progress notes. Messages about a minor are visible to the parent account.",
+   "published": true,
+   "position": 3
+  },
+  {
+   "id": "faq_05",
+   "audience": "families",
+   "question": "Do you offer in-person tutoring?",
+   "answer": "Yes. Tutors who teach in person set a service radius in miles. We show the approximate area they cover — never a precise home address — and you agree on a meeting place together.",
+   "published": true,
+   "position": 4
+  },
+  {
+   "id": "faq_06",
+   "audience": "tutors",
+   "question": "How do I become a tutor?",
+   "answer": "Create an account, complete the guided onboarding (subjects, experience, education, pricing and availability) and submit your verification documents. You can save progress and come back at any time.",
+   "published": true,
+   "position": 5
+  },
+  {
+   "id": "faq_07",
+   "audience": "tutors",
+   "question": "What does verification involve?",
+   "answer": "We review identity, education and teaching certifications, and offer a background screening workflow where applicable. Badges appear on your profile only after each check is actually completed.",
+   "published": true,
+   "position": 6
+  },
+  {
+   "id": "faq_08",
+   "audience": "tutors",
+   "question": "How do tutors get paid?",
+   "answer": "Payouts are handled through Stripe Connect. Earnings from a completed lesson become available after the dispute window closes and are paid to your connected bank account on the payout schedule.",
+   "published": true,
+   "position": 7
+  },
+  {
+   "id": "faq_09",
+   "audience": "tutors",
+   "question": "What are lead credits?",
+   "answer": "Credits are used to apply to student requirements (tutor jobs). Each plan includes monthly credits, and you can buy more. Being contacted directly by a family never costs credits.",
+   "published": true,
+   "position": 8
+  },
+  {
+   "id": "faq_10",
+   "audience": "payments",
+   "question": "How are payments processed?",
+   "answer": "Payments are processed by Stripe. We never store full card numbers. Families pay only the tutor's lesson price — there are no booking fees. You'll see the full price and the cancellation policy before you confirm.",
+   "published": true,
+   "position": 9
+  },
+  {
+   "id": "faq_11",
+   "audience": "payments",
+   "question": "What is the cancellation policy?",
+   "answer": "By default, lessons can be cancelled free of charge up to 24 hours before the start time; later cancellations are refunded at 50%. Trial lessons can be cancelled free up to 4 hours before. The exact policy is shown before you pay.",
+   "published": true,
+   "position": 10
+  },
+  {
+   "id": "faq_12",
+   "audience": "payments",
+   "question": "What happens if a tutor doesn't show up?",
+   "answer": "Report it from the lesson page. A confirmed tutor no-show is refunded in full, and you can open a dispute for any other booking issue within 7 days.",
+   "published": true,
+   "position": 11
+  },
+  {
+   "id": "faq_13",
+   "audience": "safety",
+   "question": "How do you keep students safe?",
+   "answer": "Verification before badges, phone numbers and emails automatically hidden in messages, messaging that can be reported and blocked, safeguarding rules for conversations involving minors, and a trust & safety team that reviews every report.",
+   "published": true,
+   "position": 12
+  },
+  {
+   "id": "faq_14",
+   "audience": "safety",
+   "question": "Why are phone numbers and emails hidden in messages?",
+   "answer": "Keeping communication on the platform protects both families and tutors — it gives us a record if something goes wrong and prevents off-platform scams. Contact details are automatically masked in messages.",
+   "published": true,
+   "position": 13
+  }
+ ],
+ "blog_posts": [
+  {
+   "slug": "how-to-choose-a-tutor",
+   "title": "How to choose a tutor: a practical checklist for parents",
+   "excerpt": "Qualifications matter, but fit matters more. Here's how to evaluate tutors before and after a trial lesson.",
+   "category": "Parents",
+   "author": "TutorLink Editorial",
+   "published_on": "2026-09-10",
+   "read_minutes": 6,
+   "body": [
+    {
+     "p": "Most families start by comparing credentials and price. Those matter — but the best predictor of progress is whether your child feels understood and challenged in the first few sessions."
+    },
+    {
+     "h": "Before you book",
+     "p": "Write down one specific goal (for example, 'raise the algebra grade from C to B by the end of the semester'). Share it in your first message. A good tutor will respond with questions, not just availability."
+    },
+    {
+     "h": "During the trial",
+     "p": "Watch for a diagnostic approach. Strong tutors spend the first session figuring out where the real gaps are rather than re-teaching whatever was covered in class that week."
+    },
+    {
+     "h": "After the trial",
+     "p": "Ask your child two questions: did the tutor explain things in a way that made sense, and would you want to go back? Then check whether the tutor sent a short recap and a plan."
+    }
+   ],
+   "status": "published"
+  },
+  {
+   "slug": "digital-sat-study-plan",
+   "title": "A 10-week Digital SAT study plan that actually fits a school schedule",
+   "excerpt": "A realistic week-by-week plan with full-length practice, error logs and targeted review.",
+   "category": "Test prep",
+   "author": "TutorLink Editorial",
+   "published_on": "2026-08-22",
+   "read_minutes": 8,
+   "body": [
+    {
+     "p": "Ten weeks is enough time to make meaningful gains on the Digital SAT if the plan is consistent and focused on your specific errors."
+    },
+    {
+     "h": "Weeks 1–2: Baseline",
+     "p": "Take one full-length adaptive practice test under real conditions. Log every missed question by type, not just by section."
+    },
+    {
+     "h": "Weeks 3–8: Targeted practice",
+     "p": "Spend most of your time on the three question types that cost the most points. Take a timed module every weekend."
+    },
+    {
+     "h": "Weeks 9–10: Simulation",
+     "p": "Two more full-length tests, spaced a week apart, with careful review of every error and every guess."
+    }
+   ],
+   "status": "published"
+  },
+  {
+   "slug": "online-vs-in-person-tutoring",
+   "title": "Online or in-person tutoring? How to decide",
+   "excerpt": "Both work well. The right choice depends on the learner, the subject and your schedule.",
+   "category": "Parents",
+   "author": "TutorLink Editorial",
+   "published_on": "2026-07-30",
+   "read_minutes": 5,
+   "body": [
+    {
+     "p": "Online tutoring widens your choice of tutors dramatically and removes travel time. In-person tutoring can help younger children and hands-on subjects."
+    },
+    {
+     "h": "When online works best",
+     "p": "Older students, test prep, writing, languages and programming all translate well to online sessions with a shared whiteboard or document."
+    },
+    {
+     "h": "When in person helps",
+     "p": "Early readers, students who struggle to focus on screens, and music lessons often benefit from being in the same room."
+    }
+   ],
+   "status": "published"
+  },
+  {
+   "slug": "building-a-tutoring-business",
+   "title": "Building a sustainable tutoring practice: pricing, scheduling and retention",
+   "excerpt": "Advice for tutors on setting rates, protecting your calendar and keeping families for the long term.",
+   "category": "Tutors",
+   "author": "TutorLink Editorial",
+   "published_on": "2026-07-12",
+   "read_minutes": 7,
+   "body": [
+    {
+     "p": "Tutors who build sustainable practices treat their calendar, communication and pricing as seriously as their teaching."
+    },
+    {
+     "h": "Set rates with intention",
+     "p": "Research rates for your subject and area, then price for the value of your specialty. Offer a trial to reduce risk for families rather than discounting your regular rate."
+    },
+    {
+     "h": "Protect your time",
+     "p": "Use buffers between sessions and minimum notice for bookings. Clear cancellation policies reduce awkward conversations."
+    }
+   ],
+   "status": "published"
+  },
+  {
+   "slug": "executive-function-at-home",
+   "title": "Five executive function habits you can practice at home",
+   "excerpt": "Small routines that help students plan, start and finish their work.",
+   "category": "Students",
+   "author": "TutorLink Editorial",
+   "published_on": "2026-06-18",
+   "read_minutes": 4,
+   "body": [
+    {
+     "p": "Executive function skills — planning, prioritizing, starting and finishing — can be taught and practiced like any other skill."
+    },
+    {
+     "h": "A weekly review",
+     "p": "Fifteen minutes every Sunday: look at the week ahead, list every assignment and pick when each will be done."
+    },
+    {
+     "h": "A start-up routine",
+     "p": "The same three steps before every homework session: clear the desk, open the planner, choose the first small task."
+    }
+   ],
+   "status": "published"
+  }
+ ],
+ "feature_flags": [
+  {
+   "key": "trial_lessons",
+   "label": "Trial lessons",
+   "description": "Allow tutors to offer free or paid trial lessons.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 0
+  },
+  {
+   "key": "instant_booking",
+   "label": "Instant booking",
+   "description": "Let tutors accept bookings without manual approval.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 1
+  },
+  {
+   "key": "online_lessons",
+   "label": "Online lessons",
+   "description": "Integrated online lesson page with meeting links.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 2
+  },
+  {
+   "key": "lead_credits",
+   "label": "Lead credits",
+   "description": "Tutors spend credits to apply to student jobs.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 3
+  },
+  {
+   "key": "ai_matching",
+   "label": "AI-assisted matching",
+   "description": "Natural-language concierge input. Rules-based scoring remains the source of truth.",
+   "enabled": true,
+   "rollout_percent": 25,
+   "position": 4
+  },
+  {
+   "key": "coupons",
+   "label": "Coupons",
+   "description": "Promotional codes at checkout.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 5
+  },
+  {
+   "key": "referrals",
+   "label": "Referrals",
+   "description": "Referral codes and credits.",
+   "enabled": false,
+   "rollout_percent": 0,
+   "position": 6
+  },
+  {
+   "key": "parent_accounts",
+   "label": "Parent accounts",
+   "description": "Parent accounts with child profiles.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 7
+  },
+  {
+   "key": "progress_tracking",
+   "label": "Progress tracking",
+   "description": "Learning goals, homework and progress notes.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 8
+  },
+  {
+   "key": "sms_notifications",
+   "label": "SMS notifications",
+   "description": "Send reminders by SMS via Twilio.",
+   "enabled": false,
+   "rollout_percent": 0,
+   "position": 9
+  },
+  {
+   "key": "featured_tutors",
+   "label": "Featured tutors",
+   "description": "Show featured placement on the homepage and search.",
+   "enabled": true,
+   "rollout_percent": 100,
+   "position": 10
+  }
+ ]
+}

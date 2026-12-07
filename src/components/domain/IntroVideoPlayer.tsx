@@ -56,7 +56,7 @@ function describe(value: string, name?: string): string {
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 /**
- * Add, preview, replace or remove an intro video: upload a file (stored in Supabase Storage) or paste
+ * Add, preview, replace or remove an intro video: upload a file (stored on the server) or paste
  * a YouTube/Vimeo link. onChange receives the new value (none when removed) and resolves to false if
  * it couldn't be saved; the server removes a replaced upload once the new value is saved.
  */

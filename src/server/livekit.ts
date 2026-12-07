@@ -12,25 +12,31 @@ import { env, liveVideoReady } from "./env";
 const LOCAL_FALLBACK = "http://127.0.0.1:7880";
 
 /**
- * Where admin calls go. The server SDK builds an absolute /twirp/… path and drops any path on the URL, so
- * only a bare origin works: wss://host/livekit would silently post to https://host/twirp/….
+ * Where admin calls go: LIVEKIT_HOST_URL, else LIVEKIT_WS_URL as http(s). Either may carry a path, for a
+ * LiveKit behind a proxy at a sub-path (wss://host/livekit): the SDK posts to new URL("/twirp/…", host),
+ * which drops that path, so the path is moved into the client's /twirp prefix in roomService.
  */
-export function livekitHost(): string {
-  if (env.livekitHostUrl) return env.livekitHostUrl;
+function livekitEndpoint(): { origin: string; path: string } {
   try {
-    const u = new URL(env.livekitWsUrl.replace(/^ws/, "http"));
-    if (u.pathname && u.pathname !== "/") {
-      console.warn(`[livekit] LIVEKIT_WS_URL has a path (${u.pathname}); admin calls use ${LOCAL_FALLBACK}. Set LIVEKIT_HOST_URL to change it.`);
-      return LOCAL_FALLBACK;
-    }
-    return u.origin;
+    const u = new URL((env.livekitHostUrl || env.livekitWsUrl).replace(/^ws/, "http"));
+    return { origin: u.origin, path: u.pathname.replace(/\/+$/, "") };
   } catch {
-    return LOCAL_FALLBACK;
+    return { origin: LOCAL_FALLBACK, path: "" };
   }
 }
 
+export function livekitHost(): string {
+  const { origin, path } = livekitEndpoint();
+  return origin + path;
+}
+
 function roomService(timeoutSeconds = 10): RoomServiceClient | null {
-  return liveVideoReady() ? new RoomServiceClient(livekitHost(), env.livekitKey, env.livekitSecret, { requestTimeout: timeoutSeconds }) : null;
+  if (!liveVideoReady()) return null;
+  const { origin, path } = livekitEndpoint();
+  const svc = new RoomServiceClient(origin, env.livekitKey, env.livekitSecret, { requestTimeout: timeoutSeconds });
+  // RoomServiceClient doesn't pass a prefix option through to its TwirpRpc, so set it on the instance.
+  if (path) (svc as unknown as { rpc: { prefix: string } }).rpc.prefix = `${path}/twirp`;
+  return svc;
 }
 
 /** "Not found" / "does not exist": the room or the person is already gone. */

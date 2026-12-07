@@ -50,6 +50,6 @@ if (SMTP_HOST) {
     console.log(res.ok ? "Test email accepted by Resend." : `Resend refused it: ${res.status} ${await res.text()}`);
   }
 } else {
-  console.log("No email service is set. Add SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and EMAIL_FROM to .env.local (see docs/SUPABASE_SETUP.md, step 7).");
+  console.log("No email service is set. Add SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and EMAIL_FROM to .env.local (see docs/MONGODB_SETUP.md, step 6).");
   process.exit(1);
 }

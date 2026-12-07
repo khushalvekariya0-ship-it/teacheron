@@ -3,13 +3,26 @@ import "server-only";
 /*
  * Server configuration, read from environment variables (.env.local in development, the hosting
  * provider's settings in production). Nothing here is sent to the browser: only NEXT_PUBLIC_* values
- * ever reach client code, and the service-role key and database URL are never NEXT_PUBLIC.
+ * ever reach client code, and secrets (the database URL, AUTH_SECRET, provider secrets) are never NEXT_PUBLIC.
  */
 export const env = {
-  supabaseUrl: (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, ""),
-  supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
-  serviceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
-  dbUrl: process.env.SUPABASE_DB_URL ?? "",
+  /** MongoDB connection string. Transactions need a replica set, e.g. mongodb://127.0.0.1:27017/?replicaSet=rs0 */
+  mongoUri: process.env.MONGODB_URI ?? "",
+  mongoDb: process.env.MONGODB_DB || "teacheron",
+  /** Folder for uploaded files (photos, videos, documents). Relative paths are from the project folder. */
+  uploadDir: process.env.UPLOAD_DIR || "uploads",
+  /** SECRET — signs short-lived upload and download links. At least 32 random characters. */
+  authSecret: process.env.AUTH_SECRET ?? "",
+  /** Google / Facebook / Apple sign-in. A provider's button shows only when its settings are filled in. SECRETS: server only. */
+  googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+  facebookClientId: process.env.FACEBOOK_CLIENT_ID ?? "",
+  facebookClientSecret: process.env.FACEBOOK_CLIENT_SECRET ?? "",
+  /** Apple: the Services ID, team id, key id and the .p8 private key (newlines as \n). */
+  appleClientId: process.env.APPLE_CLIENT_ID ?? "",
+  appleTeamId: process.env.APPLE_TEAM_ID ?? "",
+  appleKeyId: process.env.APPLE_KEY_ID ?? "",
+  applePrivateKey: (process.env.APPLE_PRIVATE_KEY ?? "").replace(/\\n/g, "\n"),
   dbPoolMax: Math.max(1, Number(process.env.DATABASE_POOL_MAX ?? 3) || 3),
   siteUrl: (process.env.NEXT_PUBLIC_SITE_URL ?? "").replace(/\/$/, ""),
   cronSecret: process.env.CRON_SECRET ?? "",
@@ -63,16 +76,12 @@ export interface BackendStatus {
 }
 
 export function backendStatus(): BackendStatus {
-  const missing = [
-    !env.supabaseUrl && "NEXT_PUBLIC_SUPABASE_URL",
-    !env.supabaseAnonKey && "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-    !env.serviceRoleKey && "SUPABASE_SERVICE_ROLE_KEY",
-    !env.dbUrl && "SUPABASE_DB_URL",
-  ].filter(Boolean) as string[];
+  const missing = [!env.mongoUri && "MONGODB_URI", !env.authSecret && "AUTH_SECRET"].filter(Boolean) as string[];
   return {
-    database: !!env.dbUrl,
-    auth: !!(env.supabaseUrl && env.supabaseAnonKey),
-    storage: !!(env.supabaseUrl && env.serviceRoleKey),
+    // Sign-in and files live in the same database and on this server's disk.
+    database: !!env.mongoUri,
+    auth: !!env.mongoUri,
+    storage: !!env.mongoUri,
     email: !!((env.smtpHost || env.resendKey) && env.emailFrom),
     payments: env.paymentsEnabled,
     missing,
@@ -81,7 +90,7 @@ export function backendStatus(): BackendStatus {
 
 export class NotConfiguredError extends Error {
   constructor(what: string) {
-    super(`${what} isn't connected yet. Add the Supabase settings to the environment (see docs/SUPABASE_SETUP.md).`);
+    super(`${what} isn't connected yet. Add MONGODB_URI to the environment (see docs/MONGODB_SETUP.md).`);
     this.name = "NotConfiguredError";
   }
 }

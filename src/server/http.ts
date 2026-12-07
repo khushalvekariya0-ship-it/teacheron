@@ -6,9 +6,15 @@ export function json(body: unknown, init?: ResponseInit) {
   return Response.json(body, { ...init, headers: { "Cache-Control": "private, no-store", ...init?.headers } });
 }
 
+/**
+ * The visitor's IP address, for rate limits and the login history. Only what the site's own proxy wrote is
+ * trusted: the LAST entry of X-Forwarded-For, which the proxy adds (nginx appends the connecting address,
+ * Caddy and Vercel replace the header with it). Earlier entries are whatever the browser sent, so they could
+ * be made up to get round the limits. X-Real-IP is only a fallback. See docs/MONGODB_SETUP.md for nginx.
+ */
 export function clientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  return forwarded?.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim() || "unknown";
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",").map((s) => s.trim()).filter(Boolean);
+  return forwarded?.at(-1) || request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
 /**

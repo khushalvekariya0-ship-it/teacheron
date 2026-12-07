@@ -1,6 +1,6 @@
 /*
  * Starting website content: the FAQs and editorial articles the site launched with. They are loaded
- * into the database by supabase/migrations (seed) and edited in Admin → Content; this copy is only
+ * into the database by scripts/db-setup.mjs (scripts/seed.json) and edited in Admin → Content; this copy is only
  * shown while no database is connected.
  */
 

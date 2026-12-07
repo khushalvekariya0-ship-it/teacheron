@@ -8,8 +8,7 @@ import sharp from "sharp";
 import jsQR from "jsqr";
 import { scanContact, type ContactKind } from "@/lib/domain/contact";
 import { qrKinds } from "@/lib/domain/qr";
-import { PRIVATE_BUCKET, signedDownload } from "./media";
-import { supabaseAdmin } from "./supabase";
+import { PRIVATE_BUCKET, readPrivateBytes, removeFile } from "./media";
 import { db } from "./db";
 import { contactSafety } from "./safety-settings";
 
@@ -319,9 +318,8 @@ export async function checkStoredFile(storagePath: string): Promise<FileCheck> {
   if (known) return known;
   let verdict: FileCheck;
   try {
-    const res = await fetch(await signedDownload(storagePath, 60), { signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) return { ok: false, reason: "unchecked", error: "We couldn't find that file. Attach it again." };
-    const bytes = Buffer.from(await res.arrayBuffer());
+    const bytes = await readPrivateBytes(storagePath).catch(() => null);
+    if (!bytes) return { ok: false, reason: "unchecked", error: "We couldn't find that file. Attach it again." };
     const ext = (storagePath.split(".").pop() ?? "").toLowerCase();
     const s = await contactSafety();
     const isImage = ["png", "jpg", "jpeg", "webp", "gif"].includes(ext);
@@ -329,7 +327,7 @@ export async function checkStoredFile(storagePath: string): Promise<FileCheck> {
     if (isImage ? !s.images : !s.documents) return { ok: true };
     const hash = createHash("sha256").update(bytes).digest("hex");
     // Staff accepted an appeal for this very file: it can be sent.
-    const [approved] = await db()`select 1 from public.contact_flags where file_hash = ${hash} and status = 'dismissed' limit 1`.catch(() => []);
+    const approved = await db().then((d) => d.findOne("contact_flags", { file_hash: hash, status: "dismissed" }, { projection: { id: 1 } })).catch(() => null);
     if (approved) return { ok: true };
     const ctx: ReadCtx = { qr: s.qr, qrKinds: new Set() };
     const text = await withTimeout(fileText(bytes, ext, ctx), TIME_LIMIT_MS);
@@ -463,8 +461,7 @@ export async function checkImageBytes(bytes: Buffer): Promise<FileCheck> {
 
 /** Deletes a blocked upload so it isn't kept. Failures are logged, not thrown. */
 export async function removePrivateFile(storagePath: string) {
-  const { error } = await supabaseAdmin().storage.from(PRIVATE_BUCKET).remove([storagePath]);
-  if (error) console.warn("[scan] couldn't remove", storagePath, error.message);
+  await removeFile(PRIVATE_BUCKET, storagePath).catch((e) => console.warn("[scan] couldn't remove", storagePath, (e as Error)?.message));
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {

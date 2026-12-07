@@ -7,7 +7,8 @@ import { hasPermission, isStaff } from "@/lib/permissions";
 import { SITE } from "@/lib/site";
 import type { Booking, User } from "@/lib/types";
 import { auditDirect, notifyDirect } from "./auth";
-import { db } from "./db";
+import { ago, db, duplicateIndex, nowIso } from "./db";
+import { deleteCascade } from "./cascade";
 import { accountById } from "./session";
 import { env, liveVideoReady } from "./env";
 import { broadcastToRoom, closeRoom, mintToken, removeFromRoom, setPublishAllowed } from "./livekit";
@@ -52,16 +53,53 @@ const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
 const GUEST_HOURS = 6;
 const MAX_PUSHES_PER_CODE = 400;
 
+/** A value in an update pipeline, taken as it is (a string starting with "$" would otherwise be read as a field). */
+const lit = (v: unknown) => ({ $literal: v });
+/** In an update pipeline: the field is null or missing. */
+const isNull = (field: string) => ({ $eq: [{ $ifNull: [field, null] }, null] });
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Creates the lesson's class_sessions row if it has none yet, then sets `fields` (update-pipeline expressions:
+ * "$field" is the stored value, see `lit`). One statement, so two requests at once can't both create it.
+ */
+async function upsertSession(bookingId: string, fields: Record<string, unknown>) {
+  const defaults: Record<string, unknown> = {
+    booking_id: lit(bookingId), started_at: null, started_by: null, ended_at: null, ended_by: null, guest_code: null,
+    transcript: null, summary: null, summary_at: null, snapshots: [],
+  };
+  await (await db()).updateOne(
+    "class_sessions",
+    { _id: bookingId },
+    [{ $set: Object.fromEntries(Object.entries(defaults).map(([k, v]) => [k, { $ifNull: [`$${k}`, v] }])) }, { $set: { ...fields, updated_at: lit(nowIso()) } }],
+    { upsert: true },
+  );
+}
+
+/** A contact_flags row (the columns' old defaults filled in). */
+async function insertFlag(f: { user_id: string; source: string; context_id: string; recipient_id: string | null; kinds: string[]; excerpt: string; file_name?: string; detector?: string }) {
+  const id = `cfl_${randomBytes(6).toString("hex")}`;
+  await (await db()).insertOne("contact_flags", {
+    _id: id, id, channel: "lesson", file_name: null, detector: null, file_hash: null, status: "open", reviewed_by: null, reviewed_at: null, created_at: nowIso(), ...f,
+  });
+}
+
+/** A reports row about a user. */
+async function insertReport(reporterId: string, targetId: string, reason: string, details: string) {
+  const id = `rep_${randomBytes(6).toString("hex")}`;
+  await (await db()).insertOne("reports", { _id: id, id, reporter_id: reporterId, target_type: "user", target_id: targetId, reason, details, status: "open", created_at: nowIso() });
+}
+
 export async function loadLesson(bookingId: string): Promise<Lesson | null> {
   if (!/^[\w-]{3,80}$/.test(bookingId)) return null;
-  const sql = db();
-  const [b] = await sql`select id, tutor_id, booker_id, child_id, subject, status, start_utc, duration_min, mode from public.bookings where id = ${bookingId}`;
+  const d = await db();
+  const b = await d.findOne("bookings", { _id: bookingId }, { projection: { id: 1, tutor_id: 1, booker_id: 1, child_id: 1, subject: 1, status: 1, start_utc: 1, duration_min: 1, mode: 1 } });
   if (!b) return null;
-  const [[tutor], [booker], [child], [cs]] = await Promise.all([
-    sql`select id, first_name, last_name from public.users where tutor_id = ${b.tutor_id} limit 1`,
-    sql`select first_name, last_name, role from public.users where id = ${b.booker_id}`,
-    b.child_id ? sql`select first_name from public.children where id = ${b.child_id}` : Promise.resolve([]),
-    sql`select started_at, ended_at, guest_code from public.class_sessions where booking_id = ${bookingId}`,
+  const [tutor, booker, child, cs] = await Promise.all([
+    d.findOne("users", { tutor_id: b.tutor_id }, { projection: { id: 1, first_name: 1, last_name: 1 } }),
+    d.findOne("users", { _id: b.booker_id }, { projection: { first_name: 1, last_name: 1, role: 1 } }),
+    b.child_id ? d.findOne("children", { _id: b.child_id }, { projection: { first_name: 1 } }) : Promise.resolve(null),
+    d.findOne("class_sessions", { _id: bookingId }, { projection: { started_at: 1, ended_at: 1, guest_code: 1 } }),
   ]);
   const bookerName = booker ? `${booker.first_name} ${String(booker.last_name ?? "").charAt(0)}.`.trim() : "Student";
   return {
@@ -95,7 +133,7 @@ function requireRole(user: User, lesson: Lesson, host = false): Role {
 }
 
 function notReady(): never {
-  throw new ClassError("Live video for lessons isn't set up yet. Add the LiveKit settings (see docs/SUPABASE_SETUP.md, step 9).", 503);
+  throw new ClassError("Live video for lessons isn't set up yet. Add the LiveKit settings (see docs/MONGODB_SETUP.md, step 9).", 503);
 }
 
 function windowError(w: ClassWindow): never {
@@ -130,8 +168,7 @@ export async function joinTicket(user: User, lesson: Lesson): Promise<JoinTicket
   const room = roomFor(lesson.booking.id);
   if (meta.isHost) {
     // A host arriving is the class starting (first time only).
-    await db()`insert into public.class_sessions (booking_id, started_at, started_by) values (${lesson.booking.id}, now(), ${user.id})
-      on conflict (booking_id) do update set started_at = coalesce(public.class_sessions.started_at, now()), started_by = coalesce(public.class_sessions.started_by, excluded.started_by), updated_at = now()`;
+    await upsertSession(lesson.booking.id, { started_at: { $ifNull: ["$started_at", lit(nowIso())] }, started_by: { $ifNull: ["$started_by", lit(user.id)] } });
   }
   if (role === "staff") await auditDirect(user.id, "classroom.staff_join", "booking", lesson.booking.id);
   const ttl = Math.ceil((w.closesAt - Date.now()) / 1000) + 600;
@@ -146,22 +183,27 @@ export async function joinTicket(user: User, lesson: Lesson): Promise<JoinTicket
 /** The host pressed "End class": nobody can join again, and everyone is disconnected. */
 export async function endClass(user: User, lesson: Lesson): Promise<{ disconnected: boolean }> {
   requireRole(user, lesson, true);
-  await db()`insert into public.class_sessions (booking_id, ended_at, ended_by) values (${lesson.booking.id}, now(), ${user.id})
-    on conflict (booking_id) do update set ended_at = coalesce(public.class_sessions.ended_at, now()), ended_by = coalesce(public.class_sessions.ended_by, excluded.ended_by), updated_at = now()`;
+  await upsertSession(lesson.booking.id, { ended_at: { $ifNull: ["$ended_at", lit(nowIso())] }, ended_by: { $ifNull: ["$ended_by", lit(user.id)] } });
   await auditDirect(user.id, "classroom.end", "booking", lesson.booking.id);
   return { disconnected: await closeRoom(roomFor(lesson.booking.id)) };
 }
 
 /** Rooms of lessons whose window is over are closed (people can't keep a free room open after the lesson). */
 export async function closeFinishedClassrooms(): Promise<number> {
-  const rows = await db()`
-    update public.class_sessions cs set ended_at = now(), ended_by = 'system', updated_at = now()
-    from public.bookings b
-    where b.id = cs.booking_id and cs.started_at is not null and cs.ended_at is null
-      and b.start_utc + make_interval(mins => b.duration_min + ${30}) < now()
-    returning cs.booking_id`;
-  for (const r of rows) await closeRoom(roomFor(r.booking_id));
-  return rows.length;
+  const d = await db();
+  const open = await d.find("class_sessions", { started_at: { $ne: null }, ended_at: null }, { projection: { booking_id: 1 } });
+  if (!open.length) return 0;
+  const bookings = await d.find("bookings", { _id: { $in: open.map((r) => String(r.booking_id)) } }, { projection: { id: 1, start_utc: 1, duration_min: 1 } });
+  const over = bookings.filter((b) => new Date(b.start_utc as string).getTime() + (Number(b.duration_min) + 30) * 60_000 < Date.now()).map((b) => String(b.id));
+  let closed = 0;
+  for (const id of over) {
+    const now = nowIso();
+    // Only if it's still open (the host may have ended it meanwhile).
+    if (!(await d.updateOne("class_sessions", { _id: id, ended_at: null }, { $set: { ended_at: now, ended_by: "system", updated_at: now } }))) continue;
+    await closeRoom(roomFor(id));
+    closed++;
+  }
+  return closed;
 }
 
 /* ─── What the classroom and lesson pages show ─────────────────────────────── */
@@ -170,8 +212,12 @@ export async function classInfo(user: User, lesson: Lesson, origin: string) {
   const role = requireRole(user, lesson);
   const host = isHostRole(role);
   const w = windowOf(lesson);
-  const [recap] = await db()`select (transcript is not null or summary is not null or jsonb_array_length(snapshots) > 0) as has from public.class_sessions where booking_id = ${lesson.booking.id}`;
-  const [{ n: boards }] = await db()`select count(*)::int n from public.class_boards where booking_id = ${lesson.booking.id}`;
+  const d = await db();
+  const [cs, boards] = await Promise.all([
+    d.findOne("class_sessions", { _id: lesson.booking.id }, { projection: { transcript: 1, summary: 1, snapshots: 1 } }),
+    d.count("class_boards", { booking_id: lesson.booking.id }),
+  ]);
+  const recap = { has: !!cs && (cs.transcript != null || cs.summary != null || (Array.isArray(cs.snapshots) && cs.snapshots.length > 0)) };
   const code = lesson.session?.guestCode ?? null;
   return {
     attendance: await attendanceOf(lesson),
@@ -195,9 +241,6 @@ export async function classInfo(user: User, lesson: Lesson, origin: string) {
 /** A gap longer than this between two signs isn't counted as time in the class (the person was away). */
 const ATTEND_GAP_SECONDS = 150;
 
-/** Postgres "no such table": attendance waits for its migration (20261123000000_class_attendance.sql). */
-const noTable = (e: unknown) => (e as { code?: string })?.code === "42P01";
-
 /** "Still here" from a person's class page. */
 export async function markAttendance(who: { user: User; guest?: undefined } | { guest: ClassGuest; user?: undefined }, lesson: Lesson) {
   if (!windowOf(lesson).canJoin) return;
@@ -214,14 +257,32 @@ export async function markAttendance(who: { user: User; guest?: undefined } | { 
     name = `${who.guest.name} (guest)`;
     role = "Guest";
   }
-  await db()`insert into public.class_attendance (booking_id, who, user_id, name, role) values (${lesson.booking.id}, ${identity}, ${userId}, ${name.slice(0, 80)}, ${role})
-    on conflict (booking_id, who) do update set
-      seconds = public.class_attendance.seconds + case when now() - public.class_attendance.last_seen <= make_interval(secs => ${ATTEND_GAP_SECONDS})
-        then greatest(0, extract(epoch from now() - public.class_attendance.last_seen))::int else 0 end,
-      joins = public.class_attendance.joins + case when now() - public.class_attendance.last_seen > make_interval(secs => ${ATTEND_GAP_SECONDS}) then 1 else 0 end,
-      last_seen = now(), name = excluded.name`.catch((e) => {
-    if (!noTable(e)) throw e;
-  });
+  // One statement (an upsert with an update pipeline), so two signs at once can't count the same time twice.
+  // `_gap`: seconds since the last sign (null for a new row).
+  const now = new Date();
+  const fresh = isNull("$_gap");
+  await (await db()).updateOne(
+    "class_attendance",
+    { _id: `${lesson.booking.id}\u0000${identity}` },
+    [
+      { $set: { _gap: { $divide: [{ $subtract: [now, { $dateFromString: { dateString: "$last_seen" } }] }, 1000] } } },
+      {
+        $set: {
+          booking_id: lit(lesson.booking.id),
+          who: lit(identity),
+          user_id: { $cond: [fresh, lit(userId), "$user_id"] },
+          role: { $cond: [fresh, lit(role), "$role"] },
+          first_seen: { $ifNull: ["$first_seen", lit(now.toISOString())] },
+          seconds: { $cond: [fresh, 0, { $add: ["$seconds", { $cond: [{ $lte: ["$_gap", ATTEND_GAP_SECONDS] }, { $max: [0, { $toInt: { $round: ["$_gap", 0] } }] }, 0] }] }] },
+          joins: { $cond: [fresh, 1, { $add: ["$joins", { $cond: [{ $gt: ["$_gap", ATTEND_GAP_SECONDS] }, 1, 0] }] }] },
+          last_seen: lit(now.toISOString()),
+          name: lit(name.slice(0, 80)),
+        },
+      },
+      { $unset: "_gap" },
+    ],
+    { upsert: true },
+  );
 }
 
 export interface AttendanceRow {
@@ -233,12 +294,9 @@ export interface AttendanceRow {
   joins: number;
 }
 
-/** Who was in this lesson's class (the lesson page; empty until anyone joined, or before the migration). */
+/** Who was in this lesson's class (the lesson page; empty until anyone joined). */
 async function attendanceOf(lesson: Lesson): Promise<AttendanceRow[]> {
-  const rows = await db()`select name, role, first_seen, last_seen, seconds, joins from public.class_attendance where booking_id = ${lesson.booking.id} order by first_seen`.catch((e) => {
-    if (noTable(e)) return [];
-    throw e;
-  });
+  const rows = await (await db()).find("class_attendance", { booking_id: lesson.booking.id }, { sort: { first_seen: 1 }, projection: { name: 1, role: 1, first_seen: 1, last_seen: 1, seconds: 1, joins: 1 } });
   return rows.map((r) => ({ name: String(r.name), role: r.role as ParticipantMeta["role"], firstSeen: iso(r.first_seen)!, lastSeen: iso(r.last_seen)!, minutes: Math.round(Number(r.seconds) / 60), joins: Number(r.joins) }));
 }
 
@@ -248,9 +306,8 @@ export async function setGuestLink(user: User, lesson: Lesson, enabled: boolean,
   requireRole(user, lesson, true);
   const current = lesson.session?.guestCode ?? null;
   const code = enabled ? (current && !rotate ? current : randomBytes(5).toString("hex")) : null;
-  await db()`insert into public.class_sessions (booking_id, guest_code) values (${lesson.booking.id}, ${code})
-    on conflict (booking_id) do update set guest_code = excluded.guest_code, updated_at = now()`;
-  if (!enabled) await db()`update public.class_guests set status = 'denied', decided_by = ${user.id}, decided_at = now() where booking_id = ${lesson.booking.id} and status = 'pending'`;
+  await upsertSession(lesson.booking.id, { guest_code: lit(code) });
+  if (!enabled) await (await db()).updateMany("class_guests", { booking_id: lesson.booking.id, status: "pending" }, { $set: { status: "denied", decided_by: user.id, decided_at: nowIso() } });
   await auditDirect(user.id, enabled ? (rotate ? "classroom.guest_link_new" : "classroom.guest_link_on") : "classroom.guest_link_off", "booking", lesson.booking.id);
   return code;
 }
@@ -268,10 +325,12 @@ export async function knock(lesson: Lesson, code: string, rawName: string): Prom
   if (guestCode !== code) throw new ClassError("This guest link has expired: the tutor made a newer one. Ask them for the current link.", 403);
   const w = windowOf(lesson);
   if (!w.canJoin) windowError(w);
-  const [{ n }] = await db()`select count(*)::int n from public.class_guests where booking_id = ${lesson.booking.id} and status = 'pending' and created_at > now() - make_interval(hours => ${GUEST_HOURS})`;
+  const d = await db();
+  const n = await d.count("class_guests", { booking_id: lesson.booking.id, status: "pending", created_at: { $gt: ago(GUEST_HOURS * 3600) } });
   if (n >= 20) throw new ClassError("Too many people are waiting to join. Please try again in a few minutes.", 429);
   const claimId = randomBytes(18).toString("hex");
-  await db()`insert into public.class_guests (booking_id, name, claim_hash) values (${lesson.booking.id}, ${name}, ${claimHash(claimId)})`;
+  const id = globalThis.crypto.randomUUID();
+  await d.insertOne("class_guests", { _id: id, id, booking_id: lesson.booking.id, name, claim_hash: claimHash(claimId), status: "pending", decided_by: null, decided_at: null, created_at: nowIso() });
   return claimId;
 }
 
@@ -279,7 +338,7 @@ export type GuestPoll = { status: "pending" | "denied" | "expired" } | { status:
 
 export async function pollGuest(claimId: string): Promise<GuestPoll> {
   if (!/^[a-f0-9]{36}$/.test(claimId)) return { status: "expired" };
-  const [g] = await db()`select id, booking_id, name, status, decided_by from public.class_guests where claim_hash = ${claimHash(claimId)} and created_at > now() - make_interval(hours => ${GUEST_HOURS})`;
+  const g = await (await db()).findOne("class_guests", { claim_hash: claimHash(claimId), created_at: { $gt: ago(GUEST_HOURS * 3600) } }, { projection: { id: 1, booking_id: 1, name: 1, status: 1, decided_by: 1 } });
   if (!g) return { status: "expired" };
   if (g.status !== "approved") return { status: g.status };
   const lesson = await loadLesson(g.booking_id);
@@ -307,17 +366,16 @@ const guestIdentity = (guestId: string) => `guest-${guestId.replace(/-/g, "").sl
 
 export async function waitingGuests(user: User, lesson: Lesson) {
   requireRole(user, lesson, true);
-  const rows = await db()`select id, name, created_at from public.class_guests where booking_id = ${lesson.booking.id} and status = 'pending' and created_at > now() - make_interval(hours => ${GUEST_HOURS}) order by created_at limit 50`;
+  const rows = await (await db()).find("class_guests", { booking_id: lesson.booking.id, status: "pending", created_at: { $gt: ago(GUEST_HOURS * 3600) } }, { sort: { created_at: 1 }, limit: 50, projection: { id: 1, name: 1, created_at: 1 } });
   return rows.map((r) => ({ id: r.id as string, name: r.name as string, since: iso(r.created_at)! }));
 }
 
 export async function decideGuest(user: User, lesson: Lesson, guestId: string, admit: boolean) {
   requireRole(user, lesson, true);
   if (!/^[0-9a-f-]{36}$/.test(guestId)) throw new ClassError("That request has expired.", 404);
-  const rows = await db()`update public.class_guests set status = ${admit ? "approved" : "denied"}, decided_by = ${user.id}, decided_at = now()
-    where id = ${guestId} and booking_id = ${lesson.booking.id} and status = 'pending' returning name`;
-  if (!rows.length) throw new ClassError("That request has expired.", 404);
-  await auditDirect(user.id, admit ? "classroom.guest_admit" : "classroom.guest_deny", "booking", lesson.booking.id, { guest: rows[0].name });
+  const row = await (await db()).findOneAndUpdate("class_guests", { _id: guestId, booking_id: lesson.booking.id, status: "pending" }, { $set: { status: admit ? "approved" : "denied", decided_by: user.id, decided_at: nowIso() } });
+  if (!row) throw new ClassError("That request has expired.", 404);
+  await auditDirect(user.id, admit ? "classroom.guest_admit" : "classroom.guest_deny", "booking", lesson.booking.id, { guest: row.name });
 }
 
 /* ─── Whiteboard images, shared boards and the snipping helper ─────────────── */
@@ -333,11 +391,10 @@ function decodeImage(dataUrl: string, maxBytes: number): { bytes: Buffer; type: 
 
 async function flagLesson(userId: string, lesson: Lesson, kinds: ContactKind[], what: string) {
   const recipient = userId === lesson.booking.bookerId ? lesson.tutorUserId : lesson.booking.bookerId;
-  await db()`insert into public.contact_flags (id, user_id, channel, source, context_id, recipient_id, kinds, excerpt, file_name)
-    values (${`cfl_${randomBytes(6).toString("hex")}`}, ${userId}, 'lesson', 'file', ${lesson.booking.id}, ${recipient}, ${kinds}, ${`[${what} in the live classroom]`}, ${what})`.catch((e) =>
+  await insertFlag({ user_id: userId, source: "file", context_id: lesson.booking.id, recipient_id: recipient, kinds, excerpt: `[${what} in the live classroom]`, file_name: what }).catch((e) =>
     console.error("[classroom] couldn't record a contact flag", (e as Error)?.message),
   );
-  const [u] = await db()`select first_name, last_name from public.users where id = ${userId}`.catch(() => []);
+  const u = await db().then((d) => d.findOne("users", { _id: userId }, { projection: { first_name: 1, last_name: 1 } })).catch(() => null);
   await alertStaff("reports.moderate", { title: `Contact details blocked: ${shortName(u?.first_name, u?.last_name)}`, body: `A picture put on the class whiteboard (${what}).`, href: `/admin/chat-safety?user=${userId}` });
 }
 
@@ -361,13 +418,19 @@ async function checkImage(userId: string | null, lesson: Lesson, bytes: Buffer, 
  */
 
 type LiveSource = "speech" | "board" | "screen" | "camera";
+const LIVE_SOURCES: LiveSource[] = ["speech", "board", "screen", "camera"];
+/** This person's catches in this lesson's class that still count (dismissed ones don't). */
+const lessonFlags = (userId: string, bookingId: string) => ({ channel: "lesson", context_id: bookingId, user_id: userId, status: { $ne: "dismissed" } });
+/** When their latest catch of this kind in this lesson was recorded. */
+async function lastFlagAt(userId: string, bookingId: string, source: LiveSource): Promise<string | null> {
+  const r = await (await db()).findOne("contact_flags", { ...lessonFlags(userId, bookingId), source }, { sort: { created_at: -1 }, projection: { created_at: 1 } });
+  return (r?.created_at as string | undefined) ?? null;
+}
 const LIVE_WHERE: Record<LiveSource, string> = { speech: "Said out loud in class", board: "Written on the class whiteboard", screen: "Shown on a shared screen in class", camera: "Shown on camera in class" };
 
 /** How many times this person's contact details were caught in this lesson's class (dismissed ones don't count). */
 export async function liveStrikes(userId: string, bookingId: string): Promise<number> {
-  const [{ n }] = await db()`select count(*)::int n from public.contact_flags
-    where channel = 'lesson' and context_id = ${bookingId} and user_id = ${userId} and source in ('speech', 'board', 'screen', 'camera') and status <> 'dismissed'`;
-  return Number(n);
+  return (await db()).count("contact_flags", { ...lessonFlags(userId, bookingId), source: { $in: LIVE_SOURCES } });
 }
 
 /**
@@ -378,10 +441,9 @@ export async function liveStrikes(userId: string, bookingId: string): Promise<nu
 export async function sharingBlockedUntil(userId: string, bookingId: string, source: "screen" | "board"): Promise<string | null> {
   const s = await contactSafety();
   if (!s.shareBlockAt) return null;
-  const [r] = await db()`select count(*)::int n, max(created_at) last from public.contact_flags
-    where channel = 'lesson' and context_id = ${bookingId} and user_id = ${userId} and source = ${source} and status <> 'dismissed'`;
-  if (!r || Number(r.n) < s.shareBlockAt || !r.last) return null;
-  const until = new Date(new Date(r.last as string).getTime() + s.shareBlockMinutes * 60_000);
+  const [n, last] = await Promise.all([(await db()).count("contact_flags", { ...lessonFlags(userId, bookingId), source }), lastFlagAt(userId, bookingId, source)]);
+  if (n < s.shareBlockAt || !last) return null;
+  const until = new Date(new Date(last).getTime() + s.shareBlockMinutes * 60_000);
   return until.getTime() > Date.now() ? until.toISOString() : null;
 }
 
@@ -392,10 +454,9 @@ export async function sharingBlockedUntil(userId: string, bookingId: string, sou
 export async function cameraBlockedUntil(userId: string, bookingId: string): Promise<string | null> {
   const s = await contactSafety();
   if (!s.cameraBlockMinutes) return null;
-  const [r] = await db()`select max(created_at) last from public.contact_flags
-    where channel = 'lesson' and context_id = ${bookingId} and user_id = ${userId} and source = 'camera' and status <> 'dismissed'`;
-  if (!r?.last) return null;
-  const until = new Date(new Date(r.last as string).getTime() + s.cameraBlockMinutes * 60_000);
+  const last = await lastFlagAt(userId, bookingId, "camera");
+  if (!last) return null;
+  const until = new Date(new Date(last).getTime() + s.cameraBlockMinutes * 60_000);
   return until.getTime() > Date.now() ? until.toISOString() : null;
 }
 
@@ -407,10 +468,9 @@ export async function cameraBlockedUntil(userId: string, bookingId: string): Pro
 export async function micBlockedUntil(userId: string, bookingId: string): Promise<string | null> {
   const s = await contactSafety();
   if (!s.micBlockMinutes) return null;
-  const [r] = await db()`select max(created_at) last from public.contact_flags
-    where channel = 'lesson' and context_id = ${bookingId} and user_id = ${userId} and source = 'speech' and status <> 'dismissed'`;
-  if (!r?.last) return null;
-  const until = new Date(new Date(r.last as string).getTime() + s.micBlockMinutes * 60_000);
+  const last = await lastFlagAt(userId, bookingId, "speech");
+  if (!last) return null;
+  const until = new Date(new Date(last).getTime() + s.micBlockMinutes * 60_000);
   return until.getTime() > Date.now() ? until.toISOString() : null;
 }
 
@@ -429,8 +489,11 @@ const HEARD_MARK = "(heard by ";
  * the other person's count once. `heardOnly`: only a catch the other person's device reported.
  */
 async function recentSpeechCatch(userId: string, bookingId: string, heardOnly = false, seconds = 20): Promise<boolean> {
-  const [r] = await db()`select 1 from public.contact_flags where channel = 'lesson' and context_id = ${bookingId} and user_id = ${userId} and source = 'speech'
-    and status <> 'dismissed' and created_at > now() - make_interval(secs => ${seconds}) and (${!heardOnly} or excerpt like ${`%${HEARD_MARK}%`}) limit 1`;
+  const r = await (await db()).findOne(
+    "contact_flags",
+    { ...lessonFlags(userId, bookingId), source: "speech", created_at: { $gt: ago(seconds) }, ...(heardOnly ? { excerpt: { $regex: escapeRegex(HEARD_MARK) } } : {}) },
+    { projection: { id: 1 } },
+  );
   return !!r;
 }
 
@@ -451,14 +514,13 @@ export async function cameraBack(user: User, lesson: Lesson) {
 
 /** This person's current audio pause in this lesson, if any. */
 export async function activeRestriction(userId: string, bookingId: string): Promise<{ id: string; endsAt: string } | null> {
-  const [r] = await db()`select id, ends_at from public.class_restrictions
-    where booking_id = ${bookingId} and user_id = ${userId} and lifted_at is null and ends_at > now() order by ends_at desc limit 1`;
+  const r = await (await db()).findOne("class_restrictions", { booking_id: bookingId, user_id: userId, lifted_at: null, ends_at: { $gt: nowIso() } }, { sort: { ends_at: -1 }, projection: { id: 1, ends_at: 1 } });
   return r ? { id: String(r.id), endsAt: new Date(r.ends_at as string).toISOString() } : null;
 }
 
 /** In-app and email alert to everyone who moderates chat safety. */
 async function alertModerators(n: { title: string; body: string; href: string }, origin: string) {
-  const mods = await db()`select id from public.users where status = 'active' and role in ('admin', 'support') and 'reports.moderate' = any(permissions)`;
+  const mods = await (await db()).find("users", { status: "active", role: { $in: ["admin", "support"] }, permissions: "reports.moderate" }, { projection: { id: 1 } });
   for (const m of mods) await notifyDirect(String(m.id), n, origin).catch(() => {});
 }
 
@@ -473,8 +535,7 @@ const clockUtc = (iso: string) => new Date(iso).toISOString().slice(11, 16) + " 
 async function caughtInClass(user: User, lesson: Lesson, source: LiveSource, kinds: ContactKind[], excerpt: string, origin: string, detector: "speech" | "ocr" | "qr" | "ai", heard = false) {
   const s = await contactSafety();
   const recipient = user.id === lesson.booking.bookerId ? lesson.tutorUserId : lesson.booking.bookerId;
-  await db()`insert into public.contact_flags (id, user_id, channel, source, context_id, recipient_id, kinds, excerpt, detector)
-    values (${`cfl_${randomBytes(6).toString("hex")}`}, ${user.id}, 'lesson', ${source}, ${lesson.booking.id}, ${recipient}, ${kinds}, ${excerpt.slice(0, 300)}, ${detector})`;
+  await insertFlag({ user_id: user.id, source, context_id: lesson.booking.id, recipient_id: recipient, kinds, excerpt: excerpt.slice(0, 300), detector });
   const strikes = await liveStrikes(user.id, lesson.booking.id);
   const level: SafetyMessage["level"] =
     s.removeAt > 0 && strikes >= s.removeAt ? "removed" : s.muteAt > 0 && strikes >= s.muteAt ? "muted" : strikes >= s.strongWarningAt ? "strong" : "warning";
@@ -491,11 +552,15 @@ async function caughtInClass(user: User, lesson: Lesson, source: LiveSource, kin
     const current = await activeRestriction(user.id, lesson.booking.id);
     if (current && new Date(current.endsAt) >= until) mutedUntil = current.endsAt;
     else if (current) {
-      await db()`update public.class_restrictions set ends_at = ${until} where id = ${current.id}`;
+      await (await db()).updateOne("class_restrictions", { _id: current.id }, { $set: { ends_at: until.toISOString() } });
       mutedUntil = until.toISOString();
     } else {
-      await db()`insert into public.class_restrictions (id, booking_id, user_id, kind, reason, ends_at)
-        values (${`crs_${randomBytes(6).toString("hex")}`}, ${lesson.booking.id}, ${user.id}, 'audio', ${`Contact details caught ${strikes} times (${LIVE_WHERE[source].toLowerCase()})`}, ${until})`;
+      const id = `crs_${randomBytes(6).toString("hex")}`;
+      const now = nowIso();
+      await (await db()).insertOne("class_restrictions", {
+        _id: id, id, booking_id: lesson.booking.id, user_id: user.id, kind: "audio", reason: `Contact details caught ${strikes} times (${LIVE_WHERE[source].toLowerCase()})`,
+        starts_at: now, ends_at: until.toISOString(), lifted_at: null, lifted_by: null, created_at: now,
+      });
       mutedUntil = until.toISOString();
     }
   }
@@ -536,7 +601,9 @@ async function caughtInClass(user: User, lesson: Lesson, source: LiveSource, kin
   }
   if (removed) {
     const until = new Date(Date.now() + 24 * 3_600_000).toISOString();
-    await db()`update public.users set chat_moderation = coalesce(chat_moderation, '{}'::jsonb) || ${db().json({ restrictedUntil: until, restrictionReason: "Shared contact details in a lesson", restrictedBy: "system" })} where id = ${user.id}`;
+    await (await db()).updateOne("users", { _id: user.id }, [
+      { $set: { chat_moderation: { $mergeObjects: [{ $ifNull: ["$chat_moderation", {}] }, lit({ restrictedUntil: until, restrictionReason: "Shared contact details in a lesson", restrictedBy: "system" })] } } },
+    ]);
     await notifyDirect(
       user.id,
       { title: "Removed from a lesson", body: `Contact details were caught ${strikes} times in your lesson, so you were removed from the class and your messaging is paused for 24 hours. Keep lessons, contact and payments on TutorLink.`, href: "/dashboard/messages" },
@@ -553,18 +620,19 @@ async function caughtInClass(user: User, lesson: Lesson, source: LiveSource, kin
  * is paused (suspended) until staff review it in Admin → Users. The person is emailed first.
  */
 async function pauseRepeatOffender(user: User, name: string, origin: string, limit: number, removeAt: number): Promise<boolean> {
-  const [{ n }] = await db()`select count(*)::int n from (
-      select context_id from public.contact_flags
-       where user_id = ${user.id} and channel = 'lesson' and source in ('speech', 'board', 'screen', 'camera') and status <> 'dismissed'
-         and created_at > now() - make_interval(days => ${LIVE_REMOVAL_DAYS})
-       group by context_id having count(*) >= ${removeAt}) removals`;
-  const lessons = Number(n);
+  const [removals] = await (await db()).aggregate<{ n: number }>("contact_flags", [
+    { $match: { user_id: user.id, channel: "lesson", source: { $in: LIVE_SOURCES }, status: { $ne: "dismissed" }, created_at: { $gt: ago(LIVE_REMOVAL_DAYS * 86400) } } },
+    { $group: { _id: "$context_id", n: { $sum: 1 } } },
+    { $match: { n: { $gte: removeAt } } },
+    { $count: "n" },
+  ]);
+  const lessons = Number(removals?.n ?? 0);
   if (lessons < limit) return false;
   if (emailReady() && user.email) {
     const text = `Hi ${user.firstName},\n\nYou were removed from ${lessons} lessons for sharing contact details, so your ${SITE.name} account is paused until our team reviews it. We'll email you when it's done. Phone numbers, emails, social media and payments outside ${SITE.name} aren't allowed in lessons or messages.\n\n— ${SITE.name}`;
     await sendEmail({ to: user.email, subject: `Your ${SITE.name} account is paused for review`, text, html: text.split("\n\n").map((p) => `<p>${escapeHtml(p)}</p>`).join("") }).catch(() => {});
   }
-  await db()`update public.users set status = 'suspended' where id = ${user.id} and status = 'active'`;
+  await (await db()).updateOne("users", { _id: user.id, status: "active" }, { $set: { status: "suspended" } });
   await auditDirect(user.id, "user.suspend", "user", user.id, { reason: `Automatic: removed from ${lessons} lessons for sharing contact details` });
   await alertModerators({ title: "Account paused for review", body: `${name} was removed from ${lessons} lessons for sharing contact details, so their account was paused. Reactivate it or keep it suspended in Admin → Users.`, href: `/admin/users?id=${user.id}` }, origin);
   return true;
@@ -621,11 +689,12 @@ export async function reportHeard(listener: User, lesson: Lesson, speakerIdentit
 /** The person's own page when their pause (or microphone time off) is over: their audio may reach the others again. */
 export async function endOwnPause(user: User, lesson: Lesson) {
   requireRole(user, lesson);
-  const [r] = await db()`select id, ends_at from public.class_restrictions where booking_id = ${lesson.booking.id} and user_id = ${user.id} and lifted_at is null order by ends_at desc limit 1`;
+  const d = await db();
+  const r = await d.findOne("class_restrictions", { booking_id: lesson.booking.id, user_id: user.id, lifted_at: null }, { sort: { ends_at: -1 }, projection: { id: 1, ends_at: 1 } });
   if (r && new Date(r.ends_at as string).getTime() > Date.now()) return { paused: true as const, until: new Date(r.ends_at as string).toISOString() };
   const mic = await micBlockedUntil(user.id, lesson.booking.id);
   if (mic) return { paused: true as const, until: mic };
-  if (r) await db()`update public.class_restrictions set lifted_at = now(), lifted_by = 'system' where id = ${r.id} and lifted_at is null`;
+  if (r) await d.updateOne("class_restrictions", { _id: r.id, lifted_at: null }, { $set: { lifted_at: nowIso(), lifted_by: "system" } });
   after(() => syncPublishRights(user.id, lesson.booking.id));
   return { paused: false as const };
 }
@@ -633,45 +702,59 @@ export async function endOwnPause(user: User, lesson: Lesson) {
 /** Staff end a pause early (Admin → Chat safety); an open appeal about it is answered. */
 export async function liftRestriction(staff: User, restrictionId: string, note: string, origin: string) {
   if (!hasPermission(staff, "reports.moderate")) throw new ClassError("You don't have permission to lift class restrictions.", 403);
-  const [r] = await db()`update public.class_restrictions set lifted_at = now(), lifted_by = ${staff.id} where id = ${restrictionId} and lifted_at is null returning booking_id, user_id`;
+  const d = await db();
+  const r = await d.findOneAndUpdate("class_restrictions", { _id: restrictionId, lifted_at: null }, { $set: { lifted_at: nowIso(), lifted_by: staff.id } });
   if (!r) throw new ClassError("That restriction has already ended.", 404);
   const bookingId = String(r.booking_id), userId = String(r.user_id);
   after(() => syncPublishRights(userId, bookingId));
   const clean = maskText(note.trim()).slice(0, 500);
-  await db()`update public.safety_appeals set status = 'accepted', decided_by = ${staff.id}, decided_at = now(), decision_note = ${clean || null} where restriction_id = ${restrictionId} and status = 'open'`;
+  await d.updateMany("safety_appeals", { restriction_id: restrictionId, status: "open" }, { $set: { status: "accepted", decided_by: staff.id, decided_at: nowIso(), decision_note: clean || null } });
   await auditDirect(staff.id, "classroom.restriction_lift", "user", userId, { restrictionId, ...(clean ? { note: clean } : {}) });
   await notifyDirect(userId, { title: "Your audio is back in the lesson", body: "TutorLink's team reviewed it and lifted the pause.", href: `/dashboard/bookings/${bookingId}` }, origin);
 }
 
 /** Pauses whose time is up (the scheduler; the person's own page normally lifts its pause first). */
 export async function liftExpiredRestrictions(): Promise<number> {
-  const rows = await db()`update public.class_restrictions set lifted_at = now(), lifted_by = 'system' where lifted_at is null and ends_at <= now() returning booking_id, user_id`;
-  for (const r of rows) await syncPublishRights(String(r.user_id), String(r.booking_id));
-  return rows.length;
+  const d = await db();
+  const due = await d.find("class_restrictions", { lifted_at: null, ends_at: { $lte: nowIso() } }, { projection: { id: 1, booking_id: 1, user_id: 1 } });
+  let lifted = 0;
+  for (const r of due) {
+    // Only if nobody lifted it meanwhile.
+    if (!(await d.updateOne("class_restrictions", { _id: r.id, lifted_at: null }, { $set: { lifted_at: nowIso(), lifted_by: "system" } }))) continue;
+    await syncPublishRights(String(r.user_id), String(r.booking_id));
+    lifted++;
+  }
+  return lifted;
 }
+
+/** A safety_appeals row (the columns' old defaults filled in). */
+const newAppeal = (id: string, userId: string, about: { flag_id: string } | { restriction_id: string }, note: string) => ({
+  _id: id, id, user_id: userId, flag_id: null, restriction_id: null, ...about, note, status: "open", decided_by: null, decided_at: null, decision_note: null, created_at: nowIso(),
+});
 
 /** "Ask for a review" in the class: an appeal against this lesson's audio pause (moderators are told). */
 export async function appealFromClass(user: User, lesson: Lesson, note: string, origin: string) {
   requireRole(user, lesson);
   const clean = maskText(note.trim()).slice(0, 1000);
   const appealId = `apl_${randomBytes(6).toString("hex")}`;
+  const d = await db();
   // The microphone off after a catch in what they said (no pause): the review is about that catch, and
   // accepting it (Chat safety) lifts the time off.
   if (!(await activeRestriction(user.id, lesson.booking.id)) && (await micBlockedUntil(user.id, lesson.booking.id))) {
-    const [f] = await db()`select id from public.contact_flags where channel = 'lesson' and context_id = ${lesson.booking.id} and user_id = ${user.id} and source = 'speech' and status <> 'dismissed' order by created_at desc limit 1`;
+    const f = await d.findOne("contact_flags", { ...lessonFlags(user.id, lesson.booking.id), source: "speech" }, { sort: { created_at: -1 }, projection: { id: 1 } });
     if (f) {
-      const [open] = await db()`select id from public.safety_appeals where flag_id = ${f.id} and status = 'open'`;
+      const open = await d.findOne("safety_appeals", { flag_id: f.id, status: "open" }, { projection: { id: 1 } });
       if (open) throw new ClassError("You've already asked for a review. Our team will look at it.");
-      await db()`insert into public.safety_appeals (id, user_id, flag_id, note) values (${appealId}, ${user.id}, ${f.id}, ${clean})`;
+      await d.insertOne("safety_appeals", newAppeal(appealId, user.id, { flag_id: f.id }, clean));
       await alertModerators({ title: "Review asked: microphone turned off in a lesson", body: `${shortName(user.firstName, user.lastName)} says it wasn't contact details${clean ? `: "${clean.slice(0, 160)}"` : "."} Review it in Chat safety.`, href: `/admin/chat-safety?user=${user.id}` }, origin);
       return;
     }
   }
-  const [r] = await db()`select id from public.class_restrictions where booking_id = ${lesson.booking.id} and user_id = ${user.id} order by created_at desc limit 1`;
+  const r = await d.findOne("class_restrictions", { booking_id: lesson.booking.id, user_id: user.id }, { sort: { created_at: -1 }, projection: { id: 1 } });
   if (!r) throw new ClassError("There's nothing to review in this class.");
-  const [open] = await db()`select id from public.safety_appeals where restriction_id = ${r.id} and status = 'open'`;
+  const open = await d.findOne("safety_appeals", { restriction_id: r.id, status: "open" }, { projection: { id: 1 } });
   if (open) throw new ClassError("You've already asked for a review. Our team will look at it.");
-  await db()`insert into public.safety_appeals (id, user_id, restriction_id, note) values (${appealId}, ${user.id}, ${r.id}, ${clean})`;
+  await d.insertOne("safety_appeals", newAppeal(appealId, user.id, { restriction_id: r.id }, clean));
   await alertModerators({ title: "Review asked: audio pause in a lesson", body: `${shortName(user.firstName, user.lastName)} says the pause was a mistake${clean ? `: "${clean.slice(0, 160)}"` : "."} Review it in Chat safety.`, href: `/admin/chat-safety?user=${user.id}` }, origin);
 }
 
@@ -679,10 +762,13 @@ export async function appealFromClass(user: User, lesson: Lesson, note: string, 
 export async function forgetOldSafetyRecords(): Promise<number> {
   const s = await contactSafety();
   const days = s.retentionDays;
-  const appeals = await db()`delete from public.safety_appeals where status <> 'open' and created_at < now() - make_interval(days => ${days}) returning id`;
-  const restrictions = await db()`delete from public.class_restrictions where lifted_at is not null and created_at < now() - make_interval(days => ${days}) returning id`;
-  const flags = await db()`delete from public.contact_flags where status <> 'open' and created_at < now() - make_interval(days => ${days}) returning id`;
-  return appeals.length + restrictions.length + flags.length;
+  const before = ago(days * 86400);
+  const d = await db();
+  // Appeals that pointed at a deleted restriction or catch keep their own record (the link is cleared).
+  const appeals = await d.deleteMany("safety_appeals", { status: { $ne: "open" }, created_at: { $lt: before } });
+  const restrictions = await deleteCascade(d, "class_restrictions", { lifted_at: { $ne: null }, created_at: { $lt: before } });
+  const flags = await deleteCascade(d, "contact_flags", { status: { $ne: "open" }, created_at: { $lt: before } });
+  return appeals + restrictions + flags;
 }
 
 /**
@@ -806,16 +892,24 @@ const toGuest = (g: Record<string, unknown>): ClassGuest => ({ id: String(g.id),
 /** The guest behind a claim, let into this lesson and not removed; otherwise the check is refused. */
 export async function guestFromClaim(claimId: unknown, lesson: Lesson): Promise<ClassGuest> {
   if (typeof claimId !== "string" || !/^[a-f0-9]{36}$/.test(claimId)) throw new ClassError("Please sign in to continue.", 401);
-  const [g] = await db()`select id, name, status, decided_by from public.class_guests
-    where claim_hash = ${claimHash(claimId)} and booking_id = ${lesson.booking.id} and created_at > now() - make_interval(hours => ${GUEST_HOURS})`;
+  const g = await (await db()).findOne(
+    "class_guests",
+    { claim_hash: claimHash(claimId), booking_id: lesson.booking.id, created_at: { $gt: ago(GUEST_HOURS * 3600) } },
+    { projection: { id: 1, name: 1, status: 1, decided_by: 1 } },
+  );
   if (!g || g.status !== "approved") throw new ClassError("You're not in this class.", 403);
   if (!windowOf(lesson).canJoin) throw new ClassError("This class isn't open.", 403);
   return toGuest(g);
 }
 
 async function guestByIdentity(lesson: Lesson, hex: string): Promise<ClassGuest | null> {
-  const [g] = await db()`select id, name, decided_by from public.class_guests
-    where booking_id = ${lesson.booking.id} and status = 'approved' and replace(id::text, '-', '') like ${`${hex}%`} limit 1`;
+  // The identity carries the first 12 hex digits of the guest's id: "xxxxxxxx-xxxx…".
+  if (!/^[0-9a-f]{12}$/.test(hex)) return null;
+  const g = await (await db()).findOne(
+    "class_guests",
+    { booking_id: lesson.booking.id, status: "approved", id: { $regex: `^${hex.slice(0, 8)}-${hex.slice(8, 12)}` } },
+    { projection: { id: 1, name: 1, decided_by: 1 } },
+  );
   return g ? toGuest(g) : null;
 }
 
@@ -823,14 +917,22 @@ type GuestCatch = { strikes: number; level: SafetyMessage["level"]; removed: boo
 
 /** A guest's contact details were caught: one warning (microphone or camera off for the rest of the class), then removal. */
 async function guestCaught(guest: ClassGuest, lesson: Lesson, source: LiveSource, kinds: ContactKind[], heardBy?: string): Promise<GuestCatch> {
-  // One step at a time (in one statement, so two checks at once can't both count as the first), and the same
+  // One step at a time (in one update, so two checks at once can't both count as the first), and the same
   // words from the guest's own device and from the tutor's count once: within 20 seconds it isn't another try.
-  const [row] = await db()`update public.class_guests set
-      status = case when decided_by like 'safety:%' then 'denied' else status end,
-      decided_by = case when decided_by like 'safety:%' then 'safety:removed' else ${`safety:${source}`} end,
-      decided_at = now()
-    where id = ${guest.id} and status = 'approved' and not (coalesce(decided_by, '') like 'safety:%' and decided_at > now() - make_interval(secs => 20))
-    returning status`;
+  const caughtBefore = { $regexMatch: { input: { $ifNull: ["$decided_by", ""] }, regex: "^safety:" } };
+  const row = await (await db()).findOneAndUpdate(
+    "class_guests",
+    { _id: guest.id, status: "approved", $nor: [{ decided_by: { $regex: "^safety:" }, decided_at: { $gt: ago(20) } }] },
+    [
+      {
+        $set: {
+          status: { $cond: [caughtBefore, "denied", "$status"] },
+          decided_by: { $cond: [caughtBefore, "safety:removed", lit(`safety:${source}`)] },
+          decided_at: lit(nowIso()),
+        },
+      },
+    ],
+  );
   if (!row) return { strikes: 1, level: "warning", removed: false, suspended: false, repeat: true };
   const removed = row.status === "denied";
   const rest = new Date(windowOf(lesson).closesAt).toISOString();
@@ -910,9 +1012,7 @@ export async function boardMaybeShown(user: User, lesson: Lesson, digits: string
   const d = digits.slice(0, 20);
   const masked = d.length > 4 ? `${d.slice(0, 2)}${"•".repeat(d.length - 4)}${d.slice(-2)}` : "••••";
   const who = shortName(user.firstName, user.lastName);
-  await db()`insert into public.reports (id, reporter_id, target_type, target_id, reason, details, status, created_at)
-    values (${`rep_${randomBytes(6).toString("hex")}`}, ${user.id}, 'user', ${user.id}, 'Possible contact details shown on the whiteboard',
-      ${`In the live class of lesson ${lesson.booking.id}, ${who} wrote something that looked like contact details (${masked}) and chose "It's fine, show it".`}, 'open', now())`;
+  await insertReport(user.id, user.id, "Possible contact details shown on the whiteboard", `In the live class of lesson ${lesson.booking.id}, ${who} wrote something that looked like contact details (${masked}) and chose "It's fine, show it".`);
   await alertStaff("reports.moderate", { title: `Possible contact details on the whiteboard: ${who}`, body: `${masked}, shown after they said it was fine.`, href: "/admin/reports" });
 }
 
@@ -931,8 +1031,7 @@ export async function reportFromClass(user: User, lesson: Lesson, reason: keyof 
   if (!target) throw new ClassError("There's no one to report in this lesson.");
   const found = scanContact(details, "chat");
   const note = (found.found ? maskMatches(details, found.matches) : details).trim().slice(0, 2000);
-  await db()`insert into public.reports (id, reporter_id, target_type, target_id, reason, details, status, created_at)
-    values (${`rep_${randomBytes(6).toString("hex")}`}, ${user.id}, 'user', ${target}, ${CLASS_REPORT_REASONS[reason]}, ${`From the live class of lesson ${lesson.booking.id}.${note ? ` ${note}` : ""}`}, 'open', now())`;
+  await insertReport(user.id, target, CLASS_REPORT_REASONS[reason], `From the live class of lesson ${lesson.booking.id}.${note ? ` ${note}` : ""}`);
   await alertModerators({ title: "New report from a lesson", body: `${CLASS_REPORT_REASONS[reason]}. Review it in Reports.`, href: "/admin/reports" }, origin);
 }
 
@@ -960,8 +1059,10 @@ export async function shareBoard(user: User, lesson: Lesson, input: { title: str
   const path = `classroom/${lesson.booking.id}/board-${fileStamp()}.${img.ext}`;
   await storePrivateBytes(path, img.bytes, img.type);
   const recipients = input.recipients.filter((r) => /^[\w-]{1,80}$/.test(r)).slice(0, 50);
-  const [row] = await db()`insert into public.class_boards (booking_id, title, image_path, shared_by, shared_by_name, recipients)
-    values (${lesson.booking.id}, ${title}, ${path}, ${user.id}, ${user.firstName}, ${recipients}) returning id, created_at`;
+  const row = { id: globalThis.crypto.randomUUID(), created_at: nowIso() };
+  await (await db()).insertOne("class_boards", {
+    _id: row.id, id: row.id, booking_id: lesson.booking.id, title, image_path: path, shared_by: user.id, shared_by_name: user.firstName ?? "", recipients, created_at: row.created_at,
+  });
   if (user.id !== lesson.booking.bookerId) {
     await notifyDirect(lesson.booking.bookerId, { title: "A whiteboard from your lesson", body: `${user.firstName} shared "${title}" with you.`, href: `/dashboard/bookings/${lesson.booking.id}` });
   }
@@ -970,15 +1071,15 @@ export async function shareBoard(user: User, lesson: Lesson, input: { title: str
 
 export async function listBoards(user: User, lesson: Lesson) {
   requireRole(user, lesson);
-  const rows = await db()`select id, title, image_path, shared_by_name, created_at from public.class_boards where booking_id = ${lesson.booking.id} order by created_at desc limit 100`;
-  return Promise.all(rows.map(async (r) => ({ id: r.id as string, title: r.title as string, sharedBy: r.shared_by_name as string, createdAt: iso(r.created_at)!, url: await signedDownload(r.image_path, 3600) })));
+  const rows = await (await db()).find("class_boards", { booking_id: lesson.booking.id }, { sort: { created_at: -1 }, limit: 100, projection: { id: 1, title: 1, image_path: 1, shared_by_name: 1, created_at: 1 } });
+  return Promise.all(rows.map(async (r) => ({ id: r.id as string, title: r.title as string, sharedBy: r.shared_by_name as string, createdAt: iso(r.created_at)!, url: await signedDownload(r.image_path as string, 3600) })));
 }
 
 export async function deleteBoard(user: User, lesson: Lesson, id: string) {
   requireRole(user, lesson, true);
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new ClassError("That board doesn't exist.", 404);
-  const rows = await db()`delete from public.class_boards where id = ${id} and booking_id = ${lesson.booking.id} returning id`;
-  if (!rows.length) throw new ClassError("That board doesn't exist.", 404);
+  const removed = await (await db()).deleteOne("class_boards", { _id: id, booking_id: lesson.booking.id });
+  if (!removed) throw new ClassError("That board doesn't exist.", 404);
 }
 
 // No O/0 or I/1: the code is read off a screen and typed.
@@ -995,13 +1096,19 @@ export async function pushCode(user: User, lesson: Lesson): Promise<{ code: stri
   requireRole(user, lesson, true);
   const w = windowOf(lesson);
   if (!w.canJoin) windowError(w);
-  const [existing] = await db()`select code, expires_at from public.board_push_codes where booking_id = ${lesson.booking.id} and owner_id = ${user.id} and expires_at > now() order by expires_at desc limit 1`;
-  if (existing) return { code: existing.code, expiresAt: iso(existing.expires_at)! };
+  const d = await db();
+  const existing = await d.findOne("board_push_codes", { booking_id: lesson.booking.id, owner_id: user.id, expires_at: { $gt: nowIso() } }, { sort: { expires_at: -1 }, projection: { code: 1, expires_at: 1 } });
+  if (existing) return { code: existing.code as string, expiresAt: iso(existing.expires_at)! };
   const expires = new Date(Math.min(Date.now() + 12 * 3600_000, w.closesAt + 30 * 60_000));
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = newPushCode();
-    const rows = await db()`insert into public.board_push_codes (code, booking_id, owner_id, expires_at) values (${code}, ${lesson.booking.id}, ${user.id}, ${expires}) on conflict do nothing returning code`;
-    if (rows.length) return { code, expiresAt: expires.toISOString() };
+    try {
+      await d.insertOne("board_push_codes", { _id: code, code, booking_id: lesson.booking.id, owner_id: user.id, used: 0, expires_at: expires.toISOString(), created_at: nowIso() });
+      return { code, expiresAt: expires.toISOString() };
+    } catch (e) {
+      // Taken already: try another code.
+      if (duplicateIndex(e) === null) throw e;
+    }
   }
   throw new ClassError("Couldn't make a code. Please try again.", 503);
 }
@@ -1013,34 +1120,36 @@ export async function acceptPush(code: string, dataUrl: string): Promise<void> {
   if (!validPushCode(code)) throw new ClassError("That code doesn't look right.", 400);
   const img = decodeImage(dataUrl, 8 * 1024 * 1024);
   // Claim a slot and check the code in one step, so parallel requests can't pass the cap.
-  const [linked] = await db()`update public.board_push_codes set used = used + 1 where code = ${code} and expires_at > now() and used < ${MAX_PUSHES_PER_CODE} returning booking_id, owner_id`;
+  const d = await db();
+  const linked = await d.findOneAndUpdate("board_push_codes", { _id: code, expires_at: { $gt: nowIso() }, used: { $lt: MAX_PUSHES_PER_CODE } }, { $inc: { used: 1 } });
   if (!linked) throw new ClassError("That code isn't valid any more. Open the Snip panel in the classroom for a new one.", 403);
-  const lesson = await loadLesson(linked.booking_id);
+  const lesson = await loadLesson(String(linked.booking_id));
   if (!lesson) throw new ClassError("That lesson doesn't exist any more.", 404);
-  await checkImage(linked.owner_id, lesson, img.bytes, "snip from the desktop helper");
+  await checkImage(String(linked.owner_id), lesson, img.bytes, "snip from the desktop helper");
   const path = `classroom/${lesson.booking.id}/snip-${fileStamp()}.${img.ext}`;
   await storePrivateBytes(path, img.bytes, img.type);
-  await db()`insert into public.board_pushes (code, image_path) values (${code}, ${path})`;
+  const id = globalThis.crypto.randomUUID();
+  await d.insertOne("board_pushes", { _id: id, id, code, image_path: path, consumed: false, created_at: nowIso() });
 }
 
 /** The host's board collects what the helper sent (needs the host's own session, so a leaked code can't read). */
 export async function collectPushes(user: User, code: string): Promise<{ id: string; url: string }[]> {
   if (!validPushCode(code)) throw new ClassError("That code doesn't look right.");
-  const [linked] = await db()`select booking_id from public.board_push_codes where code = ${code} and owner_id = ${user.id}`;
+  const d = await db();
+  const linked = await d.findOne("board_push_codes", { _id: code, owner_id: user.id }, { projection: { booking_id: 1 } });
   if (!linked) throw new ClassError("That isn't your code.", 403);
-  const lesson = await loadLesson(linked.booking_id);
+  const lesson = await loadLesson(String(linked.booking_id));
   if (!lesson) return [];
-  const rows = await db()`update public.board_pushes set consumed = true where id in (
-      select id from public.board_pushes where code = ${code} and consumed = false order by created_at limit 10 for update skip locked)
-    returning id, image_path, created_at`;
-  const sorted = [...rows].sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
-  return Promise.all(sorted.map(async (r) => ({ id: r.id as string, url: await signedDownload(r.image_path, linkSeconds(lesson)) })));
+  // Each snip is claimed on its own (consumed false → true), so two collectors at once never both get it.
+  const waiting = await d.find("board_pushes", { code, consumed: false }, { sort: { created_at: 1 }, limit: 10, projection: { id: 1 } });
+  const rows = (await Promise.all(waiting.map((w) => d.findOneAndUpdate("board_pushes", { _id: w.id, consumed: false }, { $set: { consumed: true } })))).filter((r) => !!r);
+  const sorted = [...rows].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  return Promise.all(sorted.map(async (r) => ({ id: r.id as string, url: await signedDownload(r.image_path as string, linkSeconds(lesson)) })));
 }
 
 export async function pushCodeLesson(code: string): Promise<boolean> {
   if (!validPushCode(code)) return false;
-  const [row] = await db()`select 1 from public.board_push_codes where code = ${code} and expires_at > now()`;
-  return !!row;
+  return (await (await db()).count("board_push_codes", { _id: code, expires_at: { $gt: nowIso() } })) > 0;
 }
 
 /* ─── Transcript, snapshots and the recap ──────────────────────────────────── */
@@ -1058,8 +1167,8 @@ export async function saveTranscript(user: User, lesson: Lesson, transcript: str
     .map((line) => maskText(line))
     .join("\n")
     .slice(0, 200_000);
-  await db()`insert into public.class_sessions (booking_id, transcript) values (${lesson.booking.id}, ${masked || null})
-    on conflict (booking_id) do update set transcript = coalesce(nullif(${masked}, ''), public.class_sessions.transcript), updated_at = now()`;
+  // An empty transcript keeps the one already saved.
+  await upsertSession(lesson.booking.id, masked ? { transcript: lit(masked) } : {});
 }
 
 /** Stores snapshot images (each read for contact details first) next to the transcript. Runs after the response. */
@@ -1081,14 +1190,16 @@ export async function saveSnapshots(user: User, lesson: Lesson, snapshots: { tit
     }
   }
   if (kept.length) {
-    await db()`update public.class_sessions set snapshots = snapshots || ${db().json(kept)}::jsonb, updated_at = now() where booking_id = ${lesson.booking.id}`;
+    await (await db()).updateOne("class_sessions", { _id: lesson.booking.id }, [
+      { $set: { snapshots: { $concatArrays: [{ $ifNull: ["$snapshots", []] }, lit(kept)] }, updated_at: lit(nowIso()) } },
+    ]);
   }
   return kept.length;
 }
 
 /** An optional AI recap of the (masked) transcript. Only with GEMINI_API_KEY; nothing is sent anywhere otherwise. */
 export async function summarise(lesson: Lesson): Promise<void> {
-  const [row] = await db()`select transcript from public.class_sessions where booking_id = ${lesson.booking.id}`;
+  const row = await (await db()).findOne("class_sessions", { _id: lesson.booking.id }, { projection: { transcript: 1 } });
   const transcript = (row?.transcript as string | null) ?? "";
   if (!env.geminiKey || transcript.trim().length < 40) return;
   const prompt = `You help a tutor review an online lesson. From the transcript below (one line per caption, "[time] Speaker: text"), write a short recap in plain English with these headings:
@@ -1113,7 +1224,10 @@ ${transcript.slice(0, 15_000)}`;
     }
     const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
-    if (text) await db()`update public.class_sessions set summary = ${maskText(text).slice(0, 20_000)}, summary_at = now(), updated_at = now() where booking_id = ${lesson.booking.id}`;
+    if (text) {
+      const now = nowIso();
+      await (await db()).updateOne("class_sessions", { _id: lesson.booking.id }, { $set: { summary: maskText(text).slice(0, 20_000), summary_at: now, updated_at: now } });
+    }
   } catch (e) {
     console.error("[classroom] AI recap failed:", (e as Error)?.message);
   }
@@ -1121,7 +1235,7 @@ ${transcript.slice(0, 15_000)}`;
 
 export async function recapFor(user: User, lesson: Lesson) {
   requireRole(user, lesson);
-  const [row] = await db()`select transcript, summary, summary_at, snapshots from public.class_sessions where booking_id = ${lesson.booking.id}`;
+  const row = await (await db()).findOne("class_sessions", { _id: lesson.booking.id }, { projection: { transcript: 1, summary: 1, summary_at: 1, snapshots: 1 } });
   if (!row) return { transcript: null, summary: null, summaryAt: null, snapshots: [], aiRecap: !!env.geminiKey };
   const snaps = Array.isArray(row.snapshots) ? (row.snapshots as { path: string; title: string; at: string }[]) : [];
   return {
@@ -1135,5 +1249,5 @@ export async function recapFor(user: User, lesson: Lesson) {
 
 export async function deleteRecap(user: User, lesson: Lesson) {
   requireRole(user, lesson, true);
-  await db()`update public.class_sessions set transcript = null, summary = null, summary_at = null, snapshots = '[]'::jsonb, updated_at = now() where booking_id = ${lesson.booking.id}`;
+  await (await db()).updateOne("class_sessions", { _id: lesson.booking.id }, { $set: { transcript: null, summary: null, summary_at: null, snapshots: [], updated_at: nowIso() } });
 }

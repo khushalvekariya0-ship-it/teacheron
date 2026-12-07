@@ -842,9 +842,11 @@ const REQUEST_LATIN: RegExp[] = [
   new RegExp(`\\b(?:follow|add|find|dm|join|subscribe(?:\\s+to)?)\\s+(?:me|us|my)\\b[^.!?\\n]{0,20}\\b${REACH}\\b`, "g"),
   // "outside TutorLink", "off the app" (not "turn / switch / log off the app")
   /\b(?:outside|(?<!\b(?:turn|turned|turning|switch|switched|switching|shut|log|logged|sign|signed|power|close|closed)\s+)off)\s+(?:of\s+)?(?:tutor ?link|this\s+(?:app|site|platform|website)|the\s+(?:app|site|platform|website))\b/g,
-  // "pay me directly", "pay on gpay", "my upi id"
-  /\bpay\s+(?:me\s+|us\s+)?(?:directly|outside|in\s+cash|by\s+cash|cash|on\s+(?:g ?pay|google\s+pay|paytm|phone ?pe|upi|bhim)|via\s+(?:g ?pay|google\s+pay|paytm|phone ?pe|upi|bhim))\b/g,
+  // "pay me directly", "I'll pay you cash", "pay me direct", "pay offline", "pay on gpay", "my upi id"
+  /\bpay\s+(?:me\s+|us\s+|you\s+|u\s+)?(?:directly|direct|outside|offline|in\s+cash|by\s+cash|cash|on\s+(?:g ?pay|google\s+pay|paytm|phone ?pe|upi|bhim)|via\s+(?:g ?pay|google\s+pay|paytm|phone ?pe|upi|bhim))\b/g,
   /\b(?:my|mera|maro)\s+(?:upi|gpay|g pay|paytm|phone ?pe)(?:\s+(?:id|number|no))?\b/g,
+  // "paytm number", "gpay no", "upi id" (a payment account to pay outside TutorLink)
+  /\b(?:upi|gpay|g pay|google\s+pay|paytm|phone ?pe|bhim)\s+(?:id|number|no|num)\b/g,
   // Gujarati / Hindi in English letters: "maro number lai lo", "tamaro number aapo", "whatsapp karjo", "bahar vaat kariye"
   /\b(?:maro|maru|mero|mera|mere|meri)\s+(?:number|no|num|phone number|mobile number|whats ?app|wa|insta|id|email)\s+(?:lai lo|lai le|lelo|le lo|lo|lakhi lo|likh lo|save (?:karo|kari lo|kar lo)|note (?:karo|kari lo|kar lo))\b/g,
   /\b(?:tamaro|taro|tamaru|taru|apna|aapka|apka|tumhara|tera)\s+(?:number|no|num|whats ?app|wa|insta|id|email)\s+(?:aapo|apo|aapjo|apjo|moklo|mokaljo|do|dena|dijiye|bhejo|bhej do|de do|batao|kaho)\b/g,

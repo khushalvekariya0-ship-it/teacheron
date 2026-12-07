@@ -1,7 +1,5 @@
-import { cookies } from "next/headers";
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
-import type { Provider } from "@supabase/supabase-js";
 import { auditDirect, enabledProviders, ensureAccount, notifyDirect, recordFailedLogin, recordLogin, safePath, setMfaFlag, siteOrigin } from "@/server/auth";
 import { hasPermission } from "@/lib/permissions";
 import { sendConsentRequest } from "@/server/consent";
@@ -14,12 +12,13 @@ import { buildState } from "@/server/snapshot";
 import { contactIn, NAME_RULE } from "@/lib/domain/contact";
 import { isPostalCode, POSTAL_CODE, postalError } from "@/lib/postal";
 import { isCountryCode } from "@/lib/location";
-import { db } from "@/server/db";
+import { db, nowIso } from "@/server/db";
+import type { Provider } from "@/server/local-auth";
 import { emailReady } from "@/server/email";
 import { cleanCode, isCodeShape } from "@/server/email-codes";
 import { sendVerificationCode, verifyEmailCode } from "@/server/email-verification";
 import { checkResetToken, exchangeResetCode, finishPasswordReset, RESET_MINUTES, resetOrigin, sendPasswordChangedEmail, startPasswordReset } from "@/server/password-reset";
-import { supabaseAdmin, supabaseForRequest } from "@/server/supabase";
+import { authAdmin, authForRequest } from "@/server/auth-client";
 import { alertStaff, shortName } from "@/server/staff-alerts";
 import { GRADES } from "@/lib/data/catalog";
 import { emptyStudentProfile } from "@/lib/domain/data";
@@ -29,13 +28,14 @@ const newAccountAlert = (id: string, first: unknown, last: unknown, role: string
   alertStaff("users.read", { title: "New sign-up", body: `${shortName(first, last)} joined as a ${role} (${how}).`, href: `/admin/users?id=${id}` });
 
 /*
- * Sign-in and account security, backed by Supabase Auth. Passwords never touch our database —
- * Supabase stores and checks them; the session lives in Supabase's HTTP cookies.
+ * Sign-in and account security, backed by the site's own sign-in (src/server/local-auth.ts, MongoDB).
+ * Passwords are stored only as scrypt hashes; the session is a random token in an HttpOnly cookie, of
+ * which the database keeps only a SHA-256.
  *
  *   POST /api/auth/sign-in    { email, password }
  *   POST /api/auth/sign-up    { role, firstName, lastName, email, password, zip?, ageBand?, parentEmail?, next? }
  *                             → creates the account unconfirmed and emails a 6-digit code (verifyBy "code"); without the site's
- *                               own email, Supabase emails a confirmation link instead (verifyBy "link")
+ *                               own email, the account is confirmed and signed in straight away
  *   POST /api/auth/verify-email { email, code }        → checks the code, then confirms the email (no sign-in; same answer for every failure)
  *   POST /api/auth/sign-out
  *   POST /api/auth/forgot     { email }                 → emails a 15-minute, single-use reset code + link (same answer for unknown emails)
@@ -47,7 +47,7 @@ const newAccountAlert = (id: string, first: unknown, last: unknown, role: string
  *   POST /api/auth/change-email { email, password? }    → change the sign-in email: password check, then a code to the new address
  *   POST /api/auth/change-email-verify { code }         → the code from the new address; the old address is told
  *   POST /api/auth/unlink     { identityId }            → disconnect Google / Facebook / Apple (only while another way to sign in remains)
- *   POST /api/auth/resend     { email }                 → a new sign-up code (or confirmation link) for an unconfirmed account
+ *   POST /api/auth/resend     { email }                 → a new sign-up code for an unconfirmed account
  *   POST /api/auth/consent    → re-send the parental-consent email (13–17 students)
  *   POST /api/auth/mfa-enroll → start two-step login (any account): QR code + secret for an authenticator app
  *   POST /api/auth/mfa-verify { code, factorId? } → finish setup (answers with 10 backup codes, shown once), or enter the code after the password
@@ -55,7 +55,7 @@ const newAccountAlert = (id: string, first: unknown, last: unknown, role: string
  *   POST /api/auth/mfa-new-codes { code } → new backup codes (the old ones stop working)
  *   POST /api/auth/mfa-recover { code } → lost phone: a backup code instead of the app's code (turns two-step login off)
  *   POST /api/auth/mfa-reset  { userId } → an administrator clears another account's two-step login
- *   GET  /api/auth/providers  → the social sign-ins switched on in Supabase
+ *   GET  /api/auth/providers  → the social sign-ins whose settings are filled in
  *   GET  /api/auth/methods    → this account's ways to sign in, two-step login and backup codes left
  *   GET  /api/auth/oauth?provider=google&next=/dashboard → redirect to the provider
  *   GET  /api/auth/oauth?provider=google&link=1 → connect it to the signed-in account (Settings → Security)
@@ -95,10 +95,15 @@ async function saveSignUpDetails(userId: string, input: { role: "student" | "par
   try {
     if (input.role === "student" && input.grade) {
       const profile = { ...emptyStudentProfile(userId), grade: input.grade, updatedAt: new Date().toISOString() };
-      await db()`insert into public.student_profiles (user_id, profile, updated_at) values (${userId}, ${db().json(profile as never)}, now()) on conflict (user_id) do nothing`;
+      await (await db()).updateOne("student_profiles", { _id: userId }, { $setOnInsert: { user_id: userId, profile, updated_at: nowIso() } }, { upsert: true });
     }
     if (input.role === "tutor" && input.experienceYears !== undefined) {
-      await db()`insert into public.onboarding_drafts (user_id, step, data, updated_at) values (${userId}, 0, ${db().json({ experienceYears: input.experienceYears })}, now()) on conflict (user_id) do nothing`;
+      await (await db()).updateOne(
+        "onboarding_drafts",
+        { _id: userId },
+        { $setOnInsert: { user_id: userId, step: 0, data: { experienceYears: input.experienceYears }, updated_at: nowIso(), submitted_at: null } },
+        { upsert: true },
+      );
     }
   } catch (e) {
     console.error("[auth] sign-up details", e);
@@ -116,10 +121,10 @@ export async function POST(request: Request, ctx: Ctx) {
   const { op } = await ctx.params;
   if (!sameOrigin(request)) return fail("This request came from another site.", 403);
   const status = backendStatus();
-  if (!status.auth || !status.database) return fail("Sign-in isn't connected yet. Add the Supabase settings (see docs/SUPABASE_SETUP.md).", 503, { notConfigured: true });
+  if (!status.auth || !status.database) return fail("Sign-in isn't connected yet. Set MONGODB_URI (see docs/MONGODB_SETUP.md).", 503, { notConfigured: true });
   const ip = clientIp(request);
   try {
-    const supabase = await supabaseForRequest();
+    const authClient = await authForRequest();
     const body = (await readJson<Record<string, unknown>>(request, 20_000)) ?? {};
 
     switch (op) {
@@ -128,32 +133,32 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!parsed.success) return fail("Enter your email and password.");
         const limit = rateLimit(`signin:${ip}:${parsed.data.email}`, 8, 10 * 60_000);
         if (!limit.ok) return tooMany(limit.retryAfterSec);
-        const { data, error } = await supabase.auth.signInWithPassword(parsed.data);
+        const { data, error } = await authClient.auth.signInWithPassword(parsed.data);
         const confirmFirst = emailReady() ? "Please confirm your email address first: enter the 6-digit code we emailed you." : "Please confirm your email address first — use the link we sent you.";
         if (error || !data.user) {
           if (error?.code === "email_not_confirmed") return fail(confirmFirst, 400, { code: "email_not_confirmed" });
-          // Supabase busy or unreachable is not a wrong password: say so, and don't count it as a failed sign-in.
+          // The sign-in service busy or unreachable is not a wrong password: say so, and don't count it as a failed sign-in.
           const status = (error as { status?: number } | null)?.status ?? 0;
           if (error && (status === 429 || error.code === "over_request_rate_limit")) return fail("Too many sign-in attempts just now. Please wait a minute and try again.", 429);
           if (error && (status === 0 || status >= 500)) {
-            console.error("[auth:sign-in] sign-in service", error.code ?? error.name, status);
+            console.error("[auth:sign-in] sign-in service", error.code ?? error.message, status);
             return fail("We couldn't reach the sign-in service. Please try again in a minute.", 503);
           }
           await recordFailedLogin(parsed.data.email, request);
           // Same message for unknown email and wrong password, so accounts can't be discovered.
           return fail("Email or password is incorrect.", 401);
         }
-        // The right password isn't enough until the email is confirmed (even if Supabase's own "Confirm email" setting is off).
+        // The right password isn't enough until the email is confirmed.
         if (!data.user.email_confirmed_at) {
-          await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+          await authClient.auth.signOut({ scope: "local" }).catch(() => {});
           return fail(confirmFirst, 400, { code: "email_not_confirmed" });
         }
         const user = await ensureAccount(data.user);
         if (!user || user.status === "suspended") {
-          await supabase.auth.signOut();
+          await authClient.auth.signOut();
           return fail(user ? "This account is suspended. If you think this is a mistake, you can appeal." : "We couldn't find your account. Contact support for help.", 403);
         }
-        const [lock] = await db()`select pending_link from public.users where id = ${user.id}`;
+        const lock = await (await db()).findOne("users", { id: user.id }, { projection: { pending_link: 1 } });
         if (lock?.pending_link) {
           const p = lock.pending_link as { provider?: string };
           return json({ ok: true, linkRequired: { provider: String(p.provider ?? ""), email: maskEmail(user.email) }, user: { firstName: user.firstName, role: user.role } });
@@ -169,7 +174,7 @@ export async function POST(request: Request, ctx: Ctx) {
       case "mfa-verify": {
         const parsed = z.object({ code: z.string().trim().regex(/^\d{6}$/), factorId: z.string().max(100).optional() }).safeParse(body);
         if (!parsed.success) return fail("Enter the 6-digit code from your authenticator app.");
-        const { data: u } = await supabase.auth.getUser();
+        const { data: u } = await authClient.auth.getUser();
         if (!u.user) return fail("Please sign in again.", 401);
         const limit = rateLimit(`mfa:${u.user.id}`, 8, 10 * 60_000);
         if (!limit.ok) return tooMany(limit.retryAfterSec);
@@ -177,11 +182,11 @@ export async function POST(request: Request, ctx: Ctx) {
         const factor = parsed.data.factorId ? factors.find((f) => f.id === parsed.data.factorId) : factors.find((f) => f.status === "verified");
         if (!factor) return fail("Two-step login isn't set up on this account.");
         const enrolling = factor.status !== "verified";
-        const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parsed.data.code });
+        const { error } = await authClient.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parsed.data.code });
         if (error) return fail("That code isn't right. Check the time on your phone and try the newest code.");
         const user = await accountById(u.user.id);
         if (!user || user.status === "suspended") {
-          await supabase.auth.signOut();
+          await authClient.auth.signOut();
           return fail("This account is suspended. If you think this is a mistake, you can appeal.", 403);
         }
         let recoveryCodes: string[] | undefined;
@@ -198,8 +203,8 @@ export async function POST(request: Request, ctx: Ctx) {
         const session = await currentSession();
         if (!session) return fail("Please sign in again.", 401);
         if (hasVerifiedFactor(session.authUser)) return fail("Two-step login is already on.");
-        for (const f of session.authUser.factors ?? []) if (f.status !== "verified") await supabase.auth.mfa.unenroll({ factorId: f.id });
-        const { data, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: `TutorLink ${Date.now().toString(36)}`, issuer: "TutorLink" });
+        for (const f of session.authUser.factors ?? []) if (f.status !== "verified") await authClient.auth.mfa.unenroll({ factorId: f.id });
+        const { data, error } = await authClient.auth.mfa.enroll({ factorType: "totp", friendlyName: `TutorLink ${Date.now().toString(36)}`, issuer: "TutorLink" });
         if (error || !data || data.type !== "totp") return fail("We couldn't start two-step login. Please try again.");
         return json({ ok: true, factorId: data.id, qrCode: data.totp.qr_code, secret: data.totp.secret });
       }
@@ -213,9 +218,9 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!limit.ok) return tooMany(limit.retryAfterSec);
         const factor = (session.authUser.factors ?? []).find((f) => f.status === "verified" && f.factor_type === "totp");
         if (!factor) return fail("Two-step login is already off.");
-        const check = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parsed.data.code });
+        const check = await authClient.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parsed.data.code });
         if (check.error) return fail("That code isn't right. Check the time on your phone and try the newest code.");
-        const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
+        const { error } = await authClient.auth.mfa.unenroll({ factorId: factor.id });
         if (error) return fail("We couldn't turn it off. Please try again.");
         await setMfaFlag(session.user.id, false);
         await clearRecoveryCodes(session.user.id);
@@ -234,7 +239,7 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!limit.ok) return tooMany(limit.retryAfterSec);
         const factor = (session.authUser.factors ?? []).find((f) => f.status === "verified" && f.factor_type === "totp");
         if (!factor) return fail("Two-step login is off.");
-        const check = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parsed.data.code });
+        const check = await authClient.auth.mfa.challengeAndVerify({ factorId: factor.id, code: parsed.data.code });
         if (check.error) return fail("That code isn't right. Check the time on your phone and try the newest code.");
         const recoveryCodes = await newRecoveryCodes(session.user.id);
         await auditDirect(session.user.id, "security.mfa_new_codes", "user", session.user.id);
@@ -246,17 +251,17 @@ export async function POST(request: Request, ctx: Ctx) {
         // so they can set it up again on a new phone. Each code works once.
         const parsed = z.object({ code: z.string().trim().min(6).max(40) }).safeParse(body);
         if (!parsed.success) return fail("Enter one of your backup codes.");
-        const { data: u } = await supabase.auth.getUser();
+        const { data: u } = await authClient.auth.getUser();
         if (!u.user) return fail("Please sign in again.", 401);
         if (!hasVerifiedFactor(u.user)) return fail("Two-step login isn't on for this account.");
         const limit = rateLimit(`mfa-recover:${u.user.id}`, 5, 15 * 60_000);
         if (!limit.ok) return tooMany(limit.retryAfterSec);
         const user = await accountById(u.user.id);
         if (!user || user.status === "suspended") {
-          await supabase.auth.signOut();
+          await authClient.auth.signOut();
           return fail("This account is suspended. If you think this is a mistake, you can appeal.", 403);
         }
-        const admin = supabaseAdmin();
+        const admin = authAdmin();
         const { data: listed, error: listError } = await admin.auth.admin.mfa.listFactors({ userId: user.id });
         if (listError) return fail("We couldn't reach the sign-in service. Please try again.");
         if (!(await spendRecoveryCode(user.id, parsed.data.code))) return fail("That backup code isn't right or was already used.");
@@ -265,7 +270,7 @@ export async function POST(request: Request, ctx: Ctx) {
         await setMfaFlag(user.id, false);
         await auditDirect(user.id, "security.mfa_recovered", "user", user.id);
         await notifyDirect(user.id, { title: "Two-step login was turned off with a backup code", body: "Someone (hopefully you) signed in with a backup code. Turn two-step login on again with your new phone. If this wasn't you, change your password straight away.", href: securityHref(user.role) }, siteOrigin(request));
-        const { data: still } = await supabase.auth.getUser();
+        const { data: still } = await authClient.auth.getUser();
         if (!still.user) return json({ ok: true, signInAgain: true, state: await buildState(null) });
         return json({ ok: true, user: { firstName: user.firstName, role: user.role }, state: await buildState(user.id) });
       }
@@ -279,7 +284,7 @@ export async function POST(request: Request, ctx: Ctx) {
         if (parsed.data.userId === session.user.id) return fail("Turn your own two-step login off from Security.");
         const target = await accountById(parsed.data.userId);
         if (!target) return fail("Account not found.", 404);
-        const admin = supabaseAdmin();
+        const admin = authAdmin();
         const { data, error } = await admin.auth.admin.mfa.listFactors({ userId: target.id });
         if (error) return fail("We couldn't reach the sign-in service. Please try again.");
         for (const f of data?.factors ?? []) await admin.auth.admin.mfa.deleteFactor({ id: f.id, userId: target.id });
@@ -308,15 +313,15 @@ export async function POST(request: Request, ctx: Ctx) {
           age_band: input.role === "student" ? (input.ageBand ?? "18+") : undefined, parent_email: teen ? input.parentEmail : undefined,
         };
         if (emailReady()) {
-          // The site confirms the email itself with a 6-digit code (Supabase sends nothing): the account is
+          // The site confirms the email itself with a 6-digit code: the account is
           // created unconfirmed, and sign-in is refused until the code is entered (verify-email).
-          const admin = supabaseAdmin();
+          const admin = authAdmin();
           const created = await admin.auth.admin.createUser({ email: input.email, password: input.password, email_confirm: false, user_metadata: meta });
           if (created.error || !created.data.user) {
             const err = created.error;
             if (err?.code === "email_exists" || /already (been )?registered|already exists/i.test(err?.message ?? "")) {
               // An earlier sign-up that was never confirmed gets a new code; a confirmed account is told to sign in.
-              const [existing] = await db()`select id, email_verified from public.users where lower(email) = ${input.email} limit 1`;
+              const existing = await (await db()).findOne("users", { email: input.email }, { projection: { id: 1, email_verified: 1 } });
               if (existing && !existing.email_verified) {
                 after(() => sendVerificationCode(input.email).catch((e) => console.error("[verify] send", e)));
                 return json({ ok: true, needsConfirmation: true, verifyBy: "code", email: input.email });
@@ -337,25 +342,14 @@ export async function POST(request: Request, ctx: Ctx) {
           after(() => newAccountAlert(created.data.user!.id, input.firstName, input.lastName, input.role, "email"));
           return json({ ok: true, needsConfirmation: true, verifyBy: "code", email: input.email, consent });
         }
-        // Without the site's own email, Supabase sends its confirmation link (configure its SMTP).
-        const next = safePath(input.next, input.role === "tutor" ? "/onboarding/tutor" : input.role === "student" ? "/onboarding/student" : "/dashboard");
-        const { data, error } = await supabase.auth.signUp({
-          email: input.email,
-          password: input.password,
-          options: {
-            emailRedirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
-            data: meta,
-          },
-        });
+        // Without the site's own email, no code can be sent: the account is confirmed and signed in straight away.
+        const { data, error } = await authClient.auth.signUp({ email: input.email, password: input.password, options: { data: meta } });
         if (error) {
           if (error.code === "user_already_exists" || /already registered/i.test(error.message)) return fail("An account with this email already exists. Try signing in.", 409);
           if (error.code === "weak_password") return fail("Choose a stronger password — longer is better.");
-          if (error.code === "over_email_send_rate_limit") return fail("We've sent too many emails just now. Please try again in a few minutes.", 429);
           console.error("[auth] sign-up failed", error.code, error.message);
           return fail("We couldn't create your account. Please try again.");
         }
-        // Supabase answers an existing, confirmed email with a user that has no identities.
-        if (data.user && (data.user.identities?.length ?? 0) === 0) return fail("An account with this email already exists. Try signing in.", 409);
         if (!data.user) return fail("We couldn't create your account. Please try again.");
         const newId = data.user.id;
         await saveSignUpDetails(newId, input);
@@ -382,7 +376,7 @@ export async function POST(request: Request, ctx: Ctx) {
       }
 
       case "sign-out": {
-        await supabase.auth.signOut({ scope: body.scope === "global" ? "global" : "local" });
+        await authClient.auth.signOut({ scope: body.scope === "global" ? "global" : "local" });
         return json({ ok: true, state: await buildState(null) });
       }
 
@@ -435,7 +429,7 @@ export async function POST(request: Request, ctx: Ctx) {
         const result = await finishPasswordReset(parsed.data.token, parsed.data.password);
         if (!result.ok) return json({ ok: false, error: result.error, code: result.status }, { status: result.status === "rejected" ? 400 : 410 });
         // This browser starts signed out too; the person signs in with the new password.
-        await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+        await authClient.auth.signOut({ scope: "local" }).catch(() => {});
         after(() => sendPasswordChangedEmail(result.email, result.firstName).catch((e) => console.error("[reset] notice", e)));
         return json({ ok: true, state: await buildState(null) });
       }
@@ -457,7 +451,7 @@ export async function POST(request: Request, ctx: Ctx) {
           if (!parsed.data.current) return fail("Enter your current password.");
           if (!(await passwordMatches(signInEmail, parsed.data.current))) return fail("Current password is incorrect.");
         }
-        const { error } = await supabase.auth.updateUser({ password: parsed.data.next });
+        const { error } = await authClient.auth.updateUser({ password: parsed.data.next });
         if (error) {
           if (error.code === "same_password") return fail("Choose a password you haven't used before.");
           if (error.code === "weak_password") return fail("Choose a stronger password — longer is better.");
@@ -465,7 +459,7 @@ export async function POST(request: Request, ctx: Ctx) {
           console.error("[auth] password change failed", error.code, error.message);
           return fail("We couldn't change your password. Please try again.");
         }
-        await supabase.auth.signOut({ scope: "others" }).catch(() => {});
+        await authClient.auth.signOut({ scope: "others" }).catch(() => {});
         await auditDirect(session.user.id, had ? "security.password_changed" : "security.password_set", "user", session.user.id);
         after(() => sendPasswordChangedEmail(signInEmail, session.user.firstName, had ? "changed" : "set").catch((e) => console.error("[auth] password notice", e)));
         return json({ ok: true, set: !had });
@@ -524,16 +518,19 @@ export async function POST(request: Request, ctx: Ctx) {
         const method = (await signInMethods(session.authUser, session.user.id)).social.find((m) => m.id === parsed.data.identityId);
         if (method?.locked === "only") return fail(`${label} is your only way to sign in. Set a password or connect another account first.`);
         if (method?.locked === "last") return fail(last);
-        const { error } = await supabase.auth.unlinkIdentity(identity);
+        const { error } = await authClient.auth.unlinkIdentity(identity);
         if (error) {
           if (error.code === "single_identity_not_deletable") return fail(last);
           console.error("[auth] unlink failed", identity.provider, error.code, error.message);
           return fail("We couldn't disconnect it. Please try again.");
         }
-        await db()`update public.users set trusted_identities = array_remove(trusted_identities, ${parsed.data.identityId}) where id = ${session.user.id}`;
+        // (array_remove: every copy of that id leaves trusted_identities)
+        await (await db()).updateOne("users", { id: session.user.id }, [
+          { $set: { trusted_identities: { $filter: { input: { $ifNull: ["$trusted_identities", []] }, cond: { $ne: ["$$this", parsed.data.identityId] } } } } },
+        ]);
         await auditDirect(session.user.id, "security.sign_in_unlinked", "user", session.user.id, { provider: identity.provider });
         await notifyDirect(session.user.id, { title: `${label} sign-in disconnected`, body: `You can no longer sign in with ${label}. If this wasn't you, change your password straight away and contact us.`, href: securityHref(session.user.role) }, siteOrigin(request));
-        const { data: fresh } = await supabase.auth.getUser();
+        const { data: fresh } = await authClient.auth.getUser();
         return json({ ok: true, ...(await signInMethods(fresh.user ?? session.authUser, session.user.id)) });
       }
 
@@ -547,8 +544,7 @@ export async function POST(request: Request, ctx: Ctx) {
           after(() => sendVerificationCode(parsed.data.email).catch((e) => console.error("[verify] send", e)));
           return json({ ok: true });
         }
-        const { error } = await supabase.auth.resend({ type: "signup", email: parsed.data.email, options: { emailRedirectTo: `${siteOrigin(request)}/auth/callback` } });
-        if (error?.code === "over_email_send_rate_limit") return fail("We've sent too many emails just now. Please try again in a few minutes.", 429);
+        // Without the site's own email, accounts are confirmed when they're made: nothing to send.
         return json({ ok: true });
       }
 
@@ -575,7 +571,7 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!limit.ok) return tooMany(limit.retryAfterSec);
         const r = await completeSignup(session.user.id, parsed.data);
         if (!r.ok) {
-          if (r.deleted) await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+          if (r.deleted) await authClient.auth.signOut({ scope: "local" }).catch(() => {});
           return fail(r.error, 400, r.deleted ? { deleted: true } : undefined);
         }
         await saveSignUpDetails(session.user.id, { role: r.role, grade: parsed.data.grade, experienceYears: parsed.data.experienceYears });
@@ -621,7 +617,7 @@ export async function POST(request: Request, ctx: Ctx) {
       case "link-cancel": {
         // A social sign-in attached to an existing account: confirm it with the emailed code, or remove it.
         const { linkPending } = await authState();
-        const { data: au } = await supabase.auth.getUser();
+        const { data: au } = await authClient.auth.getUser();
         if (!au.user || !linkPending) return fail("There's nothing waiting to be confirmed. Please sign in again.", 401);
         const uid = au.user.id;
         if (op === "link-resend") {
@@ -631,9 +627,9 @@ export async function POST(request: Request, ctx: Ctx) {
           return json({ ok: true });
         }
         if (op === "link-cancel") {
-          const r = await cancelLink(supabase, uid);
+          const r = await cancelLink(authClient, uid);
           if (!r.ok) return fail(r.error);
-          await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+          await authClient.auth.signOut({ scope: "local" }).catch(() => {});
           return json({ ok: true, state: await buildState(null) });
         }
         const parsed = z.object({ code: z.string().max(40).transform(cleanCode) }).safeParse(body);
@@ -678,8 +674,8 @@ export async function GET(request: Request, ctx: Ctx) {
       return json({ ok: true, email: session.user.email, emailVerified: !!session.authUser.email_confirmed_at, ...methods, providers, mfa: hasVerifiedFactor(session.authUser), recoveryCodesLeft: codesLeft });
     }
     if (op === "oauth" && url.searchParams.get("link") === "1") {
-      // Connect Google / Facebook / Apple to the signed-in account (Settings → Security). Needs "Allow manual
-      // linking" in Supabase → Authentication. The callback trusts the new sign-in because this account started it.
+      // Connect Google / Facebook / Apple to the signed-in account (Settings → Security). The sign-in flow
+      // remembers this account, and the callback trusts the new sign-in because this account started it.
       const origin = siteOrigin(request);
       const provider = url.searchParams.get("provider") ?? "";
       const back = (q: string) => NextResponse.redirect(new URL(`${SETTINGS_SECURITY}&${q}`, origin));
@@ -689,16 +685,14 @@ export async function GET(request: Request, ctx: Ctx) {
       if (!(await enabledProviders()).includes(provider)) return back("linkError=provider");
       const limit = rateLimit(`oauth-link:${session.user.id}`, 10, 10 * 60_000);
       if (!limit.ok) return back("linkError=busy");
-      (await cookies()).set("tl_oauth", `link:${provider}:${session.user.id}`, { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: "/auth/callback", maxAge: 600 });
-      const supabase = await supabaseForRequest();
-      const { data, error } = await supabase.auth.linkIdentity({
+      const authClient = await authForRequest();
+      const { data, error } = await authClient.auth.linkIdentity({
         provider: provider as Provider,
-        options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(`${SETTINGS_SECURITY}&linked=${provider}`)}`, skipBrowserRedirect: true },
+        options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(`${SETTINGS_SECURITY}&linked=${provider}`)}` },
       });
       if (error || !data.url) {
-        const disabled = error?.code === "manual_linking_disabled" || /manual linking/i.test(error?.message ?? "");
         console.error("[auth/oauth] couldn't start connecting", provider, ":", error?.code ?? error?.message ?? "no URL");
-        return back(`linkError=${disabled ? "disabled" : "failed"}`);
+        return back("linkError=failed");
       }
       return NextResponse.redirect(data.url);
     }
@@ -710,12 +704,11 @@ export async function GET(request: Request, ctx: Ctx) {
       if (!(await enabledProviders()).includes(provider)) return NextResponse.redirect(new URL(`/login?error=provider`, siteOrigin(request)));
       const limit = rateLimit(`oauth:${clientIp(request)}`, 20, 10 * 60_000);
       if (!limit.ok) return NextResponse.redirect(new URL(`/login?error=busy`, siteOrigin(request)));
-      // Which provider the callback should check (the sign-in itself is protected by PKCE and Supabase's state).
-      (await cookies()).set("tl_oauth", provider, { httpOnly: true, sameSite: "lax", secure: siteOrigin(request).startsWith("https://"), path: "/auth/callback", maxAge: 600 });
-      const supabase = await supabaseForRequest();
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      // The sign-in is protected by PKCE and a one-time `state`, which also carries this return address to the callback.
+      const authClient = await authForRequest();
+      const { data, error } = await authClient.auth.signInWithOAuth({
         provider: provider as Provider,
-        options: { redirectTo: `${siteOrigin(request)}/auth/callback?next=${encodeURIComponent(next)}${roleHint}`, skipBrowserRedirect: true },
+        options: { redirectTo: `${siteOrigin(request)}/auth/callback?next=${encodeURIComponent(next)}${roleHint}` },
       });
       if (error || !data.url) {
         console.error("[auth/oauth] couldn't start", provider, "sign-in:", error?.message ?? "no URL");

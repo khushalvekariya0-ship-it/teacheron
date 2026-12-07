@@ -2,12 +2,12 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { SITE } from "@/lib/site";
 import { isLocalOrigin, resetLinkOrigin } from "@/lib/site-url";
-import { db } from "./db";
+import { ago, db, fromNow, nowIso, transaction } from "./db";
 import { cancelCodes, CODE_MINUTES, consumeCode, issueCode, MAX_CODE_TRIES } from "./email-codes";
 import { escapeHtml, sendEmail } from "./email";
 import { env } from "./env";
 import { rateLimit } from "./http";
-import { supabaseAdmin } from "./supabase";
+import { authAdmin } from "./auth-client";
 
 /** Where reset links point: the configured https:// site address (http only for localhost), or null. */
 export const resetOrigin = () => resetLinkOrigin(env.siteUrl);
@@ -20,8 +20,8 @@ export const resetOrigin = () => resetLinkOrigin(env.siteUrl);
  *   2. checkResetToken tells the reset page whether a link still works; exchangeResetCode turns the code,
  *      typed on the "Forgot password" page, into a fresh link token (for when the emailed link can't be
  *      opened, e.g. Gmail won't open links to a site on http://localhost). Five wrong codes cancel the email;
- *   3. finishPasswordReset sets the new password through Supabase Auth (which hashes it with bcrypt, as
- *      for every password), marks the link used and signs the account out everywhere else.
+ *   3. finishPasswordReset sets the new password through the sign-in (./local-auth.ts, which hashes it with
+ *      scrypt, as for every password), marks the link used and signs the account out everywhere else.
  * Nothing here tells the caller whether an email address has an account (only the mailbox's owner finds
  * out, from the email). Server logs name the account id and what happened, never the email address, link or code.
  */
@@ -48,9 +48,9 @@ const noticeHtml = (paragraphs: string[]) =>
  * The route allows 3 requests an hour per address; notices are also capped site-wide.
  */
 export async function startPasswordReset(email: string, origin: string): Promise<void> {
-  const sql = db();
+  const d = await db();
   const address = email.trim();
-  const [user] = await sql`select id, first_name, email, status from public.users where lower(email) = lower(${address}) limit 1`;
+  const user = await d.findOne("users", { email: address.toLowerCase() }, { projection: { id: 1, first_name: 1, email: 1, status: 1 } });
   if (!user || user.status === "suspended") {
     if (!rateLimit("reset-notice:all", MAX_NOTICES_PER_HOUR, 60 * 60_000).ok) {
       return console.warn(`[reset] more than ${MAX_NOTICES_PER_HOUR} 'no account' notices this hour; nothing sent`);
@@ -80,15 +80,16 @@ export async function startPasswordReset(email: string, origin: string): Promise
     const what = user ? `suspended account ${user.id}` : "an address with no account";
     return res.ok ? console.info(`[reset] reset asked for ${what}; sent a notice (no code)`) : console.error(`[reset] couldn't email the notice for ${what}`);
   }
-  const [{ n }] = await sql`select count(*)::int n from public.password_resets where user_id = ${user.id} and created_at > now() - interval '1 hour'`;
+  const n = await d.count("password_resets", { user_id: user.id, created_at: { $gt: ago(3600) } });
   if (n >= MAX_LINKS_PER_HOUR) return console.info("[reset] account", user.id, `already got ${MAX_LINKS_PER_HOUR} reset emails this hour; nothing sent`);
   const token = randomBytes(32).toString("base64url");
   const id = `pwr_${randomBytes(9).toString("hex")}`;
-  const code = await sql.begin(async (tx) => {
+  const code = await transaction(async (tx) => {
     // Only the newest email works (issueCode also cancels the older reset codes).
-    await tx`update public.password_resets set used_at = now(), replaced_at = now() where user_id = ${user.id} and used_at is null`;
-    await tx`insert into public.password_resets (id, user_id, token_hash, expires_at)
-             values (${id}, ${user.id}, ${fingerprint(token)}, now() + make_interval(mins => ${RESET_MINUTES}))`;
+    await tx.updateMany("password_resets", { user_id: user.id, used_at: null }, { $set: { used_at: nowIso(), replaced_at: nowIso() } });
+    await tx.insertOne("password_resets", {
+      _id: id, id, user_id: user.id, token_hash: fingerprint(token), expires_at: fromNow(RESET_MINUTES * 60), used_at: null, replaced_at: null, created_at: nowIso(),
+    });
     return issueCode(tx, String(user.id), "password_reset", id);
   });
   const link = `${origin}/reset-password?token=${token}`;
@@ -122,11 +123,11 @@ ${local ? `<p style="background:#fff4e5;border:1px solid #f0c48a;padding:12px 14
 
 /** Whether a reset link can still be used. */
 export async function checkResetToken(token: string): Promise<ResetStatus> {
-  const [row] = await db()`select used_at, replaced_at, expires_at <= now() as expired from public.password_resets where token_hash = ${fingerprint(token)}`;
+  const row = await (await db()).findOne("password_resets", { token_hash: fingerprint(token) });
   if (!row) return "invalid";
   if (row.replaced_at) return "replaced";
   if (row.used_at) return "used";
-  return row.expired ? "expired" : "valid";
+  return String(row.expires_at) <= nowIso() ? "expired" : "valid";
 }
 
 const WRONG_CODE = "That code isn't right or has expired. Use the code in the newest email, or request a new one.";
@@ -138,20 +139,19 @@ const WRONG_CODE = "That code isn't right or has expired. Use the code in the ne
  * that email.
  */
 export async function exchangeResetCode(email: string, code: string): Promise<{ ok: true; token: string } | { ok: false; error: string }> {
-  return db().begin(async (tx): Promise<{ ok: true; token: string } | { ok: false; error: string }> => {
+  return transaction(async (tx): Promise<{ ok: true; token: string } | { ok: false; error: string }> => {
     const check = await consumeCode(tx, email, "password_reset", code);
     if (!check.ok) {
       if (check.reason === "no_code") console.info("[reset] code entered, but there's no open reset code for that address");
       else console.info("[reset] wrong reset code for account", check.userId, check.reason === "too_many" ? `(${MAX_CODE_TRIES} wrong tries; email cancelled)` : "");
       // Too many wrong codes cancel the whole email, link included.
-      if (check.reason === "too_many" && check.resetId) await tx`update public.password_resets set used_at = now() where id = ${check.resetId} and used_at is null`;
+      if (check.reason === "too_many" && check.resetId) await tx.updateOne("password_resets", { id: check.resetId, used_at: null }, { $set: { used_at: nowIso() } });
       return { ok: false, error: WRONG_CODE };
     }
     // The code unlocks its own email's link, if that link is still open.
     const token = randomBytes(32).toString("base64url");
-    const swapped = await tx`update public.password_resets set token_hash = ${fingerprint(token)}
-                             where id = ${check.resetId} and used_at is null and expires_at > now() returning id`;
-    if (!swapped.length) return { ok: false, error: WRONG_CODE };
+    const swapped = await tx.updateOne("password_resets", { id: check.resetId, used_at: null, expires_at: { $gt: nowIso() } }, { $set: { token_hash: fingerprint(token) } });
+    if (!swapped) return { ok: false, error: WRONG_CODE };
     console.info("[reset] reset code accepted for account", check.userId);
     return { ok: true, token };
   });
@@ -166,30 +166,40 @@ const STATUS_ERROR: Record<Exclude<ResetStatus, "valid">, string> = {
   invalid: "This reset link isn't valid. Request a new one.",
 };
 
+class ResetRejected extends Error {}
+
 /** Sets the new password if the link still works. The link can't be used again afterwards. */
 export async function finishPasswordReset(token: string, password: string): Promise<ResetResult> {
-  const result = await db().begin(async (tx): Promise<ResetResult> => {
-    // Locked, so the same link can't be used twice at the same moment.
-    const [row] = await tx`select id, user_id, used_at, replaced_at, expires_at <= now() as expired from public.password_resets where token_hash = ${fingerprint(token)} for update`;
-    const status: ResetStatus = !row ? "invalid" : row.replaced_at ? "replaced" : row.used_at ? "used" : row.expired ? "expired" : "valid";
-    if (status !== "valid") return { ok: false, status, error: STATUS_ERROR[status] };
-    // Supabase Auth hashes and stores it; reaching this page also proves the person owns the email.
-    const { error } = await supabaseAdmin().auth.admin.updateUserById(String(row.user_id), { password, email_confirm: true });
-    if (error) {
-      console.error("[reset] Supabase didn't accept the new password for account", row.user_id, "-", error.code ?? "", error.message);
-      const weak = error.code === "weak_password" || /weak|short|characters/i.test(error.message);
-      return { ok: false, status: "rejected", error: weak ? "Choose a stronger password: at least 10 characters, not a common one." : "We couldn't change your password. Please try again." };
-    }
-    await tx`update public.password_resets set used_at = now() where user_id = ${row.user_id} and used_at is null`;
-    await cancelCodes(tx, String(row.user_id), "password_reset");
-    const [u] = await tx`select email, first_name from public.users where id = ${row.user_id}`;
-    return { ok: true, userId: String(row.user_id), email: String(u?.email ?? ""), firstName: String(u?.first_name ?? "") };
-  });
+  let result: ResetResult;
+  try {
+    result = await transaction(async (tx): Promise<ResetResult> => {
+      const row = await tx.findOne("password_resets", { token_hash: fingerprint(token) });
+      const status: ResetStatus = !row ? "invalid" : row.replaced_at ? "replaced" : row.used_at ? "used" : String(row.expires_at) <= nowIso() ? "expired" : "valid";
+      if (!row || status !== "valid") return { ok: false, status: status as Exclude<ResetStatus, "valid">, error: STATUS_ERROR[status as Exclude<ResetStatus, "valid">] };
+      // Written first, so the same link can't be used twice at the same moment (a second try conflicts, is
+      // retried and then finds the link used).
+      await tx.updateMany("password_resets", { user_id: row.user_id, used_at: null }, { $set: { used_at: nowIso() } });
+      // The sign-in hashes and stores it; reaching this page also proves the person owns the email.
+      const { error } = await authAdmin().auth.admin.updateUserById(String(row.user_id), { password, email_confirm: true });
+      if (error) {
+        console.error("[reset] the new password wasn't accepted for account", row.user_id, "-", error.code ?? "", error.message);
+        const weak = error.code === "weak_password" || /weak|short|characters/i.test(error.message);
+        // Rolls back, so the link still works for another try.
+        throw new ResetRejected(weak ? "Choose a stronger password: at least 10 characters, not a common one." : "We couldn't change your password. Please try again.");
+      }
+      await cancelCodes(tx, String(row.user_id), "password_reset");
+      const u = await tx.findOne("users", { id: row.user_id }, { projection: { email: 1, first_name: 1 } });
+      return { ok: true, userId: String(row.user_id), email: String(u?.email ?? ""), firstName: String(u?.first_name ?? "") };
+    });
+  } catch (e) {
+    if (!(e instanceof ResetRejected)) throw e;
+    result = { ok: false, status: "rejected", error: e.message };
+  }
   if (result.ok) {
     console.info("[reset] new password saved for account", result.userId);
     // Anyone signed in with the old password is signed out everywhere.
     try {
-      await db()`delete from auth.sessions where user_id = ${result.userId}::uuid`;
+      await (await db()).deleteMany("auth_sessions", { user_id: result.userId });
     } catch (e) {
       console.warn("[reset] couldn't end the other sessions", (e as Error)?.message);
     }

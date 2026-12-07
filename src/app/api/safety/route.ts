@@ -1,5 +1,5 @@
 import { APPEAL_REASON, SAFETY_CATEGORIES, safetySchema } from "@/components/content/safety-schema";
-import { db } from "@/server/db";
+import { db, nowIso } from "@/server/db";
 import { clientIp, json, rateLimit, sameOrigin, tooMany } from "@/server/http";
 import { alertStaff } from "@/server/staff-alerts";
 
@@ -24,11 +24,12 @@ export async function POST(request: Request) {
   if (v.website) return json({ ok: true }); // the hidden field was filled: a bot
 
   try {
+    const d = await db();
     if (v.kind === "report") {
       const label = SAFETY_CATEGORIES.find((c) => c.value === v.category)?.label ?? "Something else";
       // A tutor's profile link names the tutor; anything else is kept as written in the details.
       const slug = /\/tutors\/([a-z0-9-]{2,120})/i.exec(v.who ?? "")?.[1];
-      const [tutor] = slug ? await db()`select id from public.tutors where slug = ${slug.toLowerCase()}` : [];
+      const tutor = slug ? await d.findOne("tutors", { slug: slug.toLowerCase() }, { projection: { id: 1 } }) : null;
       const details = [
         "Sent from the Trust & safety page by someone who wasn't logged in.",
         `Reply to: ${v.email}`,
@@ -37,18 +38,18 @@ export async function POST(request: Request) {
         v.what,
       ].filter((x) => x !== null).join("\n");
       const id = reportId();
-      await db()`insert into public.reports (id, reporter_id, target_type, target_id, reason, details, status, created_at)
-                 values (${id}, 'guest', ${tutor ? "tutor" : "user"}, ${tutor ? (tutor.id as string) : "unspecified"}, ${label}, ${details}, 'open', now())`;
+      await d.insertOne("reports", {
+        _id: id, id, reporter_id: "guest", target_type: tutor ? "tutor" : "user", target_id: tutor ? (tutor.id as string) : "unspecified", reason: label, details, status: "open", created_at: nowIso(),
+      });
       await alertStaff("reports.moderate", { title: "New report from a visitor", body: label, href: `/admin/reports?id=${id}` });
     } else {
-      const [u] = await db()`select id, status from public.users where lower(email) = ${v.email.toLowerCase()}`;
+      const u = await d.findOne("users", { email: v.email.toLowerCase() }, { projection: { id: 1, status: 1 } });
       if (u?.status === "suspended") {
-        const [open] = await db()`select 1 from public.reports where reporter_id = ${u.id} and reason = ${APPEAL_REASON} and status in ('open', 'reviewing') limit 1`;
+        const open = await d.findOne("reports", { reporter_id: u.id, reason: APPEAL_REASON, status: { $in: ["open", "reviewing"] } }, { projection: { id: 1 } });
         if (!open) {
           const id = reportId();
           const details = `Sent from the Trust & safety page (the account's email: ${v.email}).\n\n${v.what}`;
-          await db()`insert into public.reports (id, reporter_id, target_type, target_id, reason, details, status, created_at)
-                     values (${id}, ${u.id}, 'user', ${u.id}, ${APPEAL_REASON}, ${details}, 'open', now())`;
+          await d.insertOne("reports", { _id: id, id, reporter_id: u.id, target_type: "user", target_id: u.id, reason: APPEAL_REASON, details, status: "open", created_at: nowIso() });
           await alertStaff("reports.moderate", { title: "New appeal against a suspension", body: "A suspended account asked to be looked at again.", href: `/admin/reports?id=${id}` });
         }
       }

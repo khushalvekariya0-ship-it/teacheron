@@ -7,7 +7,7 @@ import { checkImageBytes, checkStoredFile, removePrivateFile } from "./scan";
 
 /*
  * Server-side preparation of action arguments that involve files:
- *  • a tutor photo sent as a data URL is checked for contact details (OCR), stored in Supabase Storage
+ *  • a tutor photo sent as a data URL is checked for contact details (OCR), stored on the server
  *    and replaced by its public URL;
  *  • links to uploaded files must point at the caller's own folder;
  *  • files the other person will be able to open (chat attachments, homework) are read and checked for
@@ -67,7 +67,7 @@ async function photo(value: unknown, me: User): Promise<string | null | undefine
 function video(value: unknown, me: User): string | null {
   if (typeof value !== "string" || !value) return null;
   if (value.startsWith("device-video:")) return DEVICE_VIDEO;
-  if (value.includes("/storage/v1/object/public/") && !isOwnPublicFile(value, "videos", me.id)) return "Upload your own video, or paste a YouTube or Vimeo link.";
+  if (value.startsWith("/media/") && !isOwnPublicFile(value, "videos", me.id)) return "Upload your own video, or paste a YouTube or Vimeo link.";
   return null;
 }
 

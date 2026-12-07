@@ -1,95 +1,240 @@
 import "server-only";
-import postgres from "postgres";
-import { getDeadline, waitUntil } from "@vercel/functions";
+import { MongoClient, MongoServerError, type ClientSession, type Collection, type Db, type Document, type Filter, type FindOptions, type Sort, type UpdateFilter, type UpdateOptions } from "mongodb";
 import { env, NotConfiguredError } from "./env";
 
 /*
- * One connection pool per server instance, through Supabase's connection pooler (SUPABASE_DB_URL).
- * `prepare: false` keeps it compatible with the pooler's transaction mode.
+ * MongoDB (MONGODB_URI, database MONGODB_DB). One client per server process.
  *
- * On Vercel, a server copy is put to sleep (frozen) right after it answers. A frozen copy can't run
- * its idle timers, so its open database connections would stay open while it sleeps (up to ~30 min),
- * each one holding one of the pooler's few slots (15 on Supabase's smallest plan). Enough sleeping
- * copies (every deploy starts new ones) fill every slot and new requests — sign-in first — fail with
- * "max clients reached". So on Vercel, idle connections close after a few seconds, and each request
- * keeps its copy awake (waitUntil) until the pool has closed them.
+ * Every table of the old Postgres schema is a collection with the same name, and every row is a document
+ * with the same snake_case fields, plus `_id` (the row's primary key; for a composite key the parts joined
+ * by "\u0000", see keyOf in ./tables.ts). Timestamps are stored as ISO strings in UTC (`toISOString()`),
+ * which sort and compare correctly as strings: `{ created_at: { $gt: ago(3600) } }`.
+ *
+ * Multi-document transactions need a replica set (a single-node one is enough: `replSetName: rs0`).
  */
 
-export type Sql = postgres.Sql;
-export type Tx = postgres.TransactionSql;
+/** A query filter (MongoDB syntax). */
+export type Q = Record<string, unknown>;
 
-/** Vercel sets both while serving requests (not during the build). */
-const ON_VERCEL = !!process.env.VERCEL_URL && !!process.env.VERCEL_REGION;
-const IDLE_SECONDS = ON_VERCEL ? 3 : 20;
-/** Never keep a copy awake longer than this for its connections (or past the request's own deadline). */
-const MAX_HOLD_MS = 45_000;
+const cache = globalThis as unknown as { __tutorlinkMongo?: Promise<MongoClient> };
 
-const cache = globalThis as unknown as { __tutorlinkSql?: Sql; __tutorlinkDrain?: Promise<void>; __tutorlinkLastUse?: number };
-
-/** Supabase is reached over the internet, so the connection is always encrypted; a database on this computer isn't. */
-const sslFor = (url: string) => (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(new URL(url).hostname) ? false : ("require" as const));
-
-export function db(): Sql {
-  if (!env.dbUrl) throw new NotConfiguredError("The database");
-  cache.__tutorlinkSql ??= postgres(env.dbUrl, {
-    max: env.dbPoolMax,
-    ssl: sslFor(env.dbUrl),
-    prepare: false,
-    idle_timeout: IDLE_SECONDS,
-    ...(ON_VERCEL ? { max_lifetime: 120 } : {}),
-    connect_timeout: 10,
-    onnotice: () => {},
-    connection: { application_name: "tutorlink-web" },
+async function client(): Promise<MongoClient> {
+  if (!env.mongoUri) throw new NotConfiguredError("The database");
+  cache.__tutorlinkMongo ??= MongoClient.connect(env.mongoUri, { maxPoolSize: env.dbPoolMax * 5, serverSelectionTimeoutMS: 10_000, appName: "tutorlink-web" }).catch((e) => {
+    cache.__tutorlinkMongo = undefined;
+    throw e;
   });
-  if (ON_VERCEL) stayAwakeUntilClosed(cache.__tutorlinkSql);
-  return cache.__tutorlinkSql;
+  return cache.__tutorlinkMongo;
+}
+
+export async function mdb(): Promise<Db> {
+  return (await client()).db(env.mongoDb);
+}
+
+/** ISO time `seconds` from now (negative: in the past), for comparing with stored timestamps. */
+export const fromNow = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+/** ISO time `seconds` ago. */
+export const ago = (seconds: number) => fromNow(-seconds);
+export const nowIso = () => new Date().toISOString();
+
+/** Removes `_id` so a document reads as the old row. */
+export function rowOf<T extends Document>(doc: T | null): Omit<T, "_id"> | null {
+  if (!doc) return null;
+  const { _id, ...rest } = doc;
+  void _id;
+  return rest;
+}
+
+/** "created_at desc, id" → { created_at: -1, id: 1 } */
+export function sortOf(order: string): Sort {
+  const out: Record<string, 1 | -1> = {};
+  for (const part of order.split(",")) {
+    const [col, dir] = part.trim().split(/\s+/);
+    if (col) out[col] = dir?.toLowerCase() === "desc" ? -1 : 1;
+  }
+  return out;
 }
 
 /**
- * Keeps the current request's server copy awake until every database connection it opened has been
- * closed by the idle timeout, so a sleeping copy never holds a pooler slot.
+ * A database handle bound to one transaction (or to none). Every call passes the session, so code written
+ * against a Tx runs inside the transaction without having to remember `{ session }`.
  */
-function stayAwakeUntilClosed(sql: Sql) {
-  cache.__tutorlinkLastUse = Date.now();
-  if (!cache.__tutorlinkDrain) {
-    const deadline = getDeadline()?.getTime();
-    const stopAt = Math.min(Date.now() + MAX_HOLD_MS, deadline ? deadline - 1_000 : Infinity);
-    cache.__tutorlinkDrain = (async () => {
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 250));
-        const s = (sql as unknown as { stats?: { connections: number; opening: number; waiting: number } }).stats;
-        const quiet = Date.now() - (cache.__tutorlinkLastUse ?? 0) > 1_000;
-        if (!s || (quiet && s.connections === 0 && s.opening === 0 && s.waiting === 0) || Date.now() >= stopAt) return;
-      }
-    })().finally(() => {
-      cache.__tutorlinkDrain = undefined;
+export class Tx {
+  /** Operations inside one transaction must not overlap, so they wait for each other here. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    readonly db: Db,
+    readonly session?: ClientSession,
+  ) {}
+
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    if (!this.session) return fn();
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  col<T extends Document = Document>(name: string): Collection<T> {
+    return this.db.collection<T>(name);
+  }
+
+  /** Rows (without `_id`). */
+  async find<T extends Document = Document>(table: string, filter: Q = {}, opts: { sort?: Sort; limit?: number; projection?: Document; skip?: number } = {}): Promise<T[]> {
+    return this.serial(async () => {
+      const o: FindOptions = { session: this.session, projection: opts.projection ? { _id: 0, ...opts.projection } : { _id: 0 } };
+      let cur = this.db.collection(table).find(filter as Filter<Document>, o);
+      if (opts.sort) cur = cur.sort(opts.sort);
+      if (opts.skip) cur = cur.skip(opts.skip);
+      if (opts.limit) cur = cur.limit(Math.floor(opts.limit));
+      return (await cur.toArray()) as unknown as T[];
     });
   }
-  try {
-    waitUntil(cache.__tutorlinkDrain);
-  } catch {
-    // Outside a request (nothing to keep awake).
+
+  async findOne<T extends Document = Document>(table: string, filter: Q, opts: { sort?: Sort; projection?: Document } = {}): Promise<T | null> {
+    return this.serial(async () => {
+      return (await this.db.collection(table).findOne(filter as Filter<Document>, { session: this.session, sort: opts.sort, projection: opts.projection ? { _id: 0, ...opts.projection } : { _id: 0 } })) as T | null;
+    });
+  }
+
+  async count(table: string, filter: Q = {}): Promise<number> {
+    return this.serial(async () => {
+      return this.db.collection(table).countDocuments(filter as Filter<Document>, { session: this.session });
+    });
+  }
+
+  async insertOne(table: string, doc: Document): Promise<void> {
+    return this.serial(async () => {
+      await this.db.collection(table).insertOne(doc, { session: this.session });
+    });
+  }
+
+  async insertMany(table: string, docs: Document[]): Promise<void> {
+    return this.serial(async () => {
+      if (docs.length) await this.db.collection(table).insertMany(docs, { session: this.session, ordered: true });
+    });
+  }
+
+  /** Returns the number of documents matched. */
+  async updateOne(table: string, filter: Q, update: UpdateFilter<Document> | Document[], opts: Omit<UpdateOptions, "session"> = {}): Promise<number> {
+    return this.serial(async () => {
+      const r = await this.db.collection(table).updateOne(filter as Filter<Document>, update, { ...opts, session: this.session });
+      return r.matchedCount + (r.upsertedCount ?? 0);
+    });
+  }
+
+  async updateMany(table: string, filter: Q, update: UpdateFilter<Document> | Document[]): Promise<number> {
+    return this.serial(async () => {
+      return (await this.db.collection(table).updateMany(filter as Filter<Document>, update, { session: this.session })).matchedCount;
+    });
+  }
+
+  /** Updates one document and returns it as it is afterwards (or null when none matched). */
+  async findOneAndUpdate<T extends Document = Document>(table: string, filter: Q, update: UpdateFilter<Document> | Document[], opts: { upsert?: boolean; sort?: Sort; returnBefore?: boolean } = {}): Promise<T | null> {
+    return this.serial(async () => {
+      const r = await this.db.collection(table).findOneAndUpdate(filter as Filter<Document>, update, {
+        session: this.session, upsert: opts.upsert, sort: opts.sort, returnDocument: opts.returnBefore ? "before" : "after", projection: { _id: 0 },
+      });
+      return r as T | null;
+    });
+  }
+
+  async findOneAndDelete<T extends Document = Document>(table: string, filter: Q): Promise<T | null> {
+    return this.serial(async () => {
+      return (await this.db.collection(table).findOneAndDelete(filter as Filter<Document>, { session: this.session, projection: { _id: 0 } })) as T | null;
+    });
+  }
+
+  /** Returns the number of documents deleted. */
+  async deleteMany(table: string, filter: Q): Promise<number> {
+    return this.serial(async () => {
+      return (await this.db.collection(table).deleteMany(filter as Filter<Document>, { session: this.session })).deletedCount;
+    });
+  }
+
+  async deleteOne(table: string, filter: Q): Promise<number> {
+    return this.serial(async () => {
+      return (await this.db.collection(table).deleteOne(filter as Filter<Document>, { session: this.session })).deletedCount;
+    });
+  }
+
+  async aggregate<T extends Document = Document>(table: string, pipeline: Document[]): Promise<T[]> {
+    return this.serial(async () => {
+      return (await this.db.collection(table).aggregate(pipeline, { session: this.session }).toArray()) as T[];
+    });
+  }
+
+  async distinct(table: string, field: string, filter: Q = {}): Promise<unknown[]> {
+    return this.serial(async () => {
+      return this.db.collection(table).distinct(field, filter as Filter<Document>, { session: this.session });
+    });
+  }
+
+  /**
+   * Marks these keys as written by this transaction, so two transactions that touch the same key can't both
+   * commit: the second one fails with a write conflict and is retried against fresh data. This stands in for
+   * Postgres's SERIALIZABLE isolation where an action reads rows and decides from them (the last open slot of
+   * a tutor, a credit balance).
+   */
+  async lock(keys: string[]): Promise<void> {
+    // Outside a transaction (read-only page loads) there is nothing to take turns with.
+    if (!this.session) return;
+    for (const k of [...new Set(keys)].sort()) {
+      await this.serial(() => this.db.collection<{ _id: string; n: number }>("locks").updateOne({ _id: k }, { $inc: { n: 1 } }, { upsert: true, session: this.session }));
+    }
   }
 }
 
-const RETRYABLE = new Set(["40001", "40P01"]); // serialization failure, deadlock
+/** The database outside a transaction. */
+export async function db(): Promise<Tx> {
+  return new Tx(await mdb());
+}
+
+/** Error codes that mean "try the whole transaction again". */
+const transient = (e: unknown) => e instanceof MongoServerError && (e.hasErrorLabel("TransientTransactionError") || e.code === 112 /* WriteConflict */);
 
 /**
- * Runs `fn` in a SERIALIZABLE transaction and retries it when Postgres reports a conflict with a
- * concurrent transaction, so two requests can never act on a stale view of the same rows
- * (e.g. both booking the last open slot).
+ * Runs `fn` in a transaction (snapshot reads, majority writes) and runs it again when MongoDB reports a
+ * conflict with a concurrent transaction, so two requests never act on a stale view of the same data.
  */
-export async function transaction<T>(fn: (tx: Tx) => Promise<T>, attempts = 5): Promise<T> {
+export async function transaction<T>(fn: (tx: Tx) => Promise<T>, attempts = 8): Promise<T> {
+  const c = await client();
+  const database = c.db(env.mongoDb);
   for (let i = 1; ; i++) {
+    const session = c.startSession();
     try {
-      return (await db().begin("isolation level serializable", fn)) as T;
+      session.startTransaction({ readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
+      const result = await fn(new Tx(database, session));
+      await commitWithRetry(session);
+      return result;
     } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code && RETRYABLE.has(code) && i < attempts) {
+      if (session.inTransaction()) await session.abortTransaction().catch(() => {});
+      if (transient(e) && i < attempts) {
         await new Promise((r) => setTimeout(r, 15 * i + Math.random() * 40));
         continue;
       }
       throw e;
+    } finally {
+      await session.endSession();
     }
   }
+}
+
+async function commitWithRetry(session: ClientSession) {
+  for (let i = 0; ; i++) {
+    try {
+      await session.commitTransaction();
+      return;
+    } catch (e) {
+      if (e instanceof MongoServerError && e.hasErrorLabel("UnknownTransactionCommitResult") && i < 3) continue;
+      throw e;
+    }
+  }
+}
+
+/** A duplicate key error (a unique index): its index name, else null. */
+export function duplicateIndex(e: unknown): string | null {
+  if (!(e instanceof MongoServerError) || e.code !== 11000) return null;
+  const m = /index: (\S+)/.exec(e.message);
+  return m?.[1] ?? "";
 }

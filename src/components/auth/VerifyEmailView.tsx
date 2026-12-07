@@ -17,9 +17,8 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 
 /**
  * Email confirmation. With the site's own email, the sign-up email has a 6-digit code that can be typed
- * here (or on the sign-up and log-in pages). Otherwise the link in Supabase's sign-up email goes through
- * /auth/callback, which confirms the address and signs the person in; this page confirms the outcome, or
- * lets them ask for a new link.
+ * here (or on the sign-up and log-in pages). Without an email service, new accounts are confirmed and
+ * signed in straight away; this page then only confirms the outcome.
  */
 export function VerifyEmailView() {
   const hydrated = useHydrated();

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Permission } from "@/lib/types";
-import { db } from "./db";
+import { db, nowIso } from "./db";
 
 /*
  * In-app alerts to staff for things that happen outside the action engine (sign-ups, the live class).
@@ -16,13 +16,13 @@ const rid = () => `ntf_${globalThis.crypto.randomUUID().replace(/-/g, "").slice(
  */
 export async function alertStaff(perm: Permission, n: { title: string; body: string; href: string }, except?: string): Promise<void> {
   try {
-    const staff = await db()`select id from public.users where status = 'active' and role in ('admin', 'support') and ${perm} = any(permissions) and id <> ${except ?? ""}`;
+    const d = await db();
+    const staff = await d.find("users", { status: "active", role: { $in: ["admin", "support"] }, permissions: perm, id: { $ne: except ?? "" } }, { projection: { id: 1 } });
     for (const s of staff) {
-      const [hit] = await db()`update public.notifications set title = ${n.title}, body = ${n.body}, created_at = now()
-        where user_id = ${s.id} and type = 'staff' and not read and href = ${n.href} returning id`;
+      const hit = await d.updateMany("notifications", { user_id: s.id, type: "staff", read: false, href: n.href }, { $set: { title: n.title, body: n.body, created_at: nowIso() } });
       if (!hit) {
-        await db()`insert into public.notifications (id, user_id, type, title, body, href, created_at, read)
-          values (${rid()}, ${s.id}, 'staff', ${n.title}, ${n.body}, ${n.href}, now(), false)`;
+        const id = rid();
+        await d.insertOne("notifications", { _id: id, id, user_id: s.id, type: "staff", title: n.title, body: n.body, href: n.href, created_at: nowIso(), read: false });
       }
     }
   } catch (e) {

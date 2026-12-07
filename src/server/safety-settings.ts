@@ -12,8 +12,10 @@ let cached: { at: number; value: ContactSafety } | null = null;
 
 export async function contactSafety(): Promise<ContactSafety> {
   if (cached && Date.now() - cached.at < 30_000) return cached.value;
-  const rows = await db()`select value from public.platform_settings where key = 'contact_safety'`.catch(() => []);
-  const value = readContactSafety(rows[0]?.value);
+  const row = await db()
+    .then((d) => d.findOne("platform_settings", { key: "contact_safety" }, { projection: { value: 1 } }))
+    .catch(() => null);
+  const value = readContactSafety(row?.value);
   cached = { at: Date.now(), value };
   setContactRules(rulesOf(value));
   return value;

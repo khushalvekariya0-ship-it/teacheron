@@ -4,7 +4,7 @@ import { fail, ok, type CreateBookingInput, type Result } from "@/lib/domain/dat
 import type { VerifiedPayment } from "@/lib/domain/actions";
 import { asCurrency, currencyForCountry, type Currency } from "@/lib/money";
 import type { AppNotification, User } from "@/lib/types";
-import { db } from "./db";
+import { db, nowIso } from "./db";
 import { runAction } from "./engine";
 import { loadPricing } from "./pricing";
 import { checkoutScriptUrl, createOrder, fetchPayment, methodLabel, razorpayKeyId, razorpayReady, refundPayment, validPaymentSignature } from "./razorpay";
@@ -50,7 +50,7 @@ async function planFor(me: User, kind: CheckoutKind, payload: Record<string, unk
     return ok({ amount: charge, currency, hold, description, payload });
   }
   if (kind === "booking_retry") {
-    const [b] = await db()`select id, price_cents, discount_cents, currency from public.bookings where id = ${String(payload.bookingId ?? "")} and booker_id = ${me.id} and status = 'payment_failed'`;
+    const b = await (await db()).findOne("bookings", { id: String(payload.bookingId ?? ""), booker_id: me.id, status: "payment_failed" }, { projection: { id: 1, price_cents: 1, discount_cents: 1, currency: 1 } });
     if (!b) return fail("This lesson isn't waiting for a payment.");
     const amount = Number(b.price_cents) - Number(b.discount_cents);
     if (amount <= 0) return ok(null);
@@ -65,9 +65,10 @@ async function planFor(me: User, kind: CheckoutKind, payload: Record<string, unk
     return ok({ amount, currency, hold: false, description: "Study Credits", payload: { packId: String(payload.packId), method } });
   }
   if (!me.tutorId) return fail("Tutor profile not found.");
-  const [[t], [sub], pricing] = await Promise.all([
-    db()`select currency from public.tutors where id = ${me.tutorId}`,
-    db()`select plan from public.subscriptions where tutor_id = ${me.tutorId}`,
+  const d = await db();
+  const [t, sub, pricing] = await Promise.all([
+    d.findOne("tutors", { id: me.tutorId }, { projection: { currency: 1 } }),
+    d.findOne("subscriptions", { tutor_id: me.tutorId }, { projection: { plan: 1 } }),
     loadPricing(),
   ]);
   if (kind === "lead_credits") {
@@ -94,7 +95,11 @@ export async function startCheckout(me: User, kind: CheckoutKind, payload: Recor
   const p = plan.data;
   if (p.amount < 100) return fail("This amount is too small to pay online.");
   const order = await createOrder({ amount: p.amount, currency: p.currency, receipt: `${kind}-${Date.now().toString(36)}`, notes: { kind, account: me.id }, hold: p.hold });
-  await db()`insert into public.payment_orders (id, user_id, kind, amount, currency, payload) values (${order.id}, ${me.id}, ${kind}, ${p.amount}, ${p.currency}, ${db().json(p.payload as never)})`;
+  const now = nowIso();
+  await (await db()).insertOne("payment_orders", {
+    _id: order.id, id: order.id, user_id: me.id, kind, amount: p.amount, currency: p.currency, payload: p.payload,
+    status: "created", payment_id: null, result_id: null, error: null, created_at: now, updated_at: now,
+  });
   console.info("[checkout] order", order.id.slice(0, 12), kind, p.amount, p.currency, p.hold ? "held" : "taken at payment");
   const method = payload.payWith === "upi" || payload.method === "upi" ? "upi" : payload.payWith === "card" || payload.method === "card" ? "card" : undefined;
   return ok({ orderId: order.id, keyId: razorpayKeyId(), amount: p.amount, currency: p.currency, description: p.description, checkoutUrl: checkoutScriptUrl(), name: `${me.firstName} ${me.lastName}`.trim(), email: me.email, method });
@@ -113,15 +118,18 @@ export async function finishCheckout(
   opts: { userId?: string; signature?: string; onNotified?: (list: AppNotification[]) => void },
 ): Promise<Result<{ kind: CheckoutKind; resultId: string | null }>> {
   if (opts.signature !== undefined && !validPaymentSignature(orderId, paymentId, opts.signature)) return fail("We couldn't confirm that payment. If money left your account, it will be returned automatically.");
-  const [claimed] = await db()`
-    update public.payment_orders set status = 'processing', payment_id = ${paymentId}, updated_at = now()
-    where id = ${orderId} and status = 'created' and (${opts.userId ?? null}::text is null or user_id = ${opts.userId ?? null})
-    returning id, user_id, kind, amount, currency, payload`;
+  const d = await db();
+  // Only one caller can move the order from "created" to "processing" (the status is part of the filter).
+  const claimed = await d.findOneAndUpdate(
+    "payment_orders",
+    { id: orderId, status: "created", ...(opts.userId ? { user_id: opts.userId } : {}) },
+    { $set: { status: "processing", payment_id: paymentId, updated_at: nowIso() } },
+  );
   if (!claimed) {
     // Already handled (Razorpay's webhook or a double click got there first), or not this person's order.
     // If the other one is still working on it, wait a little for its result rather than answering "not yet".
     for (let i = 0; i < 24; i++) {
-      const [row] = await db()`select user_id, kind, status, payment_id, result_id, error from public.payment_orders where id = ${orderId}`;
+      const row = await d.findOne("payment_orders", { id: orderId }, { projection: { user_id: 1, kind: 1, status: 1, payment_id: 1, result_id: 1, error: 1 } });
       if (!row || (opts.userId && row.user_id !== opts.userId)) return fail("Payment not found.");
       if (row.status === "done" && row.payment_id === paymentId) return ok({ kind: row.kind as CheckoutKind, resultId: row.result_id ? String(row.result_id) : null });
       if (row.status === "failed") return fail(String(row.error ?? "That payment couldn't be used."));
@@ -132,13 +140,13 @@ export async function finishCheckout(
   }
   const kind = claimed.kind as CheckoutKind;
   const done = async (status: "done" | "failed", resultId: string | null, error?: string) =>
-    db()`update public.payment_orders set status = ${status}, result_id = ${resultId}, error = ${error ?? null}, updated_at = now() where id = ${orderId}`;
+    d.updateOne("payment_orders", { id: orderId }, { $set: { status, result_id: resultId, error: error ?? null, updated_at: nowIso() } });
 
   const p = await fetchPayment(paymentId).catch(() => null);
   const usable = !!p && p.order_id === orderId && p.amount === Number(claimed.amount) && p.currency === claimed.currency && (p.status === "authorized" || p.status === "captured");
   if (!p || !usable) {
     // Let a later confirmation (or the webhook) try again if Razorpay just hadn't recorded it yet.
-    await db()`update public.payment_orders set status = 'created', payment_id = null, updated_at = now() where id = ${orderId} and status = 'processing'`;
+    await d.updateOne("payment_orders", { id: orderId, status: "processing" }, { $set: { status: "created", payment_id: null, updated_at: nowIso() } });
     console.error("[checkout] payment didn't match its order", orderId.slice(0, 12), p?.status, p?.amount, p?.currency);
     return fail(p?.status === "failed" ? "The payment didn't go through. Nothing was charged." : "We couldn't confirm that payment yet. If money left your account, it will be returned automatically.");
   }

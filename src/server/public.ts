@@ -21,7 +21,7 @@ import { SPECS, fromRowWith } from "./tables";
 const spec = (table: string) => SPECS.find((s) => s.table === table)!;
 
 async function safe<T>(fallback: T, run: () => Promise<T>): Promise<T> {
-  if (!env.dbUrl) return fallback;
+  if (!env.mongoUri) return fallback;
   try {
     return await run();
   } catch (e) {
@@ -30,20 +30,28 @@ async function safe<T>(fallback: T, run: () => Promise<T>): Promise<T> {
   }
 }
 
-const LISTED = "not t.hidden and exists (select 1 from public.users u where u.tutor_id = t.id and u.status = 'active')";
-
 /** Tutors shown publicly, with rating and review count from published reviews. */
 export const listedTutors = cache(() =>
   safe<Tutor[]>([], async () => {
-    const rows = await db().unsafe(`
-      select t.*, r.avg_rating, r.n_reviews from public.tutors t
-      left join (select tutor_id, avg(rating)::float8 avg_rating, count(*)::int n_reviews from public.reviews where status = 'published' group by tutor_id) r on r.tutor_id = t.id
-      where ${LISTED} order by t.joined_at`);
-    return rows.map((row) => ({
-      ...fromRowWith<Tutor>(spec("tutors").cols, row),
-      rating: row.n_reviews ? Math.round(Number(row.avg_rating) * 10) / 10 : null,
-      reviewCount: Number(row.n_reviews ?? 0),
-    }));
+    const d = await db();
+    // Listed: not hidden, and the tutor's account is active.
+    const [active, stats] = await Promise.all([
+      d.distinct("users", "tutor_id", { status: "active", tutor_id: { $type: "string" } }),
+      d.aggregate<{ _id: string; avg_rating: number; n_reviews: number }>("reviews", [
+        { $match: { status: "published" } },
+        { $group: { _id: "$tutor_id", avg_rating: { $avg: "$rating" }, n_reviews: { $sum: 1 } } },
+      ]),
+    ]);
+    const rows = await d.find("tutors", { hidden: { $ne: true }, id: { $in: active } }, { sort: { joined_at: 1 } });
+    const byTutor = new Map(stats.map((r) => [r._id, r]));
+    return rows.map((row) => {
+      const r = byTutor.get(row.id as string);
+      return {
+        ...fromRowWith<Tutor>(spec("tutors").cols, row),
+        rating: r?.n_reviews ? Math.round(Number(r.avg_rating) * 10) / 10 : null,
+        reviewCount: Number(r?.n_reviews ?? 0),
+      };
+    });
   }),
 );
 
@@ -54,7 +62,7 @@ export const tutorBySlug = cache(async (slug: string): Promise<Tutor | undefined
 
 export const publishedRequirements = cache(() =>
   safe<Requirement[]>([], async () => {
-    const rows = await db().unsafe(`select * from public.requirements where status = 'published' order by published_at desc limit 1000`);
+    const rows = await (await db()).find("requirements", { status: "published" }, { sort: { published_at: -1 }, limit: 1000 });
     return rows.map((r) => spec("requirements").fromRow!(r) as Requirement);
   }),
 );
@@ -63,25 +71,26 @@ const fallbackFaqs = (): FaqItem[] => FAQS.map((f, i) => ({ id: `faq_${String(i 
 const fallbackPosts = (): BlogPostItem[] => BLOG_POSTS.map((p) => ({ ...p, status: "published" as const }));
 
 export const publishedFaqs = cache(() =>
-  safe<FaqItem[]>(fallbackFaqs(), async () => (await db().unsafe(`select * from public.faqs where published order by position`)).map((r) => spec("faqs").fromRow!(r) as FaqItem)),
+  safe<FaqItem[]>(fallbackFaqs(), async () => (await (await db()).find("faqs", { published: true }, { sort: { position: 1 } })).map((r) => spec("faqs").fromRow!(r) as FaqItem)),
 );
 
 export const publishedPosts = cache(() =>
   safe<BlogPostItem[]>(fallbackPosts(), async () =>
-    (await db().unsafe(`select * from public.blog_posts where status = 'published' order by published_on desc`)).map((r) => spec("blog_posts").fromRow!(r) as BlogPostItem),
+    (await (await db()).find("blog_posts", { status: "published" }, { sort: { published_on: -1 } })).map((r) => spec("blog_posts").fromRow!(r) as BlogPostItem),
   ),
 );
 
 export const publishedTestimonials = cache(() =>
   safe<TestimonialItem[]>([], async () =>
-    (await db().unsafe(`select * from public.testimonials where published and consent_confirmed order by position`)).map((r) => spec("testimonials").fromRow!(r) as TestimonialItem),
+    (await (await db()).find("testimonials", { published: true, consent_confirmed: true }, { sort: { position: 1 } })).map((r) => spec("testimonials").fromRow!(r) as TestimonialItem),
   ),
 );
 
 /** The subject catalog as edited in Admin → Subjects (the built-in list before a database is connected). */
 export const publicCatalog = cache(() =>
   safe(DEFAULT_CATALOG, async () => {
-    const [cats, subs] = await Promise.all([db().unsafe(`select * from public.subject_categories order by position`), db().unsafe(`select * from public.subjects order by position`)]);
+    const d = await db();
+    const [cats, subs] = await Promise.all([d.find("subject_categories", {}, { sort: { position: 1 } }), d.find("subjects", {}, { sort: { position: 1 } })]);
     return buildCatalog(cats.map((r) => spec("subject_categories").fromRow!(r) as SubjectCategory), subs.map((r) => spec("subjects").fromRow!(r) as Subject));
   }),
 );

@@ -1,14 +1,16 @@
-# Backend (Supabase + Next.js API)
+# Backend (MongoDB + Next.js API)
 
-How the live backend works. Setup steps for the site owner are in [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
+How the live backend works. Setup steps for the site owner are in [MONGODB_SETUP.md](MONGODB_SETUP.md).
+
+> Until December 2026 the backend ran on Supabase (Postgres, Auth, Storage); the old SQL schema is in the git history (`supabase/migrations`). Collections keep the old table names and documents the old column names.
 
 ## Pieces
 
 | Piece | Where | Role |
 |---|---|---|
-| Postgres (Supabase) | `supabase/migrations/*.sql` | All data. Every table has RLS on with **no policies** and no grants to `anon`/`authenticated`, so the public API key can't read or write anything. |
-| Supabase Auth | `src/app/api/auth/[op]`, `src/app/auth/{callback,confirm}` | Passwords, email confirmation, password reset, Google / Facebook / Apple sign-in. Session lives in Supabase's cookies. Triggers on `auth.users` create/update/delete the `public.users` row (role whitelisted to student / parent / tutor). |
-| Supabase Storage | `src/server/media.ts`, `POST /api/uploads`, `GET /api/files` | `public-media` (tutor photos, intro videos) and `private-files` (verification documents, message / homework / dispute / job attachments). Browsers upload with one-time signed URLs; private files open only through `/api/files`, which checks access. |
+| MongoDB | `src/server/db.ts`, `scripts/db-setup.mjs` | All data, one collection per old table, one document per row (`_id` = the row's key; timestamps as ISO strings). Must be a replica set: every action is a transaction. Unique indexes keep the rules the database used to enforce (one trial per learner, one open dispute per lesson, one application per job …); `src/server/cascade.ts` does what the foreign keys' `on delete cascade` did. Only the server connects to it. |
+| Sign-in | `src/server/local-auth.ts`, `src/app/api/auth/[op]`, `src/app/auth/callback` | Passwords (scrypt), email confirmation codes, password reset, two-step login (TOTP), Google / Facebook / Apple (OAuth with PKCE). A signed-in browser holds a random token in an HTTP-only cookie (`tl_session`); only its SHA-256 is stored (`auth_sessions`). Creating a sign-in also creates the `users` document (role whitelisted to student / parent / tutor). |
+| Files | `src/server/media.ts`, `POST /api/uploads`, `PUT /api/storage/upload`, `GET /api/files`, `/media/…` | On the server's disk (`UPLOAD_DIR`): `public-media` (tutor photos, intro videos, served at `/media/…`) and `private-files` (verification documents, message / homework / dispute / job attachments, classroom boards). Browsers upload with one-time signed tokens; private files open only through `/api/files`, which checks access and redirects to a 2-minute signed link (`/api/storage/file`). |
 | Domain rules | `src/lib/domain/actions.ts` | Every business rule (bookings, refunds, messaging, moderation, catalog, content …) as pure functions over a `Data` object. |
 | API | `src/app/api/{state,actions}` | `GET /api/state` returns what the viewer may see; `POST /api/actions` runs one action. |
 | Browser store | `src/lib/store/index.ts` | Holds the viewer's state from `/api/state`; each action posts to `/api/actions` and applies the returned state. Only the compare tray is kept in `localStorage`. |
@@ -17,14 +19,14 @@ How the live backend works. Setup steps for the site owner are in [SUPABASE_SETU
 
 `POST /api/actions { action, args }` (`src/app/api/actions/route.ts`):
 
-1. Same-origin check, rate limit (120/min per account), signed-in session (`src/server/session.ts` verifies the cookie with Supabase Auth on every call, and treats an account with two-step login as signed out until its session reaches `aal2`).
+1. Same-origin check, rate limit (120/min per account), signed-in session (`src/server/session.ts` looks the cookie's session up on every call, and treats an account with two-step login as signed out until its session reaches `aal2`).
 2. `parseArgs` — a zod schema per action (`src/server/schemas.ts`); unknown keys are dropped, so an object can't smuggle in `status`, `ownerId` and the like. Actions without a schema (the scheduler, consent) can't be called from the browser.
-3. `prepareArgs` (`src/server/prepare.ts`) — stores a photo sent as a data URL in Storage, and checks that any file path belongs to the caller's own folder.
-4. `runAction` (`src/server/engine.ts`) — a **unit of work** in a `SERIALIZABLE` transaction:
+3. `prepareArgs` (`src/server/prepare.ts`) — stores a photo sent as a data URL on disk, and checks that any file path belongs to the caller's own folder.
+4. `runAction` (`src/server/engine.ts`) — a **unit of work** in a MongoDB transaction:
    - load the rows this action needs (`src/server/plan.ts`; usually the worlds of the people involved — their bookings, conversations, ledgers …),
    - run the domain action as the signed-in user,
    - diff every collection before/after and write only changed rows (parents first, deletes children first — `WRITE_ORDER` in `src/server/tables.ts`).
-   A conflicting concurrent transaction (e.g. two people booking the last slot) makes Postgres abort one; it is retried against fresh rows. The `bookings_no_overlap` exclusion constraint and partial unique indexes back the rules up in the database itself.
+   Loading a person's records also writes a lock document for them (`Tx.lock`), so two requests about the same people can't both commit: MongoDB aborts one with a write conflict and it is retried against fresh rows (e.g. two people booking the last slot). Before a booking is saved, the engine checks that it doesn't overlap another live booking of the tutor (buffer included) — what the old `bookings_no_overlap` constraint did — and partial unique indexes back the other rules up.
 5. The response carries the result and the viewer's refreshed state; public pages are revalidated when the action changes public content.
 6. Notifications the action created are emailed after the response (`src/server/notify-email.ts`, via `after()`): only to active accounts with a confirmed email, only for groups switched on in their notification settings (account and security notices always), with one email per burst of chat messages.
 
@@ -44,17 +46,17 @@ How the live backend works. Setup steps for the site owner are in [SUPABASE_SETU
 3. Add an argument schema in `src/server/schemas.ts` (without one, the browser can't call it).
 4. Add its name to `ACTIONS` in `src/lib/store/index.ts` so the browser store gets a wrapper.
 5. If it changes public pages, add it to `PUBLIC_CHANGES` in `src/app/api/actions/route.ts`.
-6. New table? Add a migration in `supabase/migrations/`, a spec in `src/server/tables.ts` (and `WRITE_ORDER`), and decide its visibility in `snapshot.ts`.
+6. New collection? Add it (and its indexes) to `scripts/db-setup.mjs`, a spec in `src/server/tables.ts` (and `WRITE_ORDER`), any cascade rule in `src/server/cascade.ts`, and decide its visibility in `snapshot.ts`.
 
 ## Accounts and roles
 
 - Sign-up can only create student, parent or tutor accounts (database trigger). The first administrator is made with `npm run db:make-admin`; after that, administrators with `users.write` manage staff in Admin → Users (`setStaffAccess`; at least one administrator always keeps `users.write`).
-- Two-step login (TOTP through Supabase Auth MFA) for every account (Settings → Security; staff in Admin → Security): `POST /api/auth/mfa-enroll`, `mfa-verify`, `mfa-disable`, and `mfa-reset` (an administrator with `users.write` clears another account's factor). Sign-in, and Google / Facebook / Apple sign-in (the callback sends the browser to `/login` for the code), return `mfaRequired` when a verified factor exists; `/api/state`, `/api/actions` and `/api/files` treat that session as signed out until the code is entered. `db:make-admin -- email --reset-mfa` is the last-resort reset.
+- Two-step login (TOTP, `mfa_factors`; a code works once) for every account (Settings → Security; staff in Admin → Security): `POST /api/auth/mfa-enroll`, `mfa-verify`, `mfa-disable`, and `mfa-reset` (an administrator with `users.write` clears another account's factor). Sign-in, and Google / Facebook / Apple sign-in (the callback sends the browser to `/login` for the code), return `mfaRequired` when a verified factor exists; `/api/state`, `/api/actions` and `/api/files` treat that session as signed out until the code is entered. `db:make-admin -- email --reset-mfa` is the last-resort reset.
 - **Backup codes** (migration `20261105000300_account_security.sql`, `src/server/account-security.ts`): finishing two-step setup answers with 10 single-use codes (`xxxxx-xxxxx`, ~50 bits each), shown once; only SHA-256 fingerprints are kept in `mfa_recovery_codes`. `mfa-new-codes { code }` replaces them (needs the app's code). On the code step after the password, `mfa-recover { code }` (5 tries per 15 minutes) uses one: it removes the account's factors, deletes the remaining codes, turns the flag off, audits `security.mfa_recovered` and notifies the owner, so they can set it up on a new phone.
-- **Password**: `POST /api/auth/password { current?, next }`. With a password, `current` is checked with a separate, throw-away Supabase sign-in (the browser's session, which may be `aal2`, isn't replaced); an account made with Google / Facebook / Apple (no password in `auth.users.encrypted_password`) sets its first one without `current`. Afterwards the other sessions are signed out (`scope: "others"`), it's audited, and a "password was changed / added" email goes out.
+- **Password**: `POST /api/auth/password { current?, next }`. With a password, `current` is checked against the stored hash (the browser's session, which may be `aal2`, isn't replaced); an account made with Google / Facebook / Apple (no password in `auth.users.encrypted_password`) sets its first one without `current`. Afterwards the other sessions are signed out (`scope: "others"`), it's audited, and a "password was changed / added" email goes out.
 - **Sign-in email**: `POST /api/auth/change-email { email, password? }` checks the password (when the account has one) and that no other account uses the address, then emails an `add_email` code to the new address; `change-email-verify { code }` sets it through `auth.admin.updateUserById` (confirmed), audits `security.email_changed` and emails the old address (with the new one masked).
-- **Ways to sign in**: `GET /api/auth/methods` lists the password, the connected Google / Facebook / Apple identities, the switched-on providers, two-step login and backup codes left. `POST /api/auth/unlink { identityId }` disconnects one only while another way in remains (another provider, or a confirmed email with a password; Supabase also keeps at least one identity) and removes it from `trusted_identities`. `GET /api/auth/oauth?provider=&link=1` (signed in, not from another site) connects one with `linkIdentity` (Supabase: "Allow manual linking"); the `tl_oauth` cookie then carries `link:<provider>:<account id>`, and the callback trusts the new identity straight away only when it came back to that same account (no email code), audits and notifies. Errors return to `/dashboard/settings?tab=security&linkError=taken|cancelled|disabled|failed`. Security notices link to Settings → Security (staff: Admin → Security).
-- Staff tools: edit account details, delete an account (removes the Supabase sign-in too), hide or feature a tutor, take down a job post, send an in-app announcement to a group. Each is an action with a permission check and an audit-log entry. Staff opening someone's private file is logged as `file.view`.
+- **Ways to sign in**: `GET /api/auth/methods` lists the password, the connected Google / Facebook / Apple identities, the switched-on providers, two-step login and backup codes left. `POST /api/auth/unlink { identityId }` disconnects one only while another way in remains (another provider, or a confirmed email with a password) and removes it from `trusted_identities`. `GET /api/auth/oauth?provider=&link=1` (signed in, not from another site) connects one with `linkIdentity`; the sign-in in progress then carries `link:<provider>:<account id>`, and the callback trusts the new identity straight away only when it came back to that same account (no email code), audits and notifies. Errors return to `/dashboard/settings?tab=security&linkError=taken|cancelled|disabled|failed`. Security notices link to Settings → Security (staff: Admin → Security).
+- Staff tools: edit account details, delete an account (removes its sign-in, sessions and everything that belonged to it), hide or feature a tutor, take down a job post, send an in-app announcement to a group. Each is an action with a permission check and an audit-log entry. Staff opening someone's private file is logged as `file.view`.
 - Under-13s are refused; 13–17 students need a parent's approval through a one-time emailed link (`src/server/consent.ts`, `/consent?token=`; only a hash of the token is stored).
 - Suspended accounts are signed out at sign-in and every action is refused.
 
@@ -203,27 +205,27 @@ All one-time codes are 6 digits, live in `public.email_codes` (`src/server/email
 
 ## First-time email verification
 
-With the site's own email set up (`emailReady()`), sign-up doesn't use Supabase's confirmation email (`src/server/email-verification.ts`):
+With the site's own email set up (`emailReady()`), sign-up confirms the email with a code (`src/server/email-verification.ts`):
 
 | Step | API | What happens |
 |---|---|---|
-| Sign up | `POST /api/auth/sign-up` | Creates the account unconfirmed with `auth.admin.createUser` (Supabase sends nothing) and emails a `verify_email` code; answers `{ needsConfirmation: true, verifyBy: "code" }`. Signing up again before confirming just sends a new code; a confirmed email gets 409 as before. |
+| Sign up | `POST /api/auth/sign-up` | Creates the account unconfirmed with `auth.admin.createUser` and emails a `verify_email` code; answers `{ needsConfirmation: true, verifyBy: "code" }`. Signing up again before confirming just sends a new code; a confirmed email gets 409 as before. |
 | Type the code | `POST /api/auth/verify-email { email, code }` | Checks the code on the server and only then confirms the email (`auth.admin.updateUserById(id, { email_confirm: true })`; the trigger sets `users.email_verified`). It doesn't sign in. Every failure gives the same answer; 10 tries per 15 minutes per IP. |
 | New code | `POST /api/auth/resend { email }` | A new code (at most 5 an hour per account); same answer for every address. |
-| Sign in | `POST /api/auth/sign-in` | Refused with `code: "email_not_confirmed"` until the email is confirmed, even if Supabase's own "Confirm email" setting is off. After confirming, the usual sign-in runs, including two-step login for staff. |
+| Sign in | `POST /api/auth/sign-in` | Refused with `code: "email_not_confirmed"` until the email is confirmed. After confirming, the usual sign-in runs, including two-step login for staff. |
 
-Pages: the sign-up page shows the code box right after "Create account" and then signs in and continues to setup; the log-in page asks for the code when an unconfirmed account signs in, then finishes the sign-in; `/verify-email` takes an email and its code. Without the site's own email, sign-up still uses Supabase's confirmation link (`verifyBy: "link"`, `/auth/callback`, `/auth/confirm`).
+Pages: the sign-up page shows the code box right after "Create account" and then signs in and continues to setup; the log-in page asks for the code when an unconfirmed account signs in, then finishes the sign-in; `/verify-email` takes an email and its code. Without the site's own email, new accounts are confirmed and signed in straight away.
 
 ## Password reset
 
-The site runs password reset itself (`src/server/password-reset.ts`); Supabase's own reset email isn't used. The same flow serves students, parents, tutors and staff, from the one login page (`/login` → "Forgot your password?").
+The site runs password reset itself (`src/server/password-reset.ts`). The same flow serves students, parents, tutors and staff, from the one login page (`/login` → "Forgot your password?").
 
 | Step | API | What happens |
 |---|---|---|
 | Ask for an email | `POST /api/auth/forgot { email }` | Always the same answer (`{ ok, minutes: 15 }`), so it can't reveal who has an account. For an active account it emails a 6-digit code and a link `https://<site>/reset-password?token=…` (32 random bytes). Only SHA-256 fingerprints of the token (`password_resets`) and code (`email_codes`, purpose `password_reset`) are stored, with a 15-minute expiry. A newer email cancels older ones. Sent after the answer (`after()`). |
 | Type the code | `POST /api/auth/reset-code { email, code }` | Swaps a correct code for a fresh link token (the emailed link stops working). Every failure gives the same answer; the 5th wrong code cancels that email. |
 | Open the link | `POST /api/auth/reset-check { token }` | `valid`, `expired`, `used`, `replaced` (a newer email was sent) or `invalid`. The page then removes the token from the address bar. |
-| Save | `POST /api/auth/reset { token, password }` | Locks the row, sets the password through Supabase Auth (`auth.admin.updateUserById`, which hashes it with bcrypt), marks the link used, deletes every session of the account, and emails "your password was changed". It never signs anyone in: they sign in with the new password, and staff with two-step login still have to enter their authenticator code. |
+| Save | `POST /api/auth/reset { token, password }` | Locks the row, sets the password (`auth.admin.updateUserById`, which hashes it with scrypt), marks the link used, deletes every session of the account, and emails "your password was changed". It never signs anyone in: they sign in with the new password, and staff with two-step login still have to enter their authenticator code. |
 
 Limits: 5 `forgot` requests per 15 minutes per IP, 3 reset emails per hour per address (and per account in the database), 10 code tries and 30 link checks per 15 minutes per IP, 10 saves per 15 minutes per IP. Links are built only from `NEXT_PUBLIC_SITE_URL`, never from the request's Host header, and must be `https://` (plain `http://` only for `localhost`); otherwise no reset email is sent. An address with no account gets a "no TutorLink account for this email" note and a suspended account a "can't be reset" note (no code; at most 50 such notes an hour site-wide). Server logs show each step with the account id only (no email address, link or code). Migrations: `20261104000000_password_resets.sql`, `20261104000100_password_reset_codes.sql`, `20261104000200_email_codes.sql`.
 
@@ -231,30 +233,30 @@ Pages: `/forgot-password` (`ForgotPasswordView`: email, then the code box), `/re
 
 ## Google / Facebook / Apple sign-in
 
-Supabase Auth runs the OAuth 2.0 / OpenID Connect flow (PKCE, `state`, the provider's token and
-`id_token` checks); provider client IDs and secrets live only in the Supabase dashboard (setup:
-`SUPABASE_SETUP.md` step 8). The site adds account rules on top (`src/server/social.ts`, migration
-`20261104000600_social_sign_in.sql`):
+`src/server/local-auth.ts` runs the OAuth 2.0 / OpenID Connect flow (PKCE for Google and Facebook,
+`state` for all three, Apple's form post); the flow in progress is kept in `auth_flows` for 10 minutes.
+Provider client IDs and secrets are server settings (`GOOGLE_CLIENT_ID` …, setup: `MONGODB_SETUP.md` step 7).
+The site adds account rules on top (`src/server/social.ts`):
 
 | Step | Where | What happens |
 |---|---|---|
-| Start | `GET /api/auth/oauth?provider=&next=&role=` | Only providers switched on in Supabase (`GET /api/auth/providers`, which reads Supabase's `/auth/v1/settings`); 20 starts per 10 minutes per IP. `signInWithOAuth` stores the PKCE verifier in an HTTP-only cookie; a short-lived HTTP-only `tl_oauth` cookie (path `/auth/callback`, SameSite=Lax, 10 minutes) carries the sign-up role hint and `next`. |
+| Start | `GET /api/auth/oauth?provider=&next=&role=` | Only providers whose settings are filled in (`GET /api/auth/providers`); 20 starts per 10 minutes per IP. `signInWithOAuth` stores the PKCE verifier in an HTTP-only cookie; a short-lived HTTP-only `tl_oauth` cookie (path `/auth/callback`, SameSite=Lax, 10 minutes) carries the sign-up role hint and `next`. |
 | Return | `GET /auth/callback` | `exchangeCodeForSession` (a code works once, only with the verifier cookie from the same browser). Provider errors map to `/login?error=cancelled|expired|no_email|account_exists|provider`. Suspended accounts are signed out. |
-| New person | `/welcome`, `POST /api/auth/complete-signup` | The database trigger creates `public.users` with `needs_role = true` (no role in the sign-up metadata). Until `complete-signup` runs, `/api/state` returns no data and `/api/actions` answers 403 `{ needsRole }`. It takes role (student / parent / tutor), age band, parent email, country, ZIP/PIN and `terms: true`; same rules as a password sign-up (under 13: the sign-in is deleted; 13–17: parent approval email). It works once: afterwards the role can't change. |
+| New person | `/welcome`, `POST /api/auth/complete-signup` | Creating the sign-in creates `users` with `needs_role = true` (no role in the sign-up metadata). Until `complete-signup` runs, `/api/state` returns no data and `/api/actions` answers 403 `{ needsRole }`. It takes role (student / parent / tutor), age band, parent email, country, ZIP/PIN and `terms: true`; same rules as a password sign-up (under 13: the sign-in is deleted; 13–17: parent approval email). It works once: afterwards the role can't change. |
 | Connect while signed in | Settings → Security, `GET /api/auth/oauth?provider=&link=1` | See "Ways to sign in" under Accounts and roles: trusted straight away because the signed-in owner started it. |
-| Same email as an existing account | `/login?link=1`, `POST /api/auth/link-verify | link-resend | link-cancel` | Supabase attaches a provider identity with a *verified* email to the account with that email (an unverified one is refused, so no duplicate account is made). The site then sets `users.pending_link` and emails a `link_account` code to the account's address; meanwhile the session counts as signed out (`/api/state` returns `linkRequired: { provider, email (masked) }`, actions 401, password sign-in also returns `linkRequired`). The right code adds the identity id to `users.trusted_identities`, records the login, notifies the owner and continues (two-step login still applies to staff). `link-cancel` ("This wasn't me") unlinks that identity and signs out. Accounts whose email was never confirmed are cleaned by Supabase itself: it removes their unconfirmed password and identities before linking. |
+| Same email as an existing account | `/login?link=1`, `POST /api/auth/link-verify | link-resend | link-cancel` | A provider identity with a *verified* email is attached to the account with that email (an unverified one is refused, so no duplicate account is made). The site then sets `users.pending_link` and emails a `link_account` code to the account's address; meanwhile the session counts as signed out (`/api/state` returns `linkRequired: { provider, email (masked) }`, actions 401, password sign-in also returns `linkRequired`). The right code adds the identity id to `users.trusted_identities`, records the login, notifies the owner and continues (two-step login still applies to staff). `link-cancel` ("This wasn't me") unlinks that identity and signs out. Accounts whose email was never confirmed are cleaned first: their unconfirmed password and identities are removed before linking. |
 | No email from the provider | `/welcome`, `POST /api/auth/add-email`, `add-email-verify` | The account has `email = ''` (the unique index ignores empty emails). It must add an email that no other account uses and confirm it with an `add_email` code (5 per hour) before choosing a role. Apple private-relay addresses are normal emails. |
 
-Supabase's session cookies are always set HTTP-only, SameSite=Lax, and Secure on https
-(`src/server/supabase.ts`). Logs show account ids and providers only, never tokens or codes.
+The session cookie is always set HTTP-only, SameSite=Lax, and Secure on https
+(`src/server/local-auth.ts`). Logs show account ids and providers only, never tokens or codes.
 
 ## Email
 
-`src/server/email.ts` sends through an SMTP mailbox (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, e.g. Gmail with an app password) when set, otherwise through Resend's HTTP API (`RESEND_API_KEY`; `RESEND_API_URL` exists only for local testing), from `EMAIL_FROM`. `npm run email:check` tests the login. With it set up, Supabase Auth sends no emails; without it, Supabase sends the sign-up confirmation links (configure its SMTP).
+`src/server/email.ts` sends through an SMTP mailbox (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, e.g. Gmail with an app password) when set, otherwise through Resend's HTTP API (`RESEND_API_KEY`; `RESEND_API_URL` exists only for local testing), from `EMAIL_FROM`. `npm run email:check` tests the login. Without it, new accounts are confirmed straight away and password reset is switched off.
 
 ## Scheduled work
 
-`runScheduledJobs` runs from `GET /api/cron` (with `Authorization: Bearer $CRON_SECRET`; in production the database calls it every 10 minutes through pg_cron + pg_net, set up by `scripts/setup-scheduler.mjs`, with the address and secret in Supabase Vault) and, as a fallback, at most every 5 minutes after a page load (`src/server/scheduler.ts`). It:
+`runScheduledJobs` runs from `GET /api/cron` (with `Authorization: Bearer $CRON_SECRET`), from a timer inside the server every 10 minutes (`src/instrumentation.ts`; `SCHEDULER=off` switches it off) and, as a fallback, at most every 5 minutes after a page load (`src/server/scheduler.ts`). It:
 - expires unanswered requests and auto-completes finished lessons;
 - sends **lesson reminders** to the family and the tutor (in-app, and by email per their "Reminders" setting): the day before, only for lessons booked more than a day ahead, and an hour before ("starts in N minutes" when closer). `bookings.reminded_24h_at` / `reminded_1h_at` make each go out once (migration `20261105000100_lesson_reminders.sql`);
 - closes live classrooms whose window is over;
@@ -266,7 +268,7 @@ Distance ("tutors near me", in-person filters) needs coordinates. US ZIP codes a
 
 ## Security headers
 
-`next.config.ts` sends on every response: `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security`, a `Permissions-Policy` allowing camera, microphone, screen capture, location and clipboard for this site only, and no `X-Powered-By`. Scripts aren't restricted by CSP (Next.js, Supabase and LiveKit would need nonces).
+`next.config.ts` sends on every response: `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Strict-Transport-Security`, a `Permissions-Policy` allowing camera, microphone, screen capture, location and clipboard for this site only, and no `X-Powered-By`. Scripts aren't restricted by CSP (Next.js and LiveKit would need nonces).
 
 ## "Something new" counts on the sidebar
 
@@ -310,4 +312,4 @@ Automatic tutor payouts (Razorpay Route / RazorpayX need Razorpay's approval; pa
 
 ## Testing
 
-The backend was tested end to end against a real PostgreSQL 18 with the migrations applied, a stand-in for the Supabase Auth (including TOTP two-step login) and Storage HTTP APIs and for Resend, and a production build: sign-up and email confirmation (both link styles), onboarding with uploads, booking races, messaging with attachments and file access rules, admin moderation and content, staff management, two-step login, hiding tutors, job take-downs, announcements, no-show credit, notification emails and their settings, password reset and change, two-step login for every account with backup codes, setting a first password on a Google account, changing the sign-in email, connecting and disconnecting Google / Facebook / Apple from Settings, the live classroom's API (join tokens and windows, host rights, waiting room, whiteboard images and boards with contact checks, the snipping helper, transcripts, ending a class, closing finished rooms), Google / Facebook / Apple sign-in (through a stand-in provider page: new accounts and role choice, linking to an existing account with the emailed code, "This wasn't me", unverified emails, Apple private relay, no email, cancel, replayed codes, under-13 and 13–17), parental consent, the scheduler, account deletion, server-rendered pages, and that the `anon` role is denied on every table. Run `npm run db:status` / `GET /api/health` to check a real project.
+The Supabase version of the backend was tested end to end (sign-up, bookings and their races, messaging, files, admin tools, two-step login, social sign-in, the classroom API, the scheduler). After the move to MongoDB, run `npm run db:status` and `GET /api/health` to check a real database, and go through those flows again before going live.

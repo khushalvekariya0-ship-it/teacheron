@@ -4,7 +4,7 @@ import { useApp } from "@/lib/store";
 
 /**
  * Shown only while the site isn't connected to its database and sign-in service yet, so visitors
- * aren't told that sign-up or booking works when it can't. Disappears once Supabase is configured.
+ * aren't told that sign-up or booking works when it can't. Disappears once the database (MONGODB_URI) is configured.
  */
 export function PreviewBanner() {
   const configured = useApp((s) => s.config.configured);

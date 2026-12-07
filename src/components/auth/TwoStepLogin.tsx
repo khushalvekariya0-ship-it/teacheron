@@ -118,7 +118,7 @@ export function TwoStepLogin({ on, staff = false, codesLeft, onChange }: { on: b
               <DialogBody className="space-y-4">
                 {step?.kind === "setup" && (
                   <>
-                    {/* The QR code is an SVG data URL from Supabase Auth. */}
+                    {/* The QR code is a PNG data URL made by the server. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={step.qrCode} alt="QR code for your authenticator app" className="mx-auto size-44 rounded-lg border border-line bg-white p-2" />
                     <div className="text-[12.5px] text-muted">

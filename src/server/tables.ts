@@ -278,7 +278,8 @@ const bookingSpec = arraySpec("bookings", "bookings", BOOKING, "created_at desc"
   extraCols: (x, data) => {
     const b = x as unknown as Booking;
     const end = new Date(b.startUtc).getTime() + b.durationMin * 60_000;
-    return { end_utc: new Date(end).toISOString(), blocked_until: new Date(end + bufferMs(data, b.tutorId)).toISOString() };
+    // learner_key backs the one-trial-per-learner unique index (Postgres: coalesce(child_id, booker_id)).
+    return { end_utc: new Date(end).toISOString(), blocked_until: new Date(end + bufferMs(data, b.tutorId)).toISOString(), learner_key: b.childId ?? b.bookerId };
   },
 });
 
@@ -330,7 +331,8 @@ export const SPECS: TableSpec[] = [
   arraySpec("applications", "applications", APPLICATION, "created_at desc"),
   bookingSpec,
   arraySpec("reviews", "reviews", REVIEW, "created_at desc"),
-  arraySpec("conversations", "conversations", CONVERSATION, "created_at desc"),
+  // child_key backs the one-conversation-per-pair unique index (Postgres: coalesce(child_id, '')).
+  arraySpec("conversations", "conversations", CONVERSATION, "created_at desc", { extraCols: (x) => ({ child_key: (x.childId as string | undefined) ?? "" }) }),
   arraySpec("messages", "messages", MESSAGE, "created_at"),
   arraySpec("notifications", "notifications", NOTIFICATION, "created_at desc"),
   arraySpec("goals", "learning_goals", GOAL, "created_at desc"),
@@ -352,12 +354,12 @@ export const SPECS: TableSpec[] = [
   arraySpec("flags", "feature_flags", FLAG, "position", { key: ["key"], extraCols: (_x, _d, i) => ({ position: i }) }),
   {
     collection: "catalog", table: "subject_categories", key: ["slug"], cols: CATEGORY, order: "position",
-    rowsOf: (d) => d.catalog.categories.map((c, i) => ({ ...toRowWith(CATEGORY, c as unknown as Record<string, unknown>), position: i })),
+    rowsOf: (d) => d.catalog.categories.map((c, i) => ({ ...toRowWith(CATEGORY, c as unknown as Record<string, unknown>), position: i, name_lower: c.name.toLowerCase() })),
     fromRow: (r) => fromRowWith(CATEGORY, r),
   },
   {
     collection: "catalog", table: "subjects", key: ["slug"], cols: SUBJECT, order: "position",
-    rowsOf: (d) => d.catalog.subjects.map((s, i) => ({ ...toRowWith(SUBJECT, s as unknown as Record<string, unknown>), position: i })),
+    rowsOf: (d) => d.catalog.subjects.map((s, i) => ({ ...toRowWith(SUBJECT, s as unknown as Record<string, unknown>), position: i, name_lower: s.name.toLowerCase() })),
     fromRow: (r) => fromRowWith(SUBJECT, r),
   },
   {
@@ -394,14 +396,6 @@ export const SPECS: TableSpec[] = [
 
 /** Tables whose collection holds one value in the settings table (not a list of rows). */
 export const SETTING_COLLECTIONS = new Set<Collection>(["policy", "platformFeeBps", "pricing", "contactSafety"]);
-
-/** jsonb columns per table — their values are sent with sql.json(). */
-export const JSON_COLUMNS: Record<string, Set<string>> = Object.fromEntries(
-  SPECS.map((s) => [s.table, new Set(Object.values(s.cols).filter(([, kind]) => kind === "json").map(([column]) => column))]),
-);
-for (const [table, cols] of [["student_profiles", ["profile"]], ["notification_prefs", ["prefs"]], ["onboarding_drafts", ["data"]], ["platform_settings", ["value"]]] as const) {
-  JSON_COLUMNS[table] = new Set(cols);
-}
 
 /** Tables are written parents-first (and deleted children-first) so foreign keys hold. */
 export const WRITE_ORDER = [

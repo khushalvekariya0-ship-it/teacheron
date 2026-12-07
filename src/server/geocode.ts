@@ -50,12 +50,13 @@ export async function pointOf(place: string, country?: string): Promise<Point | 
 
 /** Gives a tutor outside the US the coordinates of their city (US tutors are placed offline already). */
 export async function placeTutor(tutorId: string): Promise<boolean> {
-  const [t] = await db()`select country, city, state from public.tutors where id = ${tutorId}`;
+  const d = await db();
+  const t = await d.findOne<{ country: string | null; city: string | null; state: string | null }>("tutors", { id: tutorId }, { projection: { country: 1, city: 1, state: 1 } });
   if (!t || !t.country || t.country === "US" || !t.city) return false;
   try {
     const p = await pointOf(`${t.city}${t.state ? `, ${t.state}` : ""}`, t.country);
     if (!p) return false;
-    await db()`update public.tutors set lat = ${p.lat}, lng = ${p.lng} where id = ${tutorId}`;
+    await d.updateOne("tutors", { id: tutorId }, { $set: { lat: p.lat, lng: p.lng } });
     return true;
   } catch (e) {
     console.warn("[geocode] couldn't place tutor", tutorId, (e as Error)?.message);
