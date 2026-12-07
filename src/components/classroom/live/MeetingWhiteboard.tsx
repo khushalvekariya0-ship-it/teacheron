@@ -183,6 +183,33 @@ const strokeOwnedBy = (st: Stroke | undefined, identity: string | undefined) => 
 const senderIsHost = (p: Participant | undefined) => !!readMeta(p?.metadata)?.isHost;
 const pageOf = (st: Stroke) => st.page ?? 0;
 
+/** Whether a block that lasts until `until` (ms) is still on. */
+const stillBlocked = (until: number) => until > Date.now();
+
+/**
+ * A mobile number typed a digit or two at a time into separate text boxes ("9", "0", "1" … dotted round the
+ * board). `texts` are one person's text boxes on a page in the order they were added, the new one last. Short
+ * boxes are read back from the newest and their digits joined; boxes without digits ("a", "-") don't break the
+ * run, a longer line of writing does. Returns the boxes that make the number (indexes into `texts`) and its
+ * digits, or null. Only a 10-digit mobile number ending with the new box counts, so maths stays free.
+ */
+function numberAcrossTexts(texts: string[]): { digits: string; parts: number[] } | null {
+  let digits = "";
+  const parts: number[] = [];
+  for (let i = texts.length - 1; i >= 0; i--) {
+    const t = texts[i].trim();
+    const d = t.replace(/\D/g, "");
+    if (!d) continue;
+    if (t.replace(/\s/g, "").length > 6) break;
+    digits = d + digits;
+    parts.unshift(i);
+    // Ends with the new box's digits, since the run is read back from it.
+    if (parts.length >= 2 && /[6-9]\d{9}$/.test(digits)) return { digits: digits.slice(-10), parts };
+    if (digits.length >= 14) break;
+  }
+  return null;
+}
+
 /** The paper under the drawings (drawn on the canvas, so it's in shared copies and recordings too). */
 function drawPaper(ctx: CanvasRenderingContext2D, paper: Paper) {
   if (paper === "plain") return;
@@ -1257,6 +1284,47 @@ export function MeetingWhiteboard({
     if (!text || !textPos) return;
     if (scanContact(text, "chat").found) {
       setTextError("Contact details can't be shared on TutorLink.");
+      return;
+    }
+    if (stillBlocked(boardBlockedUntil.current)) {
+      setTextError("Writing on the whiteboard is blocked for you for a few minutes: personal information was shared.");
+      return;
+    }
+    // A phone number typed a digit or two per text box: the new box completes it. It isn't added, the earlier
+    // boxes of the number come off everyone's board, and the catch is recorded like a handwritten number.
+    const myTexts = strokesRef.current.filter((x) => x.tool === "text" && pageOf(x) === pageRef.current && strokeOwnedBy(x, myId));
+    const split = numberAcrossTexts([...myTexts.map((x) => x.text ?? ""), text]);
+    if (split) {
+      const earlier = split.parts.filter((i) => i < myTexts.length).map((i) => myTexts[i]);
+      const ids = new Set(earlier.map((x) => x.id));
+      const c = document.createElement("canvas");
+      c.width = 1280;
+      c.height = 800;
+      const ctx = c.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.fillStyle = "#000000";
+        ctx.font = "bold 48px sans-serif";
+        ctx.fillText(split.digits, 80, 400);
+      }
+      if (ids.size) {
+        pushHistory();
+        strokesRef.current = strokesRef.current.filter((x) => !ids.has(x.id));
+        forgetHeld(ids);
+        sendRemoves([...ids]);
+        redraw();
+      }
+      setTextInput("");
+      setTextPos(null);
+      setTextError(null);
+      setPasteMsg("TutorLink Privacy Protection Alert! A phone number typed across separate text boxes was detected. Those boxes were removed from the board.");
+      window.setTimeout(() => setPasteMsg(""), 8000);
+      if (ctx)
+        void sendSafety(bookingId, { source: "board", image: c.toDataURL("image/png"), kinds: ["phone"], excerpt: split.digits }, 20_000).then((res) => {
+          if (res?.blockedUntil) boardBlockedUntil.current = Date.parse(res.blockedUntil);
+          if (res?.found) onCaughtRef.current?.(res);
+        });
       return;
     }
     pushHistory();
