@@ -1,18 +1,15 @@
 import "server-only";
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { Readable } from "node:stream";
-import { TYPE_BY_EXT } from "./media";
+import { openStored, TYPE_BY_EXT, type Bucket } from "./media";
 
 /*
- * Sends a file from disk, with byte ranges (videos can be skipped through) and the right content type.
+ * Sends a stored file (disk or MongoDB), with byte ranges (videos can be skipped through) and the right content type.
  * Files are never shown as web pages from this site's address: unknown types download, and
  * X-Content-Type-Options stops browsers from guessing.
  */
-export async function sendFile(request: Request, full: string, opts: { cache: string; download?: string }): Promise<Response> {
-  const info = await stat(full).catch(() => null);
-  if (!info?.isFile()) return new Response("Not found", { status: 404 });
-  const ext = full.split(".").pop()?.toLowerCase() ?? "";
+export async function sendFile(request: Request, bucket: Bucket, path: string, opts: { cache: string; download?: string }): Promise<Response> {
+  const info = await openStored(bucket, path);
+  if (!info) return new Response("Not found", { status: 404 });
+  const ext = path.split(".").pop()?.toLowerCase() ?? "";
   const type = TYPE_BY_EXT[ext] ?? "application/octet-stream";
   const inline = /^(image\/(jpeg|png|webp|gif)|video\/|application\/pdf$|text\/plain$)/.test(type);
   const headers = new Headers({
@@ -22,7 +19,7 @@ export async function sendFile(request: Request, full: string, opts: { cache: st
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox",
     "Content-Disposition": `${inline && !opts.download ? "inline" : "attachment"}${opts.download ? `; filename*=UTF-8''${encodeURIComponent(opts.download)}` : ""}`,
-    "Last-Modified": info.mtime.toUTCString(),
+    "Last-Modified": info.modified.toUTCString(),
   });
   const size = info.size;
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
@@ -38,9 +35,9 @@ export async function sendFile(request: Request, full: string, opts: { cache: st
     headers.set("Content-Range", `bytes ${start}-${end}/${size}`);
     headers.set("Content-Length", String(end - start + 1));
     if (request.method === "HEAD") return new Response(null, { status: 206, headers });
-    return new Response(Readable.toWeb(createReadStream(full, { start, end })) as ReadableStream, { status: 206, headers });
+    return new Response(info.stream(start, end), { status: 206, headers });
   }
   headers.set("Content-Length", String(size));
   if (request.method === "HEAD") return new Response(null, { status: 200, headers });
-  return new Response(Readable.toWeb(createReadStream(full)) as ReadableStream, { status: 200, headers });
+  return new Response(info.stream(), { status: 200, headers });
 }

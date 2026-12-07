@@ -48,6 +48,7 @@ Copy `.env.example` to `.env.local` (if it isn't there yet) and fill in:
 | `AUTH_SECRET` | 32+ random characters: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
 | `NEXT_PUBLIC_SITE_URL` | The address people open the site at: `http://localhost:3000` on this computer, your `https://` domain later. |
 | `UPLOAD_DIR` | Optional. Where uploaded files go (default: the `uploads` folder in the project). |
+| `FILE_STORAGE` | Optional. `disk` (UPLOAD_DIR) or `mongodb` (files kept in the database with GridFS, up to 4 MB each; intro videos then go in as YouTube/Vimeo links). Defaults to `mongodb` on Vercel, which has no lasting disk, and `disk` everywhere else. |
 
 ## 3. Create the collections
 

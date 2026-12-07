@@ -1,11 +1,16 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
+import { Readable } from "node:stream";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
+import { GridFSBucket } from "mongodb";
+import { mdb } from "./db";
 import { env } from "./env";
 
 /*
- * Files on this server's disk (UPLOAD_DIR, "uploads" by default), in two folders:
+ * Files on this server's disk (UPLOAD_DIR, "uploads" by default) or, with FILE_STORAGE=mongodb (the default
+ * on Vercel, which has no lasting disk), in MongoDB GridFS buckets of the same names. Two folders:
  *   public-media   tutors/<user>/…  profile photos   ·  videos/<user>/…  intro videos   (served at /media/…)
  *   private-files  <kind>/<user>/…  verification documents, message attachments, dispute evidence,
  *                  requirement attachments, classroom boards                    (signed links only)
@@ -30,6 +35,55 @@ export const UPLOAD_RULES = {
   homework: { bucket: PRIVATE_BUCKET, folder: "homework", maxBytes: 10 * 1024 * 1024, types: ["application/pdf", "image/jpeg", "image/png", "image/webp", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
 } as const;
 export type UploadKind = keyof typeof UPLOAD_RULES;
+
+/** Files kept in MongoDB go through one request body, which Vercel caps at 4.5 MB. */
+const MONGO_MAX_BYTES = 4 * 1024 * 1024;
+export const inMongo = () => env.fileStorage === "mongodb";
+const maxBytesFor = (kind: UploadKind) => (inMongo() ? Math.min(UPLOAD_RULES[kind].maxBytes, MONGO_MAX_BYTES) : UPLOAD_RULES[kind].maxBytes);
+
+/* ─── MongoDB (GridFS) ──────────────────────────────────────────────────────── */
+
+const ready = new Set<string>();
+async function grid(bucket: Bucket): Promise<GridFSBucket> {
+  const db = await mdb();
+  if (!ready.has(bucket)) {
+    // One file per path: a second upload to the same path is refused, as on disk.
+    await db.collection(`${bucket}.files`).createIndex({ filename: 1 }, { unique: true }).catch(() => {});
+    ready.add(bucket);
+  }
+  return new GridFSBucket(db, { bucketName: bucket });
+}
+
+export interface StoredFile {
+  size: number;
+  modified: Date;
+  /** The bytes from start to end (inclusive), or the whole file. */
+  stream: (start?: number, end?: number) => ReadableStream;
+}
+
+/** A stored file's size and a way to read it, or null when there's none. */
+export async function openStored(bucket: Bucket, path: string): Promise<StoredFile | null> {
+  const full = diskPath(bucket, path);
+  if (!full) return null;
+  if (!inMongo()) {
+    const info = await stat(full).catch(() => null);
+    if (!info?.isFile()) return null;
+    return {
+      size: info.size,
+      modified: info.mtime,
+      stream: (start, end) => Readable.toWeb(createReadStream(full, start === undefined ? {} : { start, end })) as ReadableStream,
+    };
+  }
+  const g = await grid(bucket);
+  const doc = await g.find({ filename: path }).limit(1).next();
+  if (!doc) return null;
+  return {
+    size: doc.length,
+    modified: doc.uploadDate,
+    // GridFS ends are exclusive.
+    stream: (start, end) => Readable.toWeb(g.openDownloadStream(doc._id, start === undefined ? {} : { start, end: (end ?? doc.length - 1) + 1 })) as ReadableStream,
+  };
+}
 
 const EXT: Record<string, string> = {
   "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov",
@@ -72,6 +126,18 @@ export function isOwnPrivatePath(path: string, userId: string): boolean {
 export async function writeFileOnce(bucket: Bucket, path: string, bytes: Uint8Array): Promise<void> {
   const full = diskPath(bucket, path);
   if (!full) throw new Error("Bad file path.");
+  if (inMongo()) {
+    const g = await grid(bucket);
+    if (await g.find({ filename: path }).limit(1).hasNext()) throw Object.assign(new Error("File exists."), { code: "EEXIST" });
+    const type = TYPE_BY_EXT[path.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
+    await new Promise<void>((resolve, reject) => {
+      const up = g.openUploadStream(path, { metadata: { contentType: type } });
+      up.once("finish", () => resolve());
+      up.once("error", (e: Error & { code?: unknown }) => reject(e.code === 11000 ? Object.assign(new Error("File exists."), { code: "EEXIST" }) : e));
+      up.end(Buffer.from(bytes));
+    });
+    return;
+  }
   await mkdir(dirname(full), { recursive: true });
   const fh = await open(full, "wx");
   try {
@@ -83,6 +149,7 @@ export async function writeFileOnce(bucket: Bucket, path: string, bytes: Uint8Ar
 
 export async function fileExists(bucket: Bucket, path: string): Promise<boolean> {
   const full = diskPath(bucket, path);
+  if (full && inMongo()) return (await grid(bucket)).find({ filename: path }).limit(1).hasNext();
   return !!full && (await stat(full).then((s) => s.isFile(), () => false));
 }
 
@@ -90,12 +157,20 @@ export async function fileExists(bucket: Bucket, path: string): Promise<boolean>
 export async function readPrivateBytes(path: string): Promise<Buffer> {
   const full = diskPath(PRIVATE_BUCKET, path);
   if (!full) throw new Error("Bad file path.");
+  if (inMongo()) {
+    const file = await openStored(PRIVATE_BUCKET, path);
+    if (!file) throw new Error("No such file.");
+    return Buffer.from(await new Response(file.stream()).arrayBuffer());
+  }
   return readFile(full);
 }
 
 export async function removeFile(bucket: Bucket, path: string): Promise<void> {
   const full = diskPath(bucket, path);
-  if (full) await rm(full, { force: true });
+  if (!full) return;
+  if (!inMongo()) return void (await rm(full, { force: true }));
+  const g = await grid(bucket);
+  for (const doc of await g.find({ filename: path }).toArray()) await g.delete(doc._id).catch(() => {});
 }
 
 /* ─── Signed links ──────────────────────────────────────────────────────────── */
@@ -166,10 +241,13 @@ export async function signedUpload(kind: UploadKind, userId: string, file: { nam
     throw new UploadError(kind === "video" ? "Upload an MP4, WebM or MOV video." : kind === "messages" || kind === "homework" || kind === "disputes" ? "Attach a PDF, image (PNG, JPG, WebP), Word (.docx) or text file." : "That file type isn't supported.");
   }
   if (!Number.isFinite(file.size) || file.size <= 0) throw new UploadError("That file is empty.");
-  if (file.size > rule.maxBytes) throw new UploadError(`Files must be ${Math.round(rule.maxBytes / 1024 / 1024)} MB or smaller.`);
+  const max = maxBytesFor(kind);
+  if (file.size > max) {
+    throw new UploadError(kind === "video" ? `Videos must be ${Math.round(max / 1024 / 1024)} MB or smaller here. Paste a YouTube or Vimeo link instead.` : `Files must be ${Math.round(max / 1024 / 1024)} MB or smaller.`);
+  }
   const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "file";
   const path = `${rule.folder}/${userId}/${stamp()}-${base}.${EXT[file.type]}`;
-  const token = signToken({ b: rule.bucket, p: path, t: file.type, max: rule.maxBytes, exp: Date.now() + 2 * 3600_000 } satisfies UploadGrant);
+  const token = signToken({ b: rule.bucket, p: path, t: file.type, max, exp: Date.now() + 2 * 3600_000 } satisfies UploadGrant);
   return { bucket: rule.bucket, path, token, publicUrl: rule.bucket === PUBLIC_BUCKET ? publicUrl(path) : null };
 }
 

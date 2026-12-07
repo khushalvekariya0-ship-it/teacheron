@@ -11,6 +11,11 @@ export const env = {
   mongoDb: process.env.MONGODB_DB || "teacheron",
   /** Folder for uploaded files (photos, videos, documents). Relative paths are from the project folder. */
   uploadDir: process.env.UPLOAD_DIR || "uploads",
+  /**
+   * Where uploaded files are kept: "disk" (UPLOAD_DIR, for a VPS) or "mongodb" (GridFS in the same database,
+   * for hosts without a lasting disk). Defaults to mongodb on Vercel, disk everywhere else.
+   */
+  fileStorage: (process.env.FILE_STORAGE === "mongodb" || process.env.FILE_STORAGE === "disk" ? process.env.FILE_STORAGE : process.env.VERCEL ? "mongodb" : "disk") as "disk" | "mongodb",
   /** SECRET — signs short-lived upload and download links. At least 32 random characters. */
   authSecret: process.env.AUTH_SECRET ?? "",
   /** Google / Facebook / Apple sign-in. A provider's button shows only when its settings are filled in. SECRETS: server only. */

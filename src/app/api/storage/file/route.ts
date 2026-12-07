@@ -1,4 +1,4 @@
-import { diskPath, PRIVATE_BUCKET, readToken, type DownloadGrant } from "@/server/media";
+import { PRIVATE_BUCKET, readToken, type DownloadGrant } from "@/server/media";
 import { sendFile } from "@/server/serve-file";
 
 /*
@@ -11,10 +11,8 @@ async function serve(request: Request) {
   const url = new URL(request.url);
   const grant = readToken<DownloadGrant>(url.searchParams.get("token") ?? "");
   if (!grant) return new Response("This link has expired. Open the file again from the site.", { status: 403 });
-  const full = diskPath(PRIVATE_BUCKET, grant.p);
-  if (!full) return new Response("Not found", { status: 404 });
   const download = url.searchParams.get("download");
-  return sendFile(request, full, { cache: "private, no-store", download: download ? download.slice(0, 120) : undefined });
+  return sendFile(request, PRIVATE_BUCKET, grant.p, { cache: "private, no-store", download: download ? download.slice(0, 120) : undefined });
 }
 
 export const GET = serve;
