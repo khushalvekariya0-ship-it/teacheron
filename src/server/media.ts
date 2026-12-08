@@ -66,12 +66,12 @@ export async function openStored(bucket: Bucket, path: string): Promise<StoredFi
   const full = diskPath(bucket, path);
   if (!full) return null;
   if (!inMongo()) {
-    const info = await stat(full).catch(() => null);
+    const info = await stat(/*turbopackIgnore: true*/ full).catch(() => null);
     if (!info?.isFile()) return null;
     return {
       size: info.size,
       modified: info.mtime,
-      stream: (start, end) => Readable.toWeb(createReadStream(full, start === undefined ? {} : { start, end })) as ReadableStream,
+      stream: (start, end) => Readable.toWeb(createReadStream(/*turbopackIgnore: true*/ full, start === undefined ? {} : { start, end })) as ReadableStream,
     };
   }
   const g = await grid(bucket);
@@ -139,7 +139,7 @@ export async function writeFileOnce(bucket: Bucket, path: string, bytes: Uint8Ar
     return;
   }
   await mkdir(dirname(full), { recursive: true });
-  const fh = await open(full, "wx");
+  const fh = await open(/*turbopackIgnore: true*/ full, "wx");
   try {
     await fh.writeFile(bytes);
   } finally {
@@ -150,7 +150,7 @@ export async function writeFileOnce(bucket: Bucket, path: string, bytes: Uint8Ar
 export async function fileExists(bucket: Bucket, path: string): Promise<boolean> {
   const full = diskPath(bucket, path);
   if (full && inMongo()) return (await grid(bucket)).find({ filename: path }).limit(1).hasNext();
-  return !!full && (await stat(full).then((s) => s.isFile(), () => false));
+  return !!full && (await stat(/*turbopackIgnore: true*/ full).then((s) => s.isFile(), () => false));
 }
 
 /** A private file's bytes (for the server's own checks, e.g. src/server/scan.ts). */
@@ -162,7 +162,7 @@ export async function readPrivateBytes(path: string): Promise<Buffer> {
     if (!file) throw new Error("No such file.");
     return Buffer.from(await new Response(file.stream()).arrayBuffer());
   }
-  return readFile(full);
+  return readFile(/*turbopackIgnore: true*/ full);
 }
 
 export async function removeFile(bucket: Bucket, path: string): Promise<void> {
