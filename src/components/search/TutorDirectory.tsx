@@ -16,6 +16,7 @@ import { FilterPanel, applyPatch } from "./FilterPanel";
 import { SaveSearchButton } from "./SaveSearchButton";
 import { SortControl } from "./SortControl";
 import { FilterBar } from "./FilterBar";
+import { HeroSearch } from "./HeroSearch";
 import { SchedulePreview } from "./SchedulePreview";
 import { clearedSearch, filterCount } from "./filters";
 
@@ -238,6 +239,9 @@ export function TutorDirectory() {
           ))}
         </ul>
       </header>
+
+      {/* ── What and where: subject suggestions from the whole catalog, plus a place ── */}
+      <HeroSearch value={params} onChange={update} />
 
       {/* ── Desktop filter bar ── */}
       <div className="mt-8 hidden lg:block">

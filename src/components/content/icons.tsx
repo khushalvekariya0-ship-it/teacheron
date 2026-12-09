@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Blocks, BookOpen, Brain, BriefcaseBusiness, Calculator, Code, Cog, FlaskConical, Landmark, Languages, Music, PenLine, Stethoscope, Target, type LucideIcon } from "lucide-react";
+import { Blocks, BookOpen, Brain, BriefcaseBusiness, Calculator, Code, Cog, Dumbbell, FlaskConical, Footprints, Landmark, Languages, Music, Palette, PenLine, Puzzle, Stethoscope, Target, type LucideIcon } from "lucide-react";
 
 /** Same category marks as the homepage subject grid. */
 const CATEGORY_ICON: Record<string, LucideIcon> = {
@@ -10,7 +10,11 @@ const CATEGORY_ICON: Record<string, LucideIcon> = {
   languages: Languages,
   "computer-science": Code,
   "social-studies": Landmark,
-  arts: Music,
+  arts: Palette,
+  music: Music,
+  dance: Footprints,
+  fitness: Dumbbell,
+  hobbies: Puzzle,
   "learning-support": Brain,
   business: BriefcaseBusiness,
   engineering: Cog,

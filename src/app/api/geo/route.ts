@@ -12,6 +12,7 @@ import { pointOf } from "@/server/geocode";
  *   ?kind=zips&city=…&state=…            that city's postal codes, so the code can follow the city
  *   ?kind=place&code=<postal code>       the city and state of a postal code
  *   ?kind=point&q=<place>[&country=XX]   map coordinates of a place, anywhere (search "near Rajkot")
+ *   ?kind=near&lat=…&lng=…              the town at those coordinates ("Use my location")
  * Sources (free, no key): Photon (OpenStreetMap) for places; the US Census geocoder for a US street address
  * without a ZIP; Zippopotam.us for US ZIP codes and other countries' codes; India Post for Indian PIN codes.
  * `state` comes back as the 2-letter code in the US and the region's name elsewhere. Nothing is stored.
@@ -204,6 +205,27 @@ export async function GET(request: Request) {
       return json({ ok: true, point: await pointOf(q, inCountry) });
     } catch {
       return json({ ok: false, point: null }, { status: 502 });
+    }
+  }
+
+  if (kind === "near") {
+    // "Use my location": the browser's coordinates → the town's name, so the box reads "Rajkot, Gujarat, India".
+    const lat = Number(params.get("lat"));
+    const lng = Number(params.get("lng"));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return json({ ok: true, label: null });
+    const block = limited();
+    if (block) return block;
+    const key = `near:${lat.toFixed(2)},${lng.toFixed(2)}`;
+    if (cache.has(key)) return json({ ok: true, label: cache.get(key) });
+    try {
+      const res = await fetch(`https://photon.komoot.io/reverse?lang=en&lat=${lat}&lon=${lng}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(5000) });
+      if (!res.ok) throw new Error(`photon ${res.status}`);
+      const body = (await res.json()) as { features?: { properties?: PhotonProps & { country?: string } }[] };
+      const p = body.features?.[0]?.properties ?? {};
+      const parts = [p.city ?? p.district ?? p.county, p.state, p.country].filter((x, i, a): x is string => !!x && a.indexOf(x) === i);
+      return json({ ok: true, label: remember(key, parts.length ? parts.join(", ") : null) });
+    } catch {
+      return json({ ok: false, label: null }, { status: 502 });
     }
   }
 

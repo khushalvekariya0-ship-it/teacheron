@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Eye, EyeOff, MapPin, Pencil
 import type { Subject, SubjectCategory, Tutor } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useCatalog, useTutors } from "@/lib/store/hooks";
-import { MODE_LABEL, US_TIMEZONES, slugify } from "@/lib/data/catalog";
+import { MODE_LABEL, STARTER_SUBJECTS, STARTER_SUBJECT_CATEGORIES, US_TIMEZONES, slugify } from "@/lib/data/catalog";
 import { METROS, distanceMiles, type Metro } from "@/lib/data/geo";
 import { pluralize } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
@@ -121,6 +121,13 @@ function CatalogInner({ publicRoutes, tab }: { publicRoutes: string[] | null; ta
       ),
     [tutors, catalog],
   );
+  // Built-in subjects this site doesn't have yet (new ones ship with updates), matched the way loadStarterCatalog matches.
+  const missingStarter = React.useMemo(() => {
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const areas = STARTER_SUBJECT_CATEGORIES.filter((st) => !catalog.allCategories.some((x) => x.slug === st.slug || same(x.name, st.name))).length;
+    const subs = STARTER_SUBJECTS.filter((st) => !catalog.allSubjects.some((x) => x.slug === st.slug || same(x.name, st.name))).length;
+    return { areas, subjects: subs };
+  }, [catalog]);
   const addStarterList = async () => {
     const res = await loadStarter();
     if (!res.ok) return toast.error(res.error);
@@ -211,6 +218,20 @@ function CatalogInner({ publicRoutes, tab }: { publicRoutes: string[] | null; ta
             </div>
           ) : (
           <>
+          {missingStarter.areas + missingStarter.subjects > 0 && (
+            <InlineAlert
+              tone="info"
+              title={`${pluralize(missingStarter.areas + missingStarter.subjects, "subject")} from the built-in list ${missingStarter.areas + missingStarter.subjects === 1 ? "isn't" : "aren't"} on your site yet`}
+              className="mb-6"
+              action={
+                <Button size="sm" onClick={addStarterList}>
+                  <Plus aria-hidden /> Add them
+                </Button>
+              }
+            >
+              For example Yoga, Dance, Music, Chess, JEE and NEET. Nothing you already have is changed; edit, hide or delete any of them afterwards.
+            </InlineAlert>
+          )}
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <MiniStat label="Subjects" value={catalog.categories.length} hint={`${catalog.allCategories.length - catalog.categories.length} hidden`} />
             <MiniStat label="Sub-categories" value={catalog.subjects.length} hint={`${subjects.filter((s) => s.hidden).length} hidden`} />
