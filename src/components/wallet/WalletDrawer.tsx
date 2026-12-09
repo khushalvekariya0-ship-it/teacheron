@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ArrowDownLeft, ArrowUpRight, CreditCard, Lock, Plus, Smartphone, Wallet, Zap } from "lucide-react";
 import type { PayMethod, WalletTransaction } from "@/lib/types";
 import { useApp } from "@/lib/store";
+import { paymentProviderName } from "@/lib/checkout";
 import { useHydrated, useSession, useViewerCurrency, useWalletBalances } from "@/lib/store/hooks";
 import { STUDY_CREDIT_PACKS, studyPackAmount } from "@/lib/data/platform";
 import { formatDate } from "@/lib/format";
@@ -49,6 +50,7 @@ function WalletBody({ onClose }: { onClose: () => void }) {
   const allTx = useApp((s) => s.walletTransactions);
   const payOnline = useApp((s) => s.payOnline);
   const paymentsEnabled = useApp((s) => s.config.paymentsEnabled);
+  const provider = useApp((s) => s.config.paymentProvider);
   const [packId, setPackId] = React.useState<string>(STUDY_CREDIT_PACKS[1].id);
   const [method, setMethod] = React.useState<TopUpMethod>("card");
   const [paying, setPaying] = React.useState(false);
@@ -59,8 +61,8 @@ function WalletBody({ onClose }: { onClose: () => void }) {
   const balance = balances.find((x) => x.currency === currency)?.amount ?? 0;
   const otherBalances = balances.filter((x) => x.currency !== currency && x.amount !== 0);
   const amount = studyPackAmount(packId, currency) ?? 0;
-  // UPI is for payments in rupees; everywhere else credits are paid by card.
-  const upiAllowed = currency === "INR";
+  // UPI is for payments in rupees through Razorpay; everywhere else credits are paid by card.
+  const upiAllowed = currency === "INR" && provider === "razorpay";
   const payWith: TopUpMethod = upiAllowed ? method : "card";
 
   if (!hydrated) {
@@ -101,7 +103,7 @@ function WalletBody({ onClose }: { onClose: () => void }) {
     if (paying || !paymentsEnabled) return;
     setPaying(true);
     setPayNote(null);
-    // Razorpay's window takes the payment; the server checks it and adds the credits.
+    // The payment provider's window takes the payment; the server checks it and adds the credits.
     const res = await payOnline("study_credits", { packId, method: payWith });
     setPaying(false);
     if (!res.ok) {
@@ -166,7 +168,7 @@ function WalletBody({ onClose }: { onClose: () => void }) {
             value={payWith}
             onValueChange={setMethod}
             options={[
-              { value: "card", label: "Card", icon: <CreditCard />, description: paymentsEnabled ? "Visa, Mastercard, RuPay, Amex and more" : "Not available yet — online payments are being set up", disabled: !paymentsEnabled },
+              { value: "card", label: "Card", icon: <CreditCard />, description: paymentsEnabled ? (provider === "stripe" ? "Visa, Mastercard, Amex, Apple Pay, Google Pay and more" : "Visa, Mastercard, RuPay, Amex and more") : "Not available yet — online payments are being set up", disabled: !paymentsEnabled },
               ...(upiAllowed
                 ? [{ value: "upi" as const, label: "UPI", icon: <Smartphone />, description: paymentsEnabled ? "Google Pay, PhonePe, Paytm or any UPI app" : "Not available yet — online payments are being set up", disabled: !paymentsEnabled }]
                 : []),
@@ -207,7 +209,7 @@ function WalletBody({ onClose }: { onClose: () => void }) {
           </p>
         )}
         <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-[12.5px] text-muted">
-          <Lock className="size-3.5" aria-hidden /> {paymentsEnabled ? "Paid securely with Razorpay." : "Card and UPI payments aren't available yet."} Credits are worth their full value.
+          <Lock className="size-3.5" aria-hidden /> {paymentsEnabled ? `Paid securely with ${paymentProviderName(provider)}.` : "Card and UPI payments aren't available yet."} Credits are worth their full value.
         </p>
       </div>
     </div>

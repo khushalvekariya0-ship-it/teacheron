@@ -1131,7 +1131,7 @@ export function BecomeTutor() {
     {
       icon: CreditCard,
       title: "Get paid securely",
-      body: "Families pay through Razorpay (UPI or card), and your earnings are paid to your bank account.",
+      body: "Families pay by card through Stripe, and your earnings are paid to your bank account.",
     },
   ];
   return (

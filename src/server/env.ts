@@ -5,6 +5,18 @@ import "server-only";
  * provider's settings in production). Nothing here is sent to the browser: only NEXT_PUBLIC_* values
  * ever reach client code, and secrets (the database URL, AUTH_SECRET, provider secrets) are never NEXT_PUBLIC.
  */
+
+import type { PaymentProvider } from "@/lib/types";
+
+export type { PaymentProvider };
+
+function paymentProviderFromEnv(): PaymentProvider | null {
+  if (process.env.PAYMENTS_DISABLED === "1") return null;
+  if (process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PUBLISHABLE_KEY) return "stripe";
+  if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) return "razorpay";
+  return null;
+}
+
 export const env = {
   /** MongoDB connection string. Transactions need a replica set, e.g. mongodb://127.0.0.1:27017/?replicaSet=rs0 */
   mongoUri: process.env.MONGODB_URI ?? "",
@@ -51,10 +63,21 @@ export const env = {
   razorpayApiUrl: (process.env.RAZORPAY_API_URL || "https://api.razorpay.com").replace(/\/$/, ""),
   razorpayCheckoutUrl: process.env.RAZORPAY_CHECKOUT_URL || "https://checkout.razorpay.com/v1/checkout.js",
   /**
-   * Card / UPI payments are taken once Razorpay's key id and secret are set; until then they're refused.
-   * PAYMENTS_DISABLED=1 switches them off without removing the keys (an emergency off switch).
+   * Stripe (cards, Apple Pay, Google Pay, Link). The publishable key is public (the payment form needs it);
+   * the secret key and webhook secret never leave the server. Test keys start with sk_test_ / pk_test_.
    */
-  paymentsEnabled: !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) && process.env.PAYMENTS_DISABLED !== "1",
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY ?? "",
+  stripePublishableKey: process.env.STRIPE_PUBLISHABLE_KEY ?? "",
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET ?? "",
+  /** Only changed for local testing. */
+  stripeApiUrl: (process.env.STRIPE_API_URL || "https://api.stripe.com").replace(/\/$/, ""),
+  /**
+   * Which service takes card payments: Stripe when its keys are set, otherwise Razorpay when its keys are
+   * set, otherwise none (payments are refused). PAYMENTS_DISABLED=1 switches them off without removing the
+   * keys (an emergency off switch).
+   */
+  paymentProvider: paymentProviderFromEnv(),
+  paymentsEnabled: paymentProviderFromEnv() !== null,
   /** Live classroom media server (LiveKit Cloud or self-hosted). The key and secret never leave the server. */
   livekitKey: process.env.LIVEKIT_API_KEY ?? "",
   livekitSecret: process.env.LIVEKIT_API_SECRET ?? "",

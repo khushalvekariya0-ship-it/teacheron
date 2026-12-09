@@ -52,7 +52,7 @@ const FAMILY_COLUMNS: { icon: LucideIcon; price: string; title: string; caption:
 
 const PAY_STEPS = [
   { title: "See the total first", body: "The price and the cancellation policy are shown before you confirm." },
-  { title: "Pay securely", body: "Payments are processed by Razorpay (UPI, cards, netbanking): card and UPI details never touch our servers." },
+  { title: "Pay securely", body: "Payments are processed by Stripe (cards, Apple Pay, Google Pay): card details never touch our servers." },
   { title: "Charged when it's confirmed", body: "With a booking request, your card is held and charged once the tutor accepts." },
 ];
 

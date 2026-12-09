@@ -5,6 +5,9 @@
  */
 import type { Currency } from "./money";
 
+/** The service that took a card / UPI payment. */
+export type PaymentProvider = "stripe" | "razorpay";
+
 export type { Currency };
 export type ID = string;
 export type Cents = number;
@@ -617,8 +620,8 @@ export interface Payment {
   description: string;
   createdAt: ISODate;
   method: string; // "Visa •••• 4242"
-  /** Set for card / UPI payments taken through Razorpay (refund rows carry the refund id too). */
-  provider?: "razorpay";
+  /** Set for card / UPI payments taken through Stripe or Razorpay (refund rows carry the refund id too). */
+  provider?: PaymentProvider;
   providerPaymentId?: string;
   providerOrderId?: string;
   providerRefundId?: string;

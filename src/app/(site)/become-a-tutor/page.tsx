@@ -188,7 +188,7 @@ function TutorWhy() {
         </ToolTile>
 
         {/* Payouts */}
-        <ToolTile icon={<ShieldCheck />} title="Get paid securely" body="Families pay through Razorpay (UPI or card) when they book. Earnings from completed lessons are paid out to your bank account.">
+        <ToolTile icon={<ShieldCheck />} title="Get paid securely" body="Families pay by card through Stripe when they book. Earnings from completed lessons are paid out to your bank account.">
           <div className="flex items-center gap-2 rounded-xl border border-line bg-page px-3.5 py-3 text-[13px] text-ink-2">
             <span className="font-semibold text-ink">Booked</span>
             <ArrowRight className="size-3.5 text-muted" />

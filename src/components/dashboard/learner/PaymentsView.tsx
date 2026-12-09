@@ -22,12 +22,13 @@ import { formatMoney, formatSums, type Currency } from "@/lib/money";
 import { subjectName } from "@/lib/data/catalog";
 import { SITE } from "@/lib/site";
 import { tutorFullName, useTutorMap } from "@/components/dashboard/shared/hooks";
+import { paymentProviderName } from "@/lib/checkout";
 
 type Tone = "neutral" | "success" | "warning" | "danger";
 
 function statusMeta(p: Payment): { label: string; tone: Tone } {
-  // A Razorpay refund without a refund id hasn't been confirmed by Razorpay yet (it's retried automatically).
-  if (p.amountCents < 0) return p.provider === "razorpay" && !p.providerRefundId ? { label: "Refund on its way", tone: "warning" } : { label: "Refund", tone: "neutral" };
+  // A card / UPI refund without a refund id hasn't been confirmed by the payment provider yet (it's retried automatically).
+  if (p.amountCents < 0) return !!p.provider && !p.providerRefundId ? { label: "Refund on its way", tone: "warning" } : { label: "Refund", tone: "neutral" };
   switch (p.status) {
     case "succeeded":
       return { label: "Paid", tone: "success" };
@@ -298,7 +299,7 @@ function ReceiptDialog({ payment, booking, tutorMap, tz, me, onClose }: { paymen
           ]
         : []),
       `Payment method: ${payment.method}`,
-      ...(payment.providerPaymentId ? [`Razorpay payment ID: ${payment.providerPaymentId}`] : []),
+      ...(payment.providerPaymentId ? [`${paymentProviderName(payment.provider) || "Payment"} payment ID: ${payment.providerPaymentId}`] : []),
       `Status: ${meta?.label}`,
       "",
       `Amount: ${signedAmount(payment.amountCents, payment.currency)} ${payment.currency}`,
@@ -338,7 +339,7 @@ function ReceiptDialog({ payment, booking, tutorMap, tz, me, onClose }: { paymen
               )}
               <DetailRow label="Payment method">{payment.method}</DetailRow>
               {payment.providerPaymentId && (
-                <DetailRow label="Razorpay payment ID">
+                <DetailRow label={`${paymentProviderName(payment.provider) || "Payment"} payment ID`}>
                   <span className="font-mono text-[12.5px]">{payment.providerPaymentId}</span>
                 </DetailRow>
               )}

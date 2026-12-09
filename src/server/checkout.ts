@@ -7,27 +7,38 @@ import type { AppNotification, User } from "@/lib/types";
 import { db, nowIso } from "./db";
 import { runAction } from "./engine";
 import { loadPricing } from "./pricing";
-import { checkoutScriptUrl, createOrder, fetchPayment, methodLabel, razorpayKeyId, razorpayReady, refundPayment, validPaymentSignature } from "./razorpay";
+import { env, type PaymentProvider } from "./env";
+import { checkoutScriptUrl, createOrder, fetchPayment, methodLabel, razorpayKeyId, refundPayment, validPaymentSignature } from "./razorpay";
+import { cancelPaymentIntent, createCheckoutSession, createRefund, fetchCheckoutSession, stripeMethodLabel, stripePublishableKey, type StripePaymentIntent } from "./stripe";
 
 /*
- * Paying on the site through Razorpay Checkout (see ./razorpay.ts):
+ * Paying on the site through Stripe's embedded Checkout (./stripe.ts) or Razorpay Checkout (./razorpay.ts),
+ * whichever is connected (Stripe first; see env.paymentProvider):
  *
  *   startCheckout  the server works out the exact amount itself (a lesson: every booking check and the price,
- *                  in the tutor's currency; credits and plans: the listed price) and creates a Razorpay order for
- *                  it. Lesson requests hold the money (manual capture) until the tutor accepts. The order and
- *                  what it pays for are kept in payment_orders.
- *   finishCheckout runs once per order, from the browser (with Checkout's signature) or Razorpay's webhook,
- *                  whichever comes first. It checks the payment with Razorpay (right order, amount, currency;
- *                  held or taken), then does what was paid for with that checked payment. If that fails (the
- *                  time was just taken…), a taken payment is refunded at once and a held one is released.
+ *                  in the tutor's currency; credits and plans: the listed price) and creates the provider's
+ *                  order for it (a Stripe Checkout Session, or a Razorpay order). Lesson requests hold the money
+ *                  (manual capture) until the tutor accepts. The order and what it pays for are kept in
+ *                  payment_orders.
+ *   finishCheckout runs once per order, from the browser or the provider's webhook, whichever comes first.
+ *                  It checks the payment with the provider itself (right order, amount, currency; held or
+ *                  taken), then does what was paid for with that checked payment. If that fails (the time was
+ *                  just taken…), a taken payment is refunded at once and a held one is released.
  */
 
 export type CheckoutKind = "booking" | "booking_retry" | "study_credits" | "lead_credits" | "plan";
 export const CHECKOUT_KINDS: CheckoutKind[] = ["booking", "booking_retry", "study_credits", "lead_credits", "plan"];
 
+/** Stripe's Checkout Session ids (the order id of a Stripe payment). */
+export const isStripeSessionId = (id: string) => /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(id);
+
 export interface CheckoutOrder {
+  provider: PaymentProvider;
   orderId: string;
+  /** Razorpay's key id, or Stripe's publishable key. */
   keyId: string;
+  /** Stripe only: the Checkout Session's client secret, for the payment form in the page. */
+  clientSecret?: string;
   amount: number;
   currency: Currency;
   description: string;
@@ -86,23 +97,56 @@ async function planFor(me: User, kind: CheckoutKind, payload: Record<string, unk
   return ok({ amount: price.amount, currency: price.currency, hold: false, description: `${plan.name} plan, one month`, payload: { plan: plan.id } });
 }
 
-/** Creates the Razorpay order for something the person wants to pay for; `free` when nothing is owed. */
+/** Creates the provider's order for something the person wants to pay for; `free` when nothing is owed. */
 export async function startCheckout(me: User, kind: CheckoutKind, payload: Record<string, unknown>): Promise<Result<CheckoutOrder | { free: true }>> {
-  if (!razorpayReady()) return fail("Card and UPI payments aren't switched on yet.");
+  const provider = env.paymentProvider;
+  if (!provider) return fail("Card payments aren't switched on yet.");
   const plan = await planFor(me, kind, payload);
   if (!plan.ok) return plan;
   if (!plan.data) return ok({ free: true });
   const p = plan.data;
   if (p.amount < 100) return fail("This amount is too small to pay online.");
+  const name = `${me.firstName} ${me.lastName}`.trim();
+  const save = async (orderId: string) => {
+    const now = nowIso();
+    await (await db()).insertOne("payment_orders", {
+      _id: orderId, id: orderId, provider, user_id: me.id, kind, amount: p.amount, currency: p.currency, payload: p.payload,
+      status: "created", payment_id: null, result_id: null, error: null, created_at: now, updated_at: now,
+    });
+    console.info("[checkout] order", orderId.slice(0, 12), provider, kind, p.amount, p.currency, p.hold ? "held" : "taken at payment");
+  };
+
+  if (provider === "stripe") {
+    // app=tutorlink: a Stripe account shared with another site can tell these payments (and their webhook
+    // events) apart from its own.
+    const session = await createCheckoutSession({ amount: p.amount, currency: p.currency, description: p.description, email: me.email, userId: me.id, metadata: { app: "tutorlink", kind, account: me.id }, hold: p.hold });
+    if (!session.client_secret) return fail("The payment form couldn't be prepared. Please try again.");
+    await save(session.id);
+    return ok({ provider, orderId: session.id, keyId: stripePublishableKey(), clientSecret: session.client_secret, amount: p.amount, currency: p.currency, description: p.description, checkoutUrl: "https://js.stripe.com/v3/", name, email: me.email });
+  }
+
   const order = await createOrder({ amount: p.amount, currency: p.currency, receipt: `${kind}-${Date.now().toString(36)}`, notes: { kind, account: me.id }, hold: p.hold });
-  const now = nowIso();
-  await (await db()).insertOne("payment_orders", {
-    _id: order.id, id: order.id, user_id: me.id, kind, amount: p.amount, currency: p.currency, payload: p.payload,
-    status: "created", payment_id: null, result_id: null, error: null, created_at: now, updated_at: now,
-  });
-  console.info("[checkout] order", order.id.slice(0, 12), kind, p.amount, p.currency, p.hold ? "held" : "taken at payment");
+  await save(order.id);
   const method = payload.payWith === "upi" || payload.method === "upi" ? "upi" : payload.payWith === "card" || payload.method === "card" ? "card" : undefined;
-  return ok({ orderId: order.id, keyId: razorpayKeyId(), amount: p.amount, currency: p.currency, description: p.description, checkoutUrl: checkoutScriptUrl(), name: `${me.firstName} ${me.lastName}`.trim(), email: me.email, method });
+  return ok({ provider, orderId: order.id, keyId: razorpayKeyId(), amount: p.amount, currency: p.currency, description: p.description, checkoutUrl: checkoutScriptUrl(), name, email: me.email, method });
+}
+
+/** The provider's own record of an order's payment: whether it can be used, and the checked payment if so. */
+async function checkPayment(provider: PaymentProvider, orderId: string, paymentId: string, amount: number, currency: string): Promise<{ payment: VerifiedPayment | null; declined: boolean; seen: string }> {
+  if (provider === "stripe") {
+    const s = await fetchCheckoutSession(orderId).catch(() => null);
+    const pi = s && s.payment_intent && typeof s.payment_intent === "object" ? (s.payment_intent as StripePaymentIntent) : null;
+    const seen = `${s?.status ?? "?"}/${pi?.status ?? "?"} ${pi?.amount ?? ""} ${pi?.currency ?? ""}`;
+    const usable =
+      !!pi && s!.status === "complete" && (!paymentId || pi.id === paymentId) && pi.amount === amount && pi.currency === currency.toLowerCase() && (pi.status === "requires_capture" || pi.status === "succeeded");
+    if (!usable) return { payment: null, declined: pi?.status === "canceled" || s?.status === "expired", seen };
+    return { payment: { provider, paymentId: pi.id, orderId, amount: pi.amount, currency: asCurrency(currency), captured: pi.status === "succeeded", method: stripeMethodLabel(pi.latest_charge) }, declined: false, seen };
+  }
+  const p = await fetchPayment(paymentId).catch(() => null);
+  const seen = `${p?.status ?? "?"} ${p?.amount ?? ""} ${p?.currency ?? ""}`;
+  const usable = !!p && p.order_id === orderId && p.amount === amount && p.currency === currency && (p.status === "authorized" || p.status === "captured");
+  if (!usable) return { payment: null, declined: p?.status === "failed", seen };
+  return { payment: { provider, paymentId, orderId, amount: p.amount, currency: asCurrency(p.currency), captured: p.status === "captured", method: methodLabel(p) }, declined: false, seen };
 }
 
 /** What an action returned that identifies the result (a booking, a credit top-up…). */
@@ -110,28 +154,31 @@ const resultIdOf = (data: unknown) => (data && typeof data === "object" && "id" 
 
 /**
  * Does what an order paid for, once. `userId` (from the browser) must own the order; the webhook passes none.
- * `signature` is Checkout's, checked here; the webhook's own signature is checked by its route.
+ * Razorpay: `paymentId` and Checkout's `signature` come from the browser (the signature is checked here; the
+ * webhook's own signature is checked by its route). Stripe: the order id (the Checkout Session) is enough,
+ * because the payment is read from Stripe itself; `paymentId` may be empty.
  */
 export async function finishCheckout(
   orderId: string,
   paymentId: string,
   opts: { userId?: string; signature?: string; onNotified?: (list: AppNotification[]) => void },
 ): Promise<Result<{ kind: CheckoutKind; resultId: string | null }>> {
-  if (opts.signature !== undefined && !validPaymentSignature(orderId, paymentId, opts.signature)) return fail("We couldn't confirm that payment. If money left your account, it will be returned automatically.");
+  const stripe = isStripeSessionId(orderId);
+  if (!stripe && opts.signature !== undefined && !validPaymentSignature(orderId, paymentId, opts.signature)) return fail("We couldn't confirm that payment. If money left your account, it will be returned automatically.");
   const d = await db();
   // Only one caller can move the order from "created" to "processing" (the status is part of the filter).
   const claimed = await d.findOneAndUpdate(
     "payment_orders",
     { id: orderId, status: "created", ...(opts.userId ? { user_id: opts.userId } : {}) },
-    { $set: { status: "processing", payment_id: paymentId, updated_at: nowIso() } },
+    { $set: { status: "processing", payment_id: paymentId || null, updated_at: nowIso() } },
   );
   if (!claimed) {
-    // Already handled (Razorpay's webhook or a double click got there first), or not this person's order.
+    // Already handled (the provider's webhook or a double click got there first), or not this person's order.
     // If the other one is still working on it, wait a little for its result rather than answering "not yet".
     for (let i = 0; i < 24; i++) {
       const row = await d.findOne("payment_orders", { id: orderId }, { projection: { user_id: 1, kind: 1, status: 1, payment_id: 1, result_id: 1, error: 1 } });
       if (!row || (opts.userId && row.user_id !== opts.userId)) return fail("Payment not found.");
-      if (row.status === "done" && row.payment_id === paymentId) return ok({ kind: row.kind as CheckoutKind, resultId: row.result_id ? String(row.result_id) : null });
+      if (row.status === "done" && (!paymentId || row.payment_id === paymentId)) return ok({ kind: row.kind as CheckoutKind, resultId: row.result_id ? String(row.result_id) : null });
       if (row.status === "failed") return fail(String(row.error ?? "That payment couldn't be used."));
       if (row.status !== "processing") break;
       await new Promise((r) => setTimeout(r, 500));
@@ -142,15 +189,15 @@ export async function finishCheckout(
   const done = async (status: "done" | "failed", resultId: string | null, error?: string) =>
     d.updateOne("payment_orders", { id: orderId }, { $set: { status, result_id: resultId, error: error ?? null, updated_at: nowIso() } });
 
-  const p = await fetchPayment(paymentId).catch(() => null);
-  const usable = !!p && p.order_id === orderId && p.amount === Number(claimed.amount) && p.currency === claimed.currency && (p.status === "authorized" || p.status === "captured");
-  if (!p || !usable) {
-    // Let a later confirmation (or the webhook) try again if Razorpay just hadn't recorded it yet.
+  const provider: PaymentProvider = claimed.provider === "stripe" || stripe ? "stripe" : "razorpay";
+  const { payment, declined, seen } = await checkPayment(provider, orderId, paymentId, Number(claimed.amount), String(claimed.currency));
+  if (!payment) {
+    // Let a later confirmation (or the webhook) try again if the provider just hadn't recorded it yet.
     await d.updateOne("payment_orders", { id: orderId, status: "processing" }, { $set: { status: "created", payment_id: null, updated_at: nowIso() } });
-    console.error("[checkout] payment didn't match its order", orderId.slice(0, 12), p?.status, p?.amount, p?.currency);
-    return fail(p?.status === "failed" ? "The payment didn't go through. Nothing was charged." : "We couldn't confirm that payment yet. If money left your account, it will be returned automatically.");
+    console.error("[checkout] payment didn't match its order", orderId.slice(0, 12), provider, seen);
+    return fail(declined ? "The payment didn't go through. Nothing was charged." : "We couldn't confirm that payment yet. If money left your account, it will be returned automatically.");
   }
-  const payment: VerifiedPayment = { provider: "razorpay", paymentId, orderId, amount: p.amount, currency: asCurrency(p.currency), captured: p.status === "captured", method: methodLabel(p) };
+  if (payment.paymentId !== paymentId) await d.updateOne("payment_orders", { id: orderId }, { $set: { payment_id: payment.paymentId } });
   const payload = (claimed.payload ?? {}) as Record<string, unknown>;
   const actor = { userId: String(claimed.user_id) };
   const ctx = { payment };
@@ -171,9 +218,14 @@ export async function finishCheckout(
   }
   // It couldn't be used (the time was just taken, a code ran out…): give the money back straight away.
   let after = "Your payment wasn't taken: the hold is released automatically.";
+  if (!payment.captured && provider === "stripe") {
+    // Release the card hold now rather than in about 7 days.
+    await cancelPaymentIntent(payment.paymentId).catch((e) => console.error("[checkout] couldn't release an unused hold", orderId.slice(0, 12), (e as Error).message));
+  }
   if (payment.captured) {
     try {
-      await refundPayment(paymentId, p.amount, { order: orderId, reason: "could not complete" });
+      if (provider === "stripe") await createRefund(payment.paymentId, payment.amount, { order: orderId, reason: "could not complete" });
+      else await refundPayment(payment.paymentId, payment.amount, { order: orderId, reason: "could not complete" });
       after = "Your payment has been refunded.";
     } catch (e) {
       console.error("[checkout] couldn't refund an unused payment", orderId.slice(0, 12), (e as Error).message);

@@ -2,11 +2,13 @@ import "server-only";
 import type { ProviderOp } from "@/lib/domain/actions";
 import { ago, db } from "./db";
 import { capturePayment, fetchPayment, listRefunds, RazorpayError, refundPayment } from "./razorpay";
+import { capturePaymentIntent, createRefund, fetchPaymentIntent, listRefunds as listStripeRefunds, StripeError } from "./stripe";
 
 /*
- * The Razorpay calls a saved action asked for (see ProviderOp in src/lib/domain/actions.ts). They run once,
+ * The Stripe / Razorpay calls a saved action asked for (see ProviderOp in src/lib/domain/actions.ts). They run once,
  * AFTER the change is saved, never inside the database transaction (which can be retried): so a refund is
- * never sent twice, and a slow payment service never holds database locks.
+ * never sent twice, and a slow payment service never holds database locks. Which service a payment went
+ * through shows in its id: Stripe's PaymentIntents start with pi_, Razorpay's payments with pay_.
  *
  *   capture: take a held payment (the tutor accepted, or an instant booking). If Razorpay refuses (the hold
  *            ran out, the bank declined), the caller marks the lesson "payment failed".
@@ -33,16 +35,27 @@ export async function performProviderOps(ops: ProviderOp[]): Promise<{ failedCap
   return { failedCaptures };
 }
 
+/** Stripe's PaymentIntent ids; everything else is a Razorpay payment id. */
+const isStripePayment = (paymentId: string) => paymentId.startsWith("pi_");
+
 async function captureOnce(paymentId: string, amount: number, currency: ProviderOp["currency"]): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const stripe = isStripePayment(paymentId);
   try {
-    await capturePayment(paymentId, amount, currency);
+    if (stripe) await capturePaymentIntent(paymentId, amount);
+    else await capturePayment(paymentId, amount, currency);
     return { ok: true };
   } catch (e) {
     // Already taken (a repeated call) counts as done.
+    const status = e instanceof RazorpayError || e instanceof StripeError ? e.status : 0;
+    console.error("[payments] capture failed", paymentId.slice(0, 8), status, (e as Error).message);
+    if (stripe) {
+      const pi = await fetchPaymentIntent(paymentId).catch(() => null);
+      if (pi?.status === "succeeded") return { ok: true };
+      if (status >= 500 || status === 0) return { ok: false, reason: "The payment service didn't answer, so the payment couldn't be taken" };
+      return { ok: false, reason: pi?.status === "canceled" ? "The payment hold ran out before the lesson was accepted" : "The bank declined the payment" };
+    }
     const p = await fetchPayment(paymentId).catch(() => null);
     if (p?.status === "captured") return { ok: true };
-    const status = e instanceof RazorpayError ? e.status : 0;
-    console.error("[payments] capture failed", paymentId.slice(0, 8), status, (e as Error).message);
     if (status >= 500 || status === 0) return { ok: false, reason: "The payment service didn't answer, so the payment couldn't be taken" };
     return { ok: false, reason: p?.status === "failed" ? "The bank declined the payment" : "The payment hold ran out before the lesson was accepted" };
   }
@@ -50,17 +63,18 @@ async function captureOnce(paymentId: string, amount: number, currency: Provider
 
 /** Sends the refund for one payments row (idempotent: tagged with the row id). */
 export async function refundOnce(rowId: string, paymentId: string, amount: number): Promise<string> {
-  const existing = (await listRefunds(paymentId)).find((r) => r.notes?.row === rowId);
-  const refund = existing ?? (await refundPayment(paymentId, amount, { row: rowId }));
+  let refund: { id: string };
+  if (isStripePayment(paymentId)) refund = (await listStripeRefunds(paymentId)).find((r) => r.metadata?.row === rowId) ?? (await createRefund(paymentId, amount, { row: rowId }));
+  else refund = (await listRefunds(paymentId)).find((r) => r.notes?.row === rowId) ?? (await refundPayment(paymentId, amount, { row: rowId }));
   await (await db()).updateOne("payments", { id: rowId, provider_refund_id: null }, { $set: { provider_refund_id: refund.id } });
   return refund.id;
 }
 
-/** Refunds recorded but not yet sent to Razorpay (the service was down, or the server stopped); run by the scheduler. */
+/** Refunds recorded but not yet sent to Stripe / Razorpay (the service was down, or the server stopped); run by the scheduler. */
 export async function retryPendingRefunds(limit = 20): Promise<number> {
   const rows = await (await db()).find(
     "payments",
-    { provider: "razorpay", amount_cents: { $lt: 0 }, provider_refund_id: null, provider_payment_id: { $ne: null }, created_at: { $gt: ago(60 * 86_400) } },
+    { provider: { $in: ["stripe", "razorpay"] }, amount_cents: { $lt: 0 }, provider_refund_id: null, provider_payment_id: { $ne: null }, created_at: { $gt: ago(60 * 86_400) } },
     { sort: { created_at: 1 }, limit, projection: { id: 1, provider_payment_id: 1, amount_cents: 1 } },
   );
   let sent = 0;

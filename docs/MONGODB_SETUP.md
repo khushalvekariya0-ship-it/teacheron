@@ -217,7 +217,44 @@ How it behaves:
 
 ---
 
-## 10. Payments with Razorpay (UPI, cards, netbanking)
+## 10. Payments with Stripe (cards, Apple Pay, Google Pay)
+
+Families pay for lessons, and tutors for plans and lead credits, in Stripe's payment form, which opens on
+top of the page: TutorLink never sees card details. Each tutor charges in their own country's currency;
+a lesson's payment, refunds and the tutor's earnings stay in that currency. When the Stripe keys are set,
+Stripe is used (UPI is then not offered, because Stripe doesn't take it); the Razorpay section below is
+the alternative for when they are empty.
+
+1. Create an account at <https://dashboard.stripe.com/register> for the business, and finish **Activate
+   payments** (business details, bank account). You can test before that is finished.
+2. **Test keys first.** With **Test mode** on, open **Developers → API keys**. Put the keys in `.env.local`
+   and in the host's settings (Vercel → Settings → Environment Variables, marked *Sensitive*), never in
+   chat or in the code:
+
+   ```bash
+   STRIPE_SECRET_KEY=sk_test_...
+   STRIPE_PUBLISHABLE_KEY=pk_test_...
+   ```
+
+   Restart (or redeploy) the site. Card payments switch on by themselves once both are set. In test mode
+   pay with the card `4242 4242 4242 4242`, any future date and any CVC; no real money moves.
+3. **Webhook** (so a payment still counts if someone closes the browser right after paying): **Developers →
+   Webhooks → Add endpoint**: URL `https://your-domain.com/api/pay/webhook`, events
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `refund.created`,
+   `refund.updated`. Copy the endpoint's **Signing secret** (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
+4. **Going live:** switch Test mode off, copy the **live** keys (`sk_live_...`, `pk_live_...`), add the
+   same webhook again in live mode (it has its own signing secret), and replace the three test values.
+   To switch payments off in an emergency without removing the keys, set `PAYMENTS_DISABLED=1`.
+
+How it works with Stripe: a lesson request **holds** the amount on the card (Stripe's manual capture) and
+takes it when the tutor accepts; Stripe releases a hold that is never taken after about 7 days (if that
+happens before the tutor accepts, the family is asked to pay again). Instant bookings, credits and plans are
+taken at once. Cancellations, no-shows and dispute refunds go back to the card through Stripe. The rest of
+this section (how bookings, refunds and payouts behave) is the same for both providers.
+
+### Or: payments with Razorpay (UPI, cards, netbanking)
+
+Used only when the Stripe keys are empty.
 
 Families pay for lessons, and tutors for plans and lead credits, through Razorpay's own payment window:
 TutorLink never sees card or UPI details. Each tutor charges in their own country's currency (₹ in India,
@@ -295,7 +332,7 @@ How it works on the site:
 | ☐ | A daily backup of the database (`mongodump`, or Atlas backups) and of the `UPLOAD_DIR` folder | So data and files can be restored |
 | ☐ | Your own LiveKit API key and secret (not `devkey` / `secret`) | Strangers can't make classroom tokens |
 | ☐ | A lawyer reads Terms, Privacy and Safety for the countries you serve | The texts are a starting point, not legal advice |
-| ☐ | Razorpay live keys and webhook (step 10), international payments if tutors charge in $ / £ / € | Until then only free lessons and trials can be booked |
+| ☐ | Stripe live keys and webhook (step 10) (or Razorpay's, with international payments if tutors charge in $ / £ / €) | Until then only free lessons and trials can be booked |
 
 Already in place: security headers on every page (no framing by other sites, HTTPS-only once seen,
 no MIME sniffing, camera / microphone / screen only for this site), rate limits on sign-in, codes,
@@ -308,7 +345,7 @@ shared store (for example Upstash Redis).
 These need an outside service and an account of your own before they can work. The site doesn't
 pretend they work: the buttons say "not available yet" or the server refuses with a clear message.
 
-- **Card and UPI payments** need your Razorpay keys (step 10). Until they're set, trial lessons are free
+- **Card payments** need your Stripe (or Razorpay) keys (step 10). Until they're set, trial lessons are free
   to book for everyone (families see "Free"; each tutor's own trial price applies once payments are on),
   paid regular lessons can't be booked, and buying Study Credits, lead credits or a paid tutor plan is
   switched off. Bookings, trials included, follow the tutor's "approve each booking" setting: a request

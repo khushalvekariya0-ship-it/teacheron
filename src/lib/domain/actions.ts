@@ -1,7 +1,7 @@
 import type {
   AlertFrequency, Application, ApplicationStatus, AppNotification, AuditLog, AvailabilityException, Booking, BookingEvent, BookingRules, BookingStatus, Child,
   ContactFlag, Conversation, Coupon, Dispute, DisputeStatus, FeatureFlag, Homework, LeadTransaction, LearningGoal, Message, NotificationPrefs, PayMethod,
-  Payment, Payout, PayoutAccount, PayoutMethod, Permission, SafetyAppeal, ProgressNote, Report, Requirement, RequirementStatus, Review, Role, SavedSearch, StudentProfile, Subject, SubjectCategory,
+  Payment, PaymentProvider, Payout, PayoutAccount, PayoutMethod, Permission, SafetyAppeal, ProgressNote, Report, Requirement, RequirementStatus, Review, Role, SavedSearch, StudentProfile, Subject, SubjectCategory,
   Subscription, TeachingMode, TrialConfig, Tutor, User, VerificationKind, VerificationRequest, VerificationStatus, WalletTransaction,
   WeeklyWindow,
 } from "@/lib/types";
@@ -78,11 +78,11 @@ const uniqueSlug = (base: string, taken: string[]): string => {
 };
 
 /**
- * A card / UPI payment that the server has checked with Razorpay (Checkout's signature and the payment
+ * A card / UPI payment that the server has checked with Stripe or Razorpay (the payment
  * itself) for this one action. Only /api/pay passes it; it can never come from the browser.
  */
 export interface VerifiedPayment {
-  provider: "razorpay";
+  provider: PaymentProvider;
   paymentId: string;
   orderId: string;
   amount: number;
@@ -93,13 +93,13 @@ export interface VerifiedPayment {
   method: string;
 }
 
-/** Razorpay calls an action needs; the engine makes them before anything is saved (a failure saves nothing). */
+/** Payment-provider (Stripe / Razorpay) calls an action needs; the engine makes them before anything is saved (a failure saves nothing). */
 export type ProviderOp =
   | { kind: "capture"; paymentId: string; amount: number; currency: Currency; bookingId: string }
   | { kind: "refund"; paymentId: string; amount: number; currency: Currency; paymentRowId: string };
 
 export interface DomainEnv {
-  /** Card and UPI charges can only be taken once a payment provider (Razorpay) is connected. */
+  /** Card and UPI charges can only be taken once a payment provider (Stripe or Razorpay) is connected. */
   paymentsEnabled: boolean;
   payment?: VerifiedPayment;
   providerOps?: ProviderOp[];
@@ -521,7 +521,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
    * reach it through the same order.
    */
   const onlineCharge = (bookingId: string): Payment | undefined => {
-    const own = get().payments.find((p) => p.bookingId === bookingId && p.provider === "razorpay" && p.amountCents > 0);
+    const own = get().payments.find((p) => p.bookingId === bookingId && !!p.provider && p.amountCents > 0);
     if (!own || own.providerPaymentId) return own?.providerPaymentId ? own : undefined;
     const shared = own.providerOrderId ? get().payments.find((p) => p.providerOrderId === own.providerOrderId && p.amountCents > 0 && !!p.providerPaymentId) : undefined;
     return shared ? { ...own, providerPaymentId: shared.providerPaymentId } : undefined;
@@ -530,7 +530,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
   const refundOnline = (b: Booking, amount: number, description: string): boolean => {
     const charge = onlineCharge(b.id);
     if (!charge?.providerPaymentId || amount <= 0) return false;
-    const row = addPayment({ bookingId: b.id, userId: b.bookerId, kind: "booking", amountCents: -amount, currency: asCurrency(b.currency), status: "refunded", description, method: charge.method, provider: "razorpay", providerPaymentId: charge.providerPaymentId, providerOrderId: charge.providerOrderId });
+    const row = addPayment({ bookingId: b.id, userId: b.bookerId, kind: "booking", amountCents: -amount, currency: asCurrency(b.currency), status: "refunded", description, method: charge.method, provider: charge.provider, providerPaymentId: charge.providerPaymentId, providerOrderId: charge.providerOrderId });
     env.providerOps?.push({ kind: "refund", paymentId: charge.providerPaymentId, amount, currency: asCurrency(b.currency), paymentRowId: row.id });
     return true;
   };
@@ -772,7 +772,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       // Paying again: a new card / UPI payment, held until the tutor accepts.
       const p = retryPayment.data;
       patch.paymentStatus = paid > 0 ? (p?.captured ? "paid" : "authorized") : "unpaid";
-      if (p) addPayment({ bookingId: id, userId: b.bookerId, kind: "booking", amountCents: paid, currency: bookingCurrency, status: p.captured ? "succeeded" : "pending", description: "Payment for your lesson (paid again)", method: p.method, provider: "razorpay", providerPaymentId: p.paymentId, providerOrderId: p.orderId });
+      if (p) addPayment({ bookingId: id, userId: b.bookerId, kind: "booking", amountCents: paid, currency: bookingCurrency, status: p.captured ? "succeeded" : "pending", description: "Payment for your lesson (paid again)", method: p.method, provider: p.provider, providerPaymentId: p.paymentId, providerOrderId: p.orderId });
     }
     if (b.paymentStatus === "authorized" && (to === "cancelled_by_student" || to === "cancelled_by_tutor")) {
       patch.paymentStatus = "refunded"; // authorization released, nothing was charged
@@ -1077,7 +1077,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!paid.ok) return paid;
       const p = paid.data!;
       const label = `${formatMoney(amount, currency)} Study Credits`;
-      addPayment({ userId: r.data.id, kind: "study_credits", amountCents: amount, currency, status: "succeeded", description: label, method: p.method, provider: "razorpay", providerPaymentId: p.paymentId, providerOrderId: p.orderId });
+      addPayment({ userId: r.data.id, kind: "study_credits", amountCents: amount, currency, status: "succeeded", description: label, method: p.method, provider: p.provider, providerPaymentId: p.paymentId, providerOrderId: p.orderId });
       const tx = addWalletTx({ userId: r.data.id, deltaCents: amount, currency, kind: "top_up", description: `Added with ${p.method}` });
       notify(r.data.id, { type: "payment", title: "Study Credits added", body: `${label} are in your wallet. Pay for any lesson in one tap.`, href: "/dashboard/payments" });
       return ok(tx);
@@ -1131,8 +1131,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
             bookingId: id, userId: user.id, kind: "booking", amountCents: charge, currency, status: taken ? "succeeded" : "pending",
             description: weekly ? `${description} (week ${k + 1} of ${starts.length})` : description,
             method: paidOnline ? paidOnline.method : PAY_METHOD_LABEL[payWith],
-            // One Razorpay payment is recorded once: on the first lesson; the other weekly lessons share its order.
-            ...(paidOnline ? { provider: "razorpay" as const, providerPaymentId: k === 0 ? paidOnline.paymentId : undefined, providerOrderId: paidOnline.orderId } : {}),
+            // One online payment is recorded once: on the first lesson; the other weekly lessons share its order.
+            ...(paidOnline ? { provider: paidOnline.provider, providerPaymentId: k === 0 ? paidOnline.paymentId : undefined, providerOrderId: paidOnline.orderId } : {}),
           });
           // Credits leave the wallet straight away; a declined or expired request puts them back.
           if (payWith === "wallet") addWalletTx({ userId: user.id, deltaCents: -charge, currency, kind: "lesson", description, bookingId: id });
@@ -1649,7 +1649,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const lessons = get().bookings.filter((x) => x.id === b.id || (sharing.has(x.id) && ["pending", "confirmed"].includes(x.status)));
       for (const x of lessons) patchBooking(x.id, { status: "payment_failed", paymentStatus: "failed", history: [...x.history, { at: nowIso(), by: "system", from: x.status, to: "payment_failed", note: reason }] });
       const failedIds = new Set(lessons.map((x) => x.id));
-      set((s) => ({ payments: s.payments.map((p) => (p.bookingId && failedIds.has(p.bookingId) && p.amountCents > 0 && p.provider === "razorpay" && (p.status === "pending" || p.status === "succeeded") ? { ...p, status: "failed", description: `${p.description} — not taken` } : p)) }));
+      set((s) => ({ payments: s.payments.map((p) => (p.bookingId && failedIds.has(p.bookingId) && p.amountCents > 0 && !!p.provider && (p.status === "pending" || p.status === "succeeded") ? { ...p, status: "failed", description: `${p.description} — not taken` } : p)) }));
       notify(b.bookerId, { type: "payment", title: "Your payment didn't go through", body: `Pay again to keep your ${subjectName(b.subject)} ${lessons.length > 1 ? `lessons (${lessons.length})` : "lesson"}${tutor ? ` with ${tutor.firstName}` : ""}. Nothing was charged.`, href: `/dashboard/bookings/${b.id}` });
       notify(tutorUserId(b.tutorId), { type: "payment", title: "A lesson is waiting for payment", body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(tutorUserId(b.tutorId)))}. We've asked the family to pay again.`, href: `/dashboard/bookings/${b.id}` });
       return ok(undefined);
@@ -2045,7 +2045,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const p = paid.data!;
       const tx: LeadTransaction = { id: uid("lt"), tutorId: r.data.tutorId, delta: pack.credits, reason: `Purchased ${pack.credits} credits`, createdAt: nowIso() };
       set((s) => ({ leadTransactions: [tx, ...s.leadTransactions] }));
-      addPayment({ userId: r.data.id, kind: "lead_credits", amountCents: price.amount, currency: price.currency, status: "succeeded", description: `${pack.credits} lead credits`, method: p.method, provider: "razorpay", providerPaymentId: p.paymentId, providerOrderId: p.orderId });
+      addPayment({ userId: r.data.id, kind: "lead_credits", amountCents: price.amount, currency: price.currency, status: "succeeded", description: `${pack.credits} lead credits`, method: p.method, provider: p.provider, providerPaymentId: p.paymentId, providerOrderId: p.orderId });
       return ok(tx);
     },
     changePlan(plan) {
@@ -2065,7 +2065,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       set((s) => ({ subscriptions: { ...s.subscriptions, [tutorId]: { plan, status: "active", renewsAt: new Date(paidUntil + 30 * 86_400_000).toISOString() } } }));
       if (price.amount > 0) {
         const pay = paid.data!;
-        addPayment({ userId: r.data.id, kind: "subscription", amountCents: price.amount, currency: price.currency, status: "succeeded", description: `${p.name} plan — one month`, method: pay.method, provider: "razorpay", providerPaymentId: pay.paymentId, providerOrderId: pay.orderId });
+        addPayment({ userId: r.data.id, kind: "subscription", amountCents: price.amount, currency: price.currency, status: "succeeded", description: `${p.name} plan — one month`, method: pay.method, provider: pay.provider, providerPaymentId: pay.paymentId, providerOrderId: pay.orderId });
         set((s) => ({ leadTransactions: [{ id: uid("lt"), tutorId, delta: p.monthlyLeadCredits, reason: `${p.name} plan — monthly credits`, createdAt: nowIso() }, ...s.leadTransactions] }));
       }
       return ok(undefined);

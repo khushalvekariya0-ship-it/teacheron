@@ -93,7 +93,7 @@ export function SlotVignette() {
 }
 
 export function CheckoutVignette() {
-  return <FeatureVisual icon={CreditCard} title="Clear, secure checkout" points={["Payments processed by Razorpay (UPI or card)", "Price and policy shown before you confirm", "No subscription or booking fee for families"]} />;
+  return <FeatureVisual icon={CreditCard} title="Clear, secure checkout" points={["Payments processed by Stripe (card, Apple Pay, Google Pay)", "Price and policy shown before you confirm", "No subscription or booking fee for families"]} />;
 }
 
 export function TrialVignette() {

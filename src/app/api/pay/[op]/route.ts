@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { siteOrigin } from "@/server/auth";
-import { CHECKOUT_KINDS, finishCheckout, startCheckout, type CheckoutKind } from "@/server/checkout";
+import { CHECKOUT_KINDS, finishCheckout, isStripeSessionId, startCheckout, type CheckoutKind } from "@/server/checkout";
 import { backendStatus } from "@/server/env";
 import { clientIp, json, rateLimit, readJson, sameOrigin, serverError, tooMany } from "@/server/http";
 import { emailNotifications } from "@/server/notify-email";
@@ -9,15 +9,16 @@ import { authState } from "@/server/session";
 import { buildState } from "@/server/snapshot";
 
 /*
- * Paying with Razorpay Checkout (src/server/checkout.ts):
- *   POST /api/pay/start  { kind, payload } → the Razorpay order to open Checkout with (or { free: true })
+ * Paying with Stripe's embedded Checkout or Razorpay Checkout (src/server/checkout.ts):
+ *   POST /api/pay/start  { kind, payload } → the order to open the payment form with (or { free: true })
  *     kind "booking":       payload = the same input as the createBooking action (payWith "card" | "upi")
  *     kind "booking_retry": { bookingId }  (a lesson whose payment failed)
  *     kind "study_credits": { packId, method }
  *     kind "lead_credits":  { packId }
  *     kind "plan":          { plan }
  *   POST /api/pay/finish { orderId, paymentId, signature } → does what was paid for; answers like /api/actions
- * Razorpay's webhook (/api/pay/webhook) finishes orders whose browser closed before /finish.
+ *     Stripe: only orderId (the Checkout Session id); the payment is read from Stripe itself.
+ * The providers' webhook (/api/pay/webhook) finishes orders whose browser closed before /finish.
  */
 export const dynamic = "force-dynamic";
 
@@ -57,9 +58,11 @@ export async function POST(request: Request, ctx: Ctx) {
       const orderId = String(body.orderId ?? "");
       const paymentId = String(body.paymentId ?? "");
       const signature = String(body.signature ?? "");
-      if (!ID.test(orderId) || !ID.test(paymentId) || !/^[0-9a-f]{64}$/i.test(signature)) return fail("That payment confirmation isn't valid.");
+      const stripe = isStripeSessionId(orderId);
+      if (stripe ? paymentId !== "" : !ID.test(orderId) || !ID.test(paymentId) || !/^[0-9a-f]{64}$/i.test(signature)) return fail("That payment confirmation isn't valid.");
       const origin = siteOrigin(request);
-      const r = await finishCheckout(orderId, paymentId, { userId: me.id, signature, onNotified: (created) => after(() => emailNotifications(created, origin)) });
+      const onNotified = (created: Parameters<typeof emailNotifications>[0]) => after(() => emailNotifications(created, origin));
+      const r = stripe ? await finishCheckout(orderId, "", { userId: me.id, onNotified }) : await finishCheckout(orderId, paymentId, { userId: me.id, signature, onNotified });
       return json({ result: r, state: await buildState(me.id) });
     }
 

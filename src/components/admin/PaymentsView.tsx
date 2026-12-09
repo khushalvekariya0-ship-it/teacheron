@@ -24,6 +24,7 @@ import { PaymentRows } from "./BookingsView";
 import { OwedToTutors, PayoutFailedButton } from "./PayoutsOwed";
 import { PAYOUT_METHOD_NAME } from "@/components/dashboard/tutor/PayoutDetails";
 import { DISPUTE_STATUS_META, PAYMENT_KIND_LABEL, PAYMENT_ROW_META, PAYOUT_META, formatCalendarDate, isDisputeOpen, isRefundPending, refundSource, settledSums, signedMoney, sumRows } from "./money";
+import { paymentProviderName } from "@/lib/checkout";
 
 type TabKey = "payments" | "refunds" | "payouts";
 type KindFilter = "all" | Payment["kind"];
@@ -134,7 +135,7 @@ function PaymentsInner() {
       cell: (p) => (
         <span className="block whitespace-nowrap">
           <span className="block">{p.method}</span>
-          {p.provider === "razorpay" && <span className="block text-[12px] text-muted">Razorpay</span>}
+          {p.provider && <span className="block text-[12px] text-muted">{paymentProviderName(p.provider)}</span>}
         </span>
       ),
       hideOnMobile: true,
@@ -175,16 +176,16 @@ function PaymentsInner() {
   const exportConfig = {
     payments: {
       filename: "tutorlink-payments",
-      headers: ["ID", "Date (UTC)", "Payer", "Payer email", "Type", "Description", "Method", "Currency", "Amount", "Status", "Booking ID", "Razorpay payment ID"],
+      headers: ["ID", "Date (UTC)", "Payer", "Payer email", "Type", "Description", "Method", "Currency", "Amount", "Status", "Booking ID", "Provider", "Provider payment ID"],
       rows: () =>
         charges.map((p) => [
           p.id, p.createdAt, dir.name(p.userId), dir.email(p.userId) ?? "", PAYMENT_KIND_LABEL[p.kind], p.description, p.method, p.currency, centsToDecimal(p.amountCents), p.status,
-          p.bookingId ?? "", p.providerPaymentId ?? "",
+          p.bookingId ?? "", paymentProviderName(p.provider), p.providerPaymentId ?? "",
         ]),
     },
     refunds: {
       filename: "tutorlink-refunds",
-      headers: ["ID", "Date (UTC)", "Refunded to", "Email", "Reason", "Source", "Booking ID", "Currency", "Amount", "Razorpay refund ID"],
+      headers: ["ID", "Date (UTC)", "Refunded to", "Email", "Reason", "Source", "Booking ID", "Currency", "Amount", "Provider refund ID"],
       rows: () =>
         refunds.map((p) => [
           p.id, p.createdAt, dir.name(p.userId), dir.email(p.userId) ?? "", p.description, SOURCE_LABEL[refundSource(p)], p.bookingId ?? "", p.currency, centsToDecimal(p.amountCents),
@@ -237,7 +238,7 @@ function PaymentsInner() {
         }
       >
         Refunds are issued by resolving a dispute (requires <span className="font-mono text-[12px]">payments.refund</span>) or automatically by the booking policy when a booking is cancelled or a tutor
-        no-show is recorded. Card and UPI payments go through Razorpay and refunds go back the same way; records show only a payment method label, never card details. Each amount is in
+        no-show is recorded. Card and UPI payments go through the payment provider (Stripe or Razorpay) and refunds go back the same way; records show only a payment method label, never card details. Each amount is in
         its own currency, and totals show one figure per currency.
       </InlineAlert>
 
@@ -382,7 +383,8 @@ function PaymentDetail({ payment: p }: { payment: Payment }) {
     [payments, p.bookingId],
   );
   const refund = p.amountCents < 0;
-  const razorpay = p.provider === "razorpay";
+  const online = !!p.provider;
+  const providerName = paymentProviderName(p.provider);
   const pending = isRefundPending(p);
 
   return (
@@ -391,7 +393,7 @@ function PaymentDetail({ payment: p }: { payment: Payment }) {
         {refund ? <Badge size="sm">Refund · {SOURCE_LABEL[refundSource(p)]}</Badge> : <StatusPill tone={PAYMENT_ROW_META[p.status].tone}>{PAYMENT_ROW_META[p.status].label}</StatusPill>}
         {pending && <StatusPill tone="warning">Refund pending</StatusPill>}
         <Badge size="sm">{PAYMENT_KIND_LABEL[p.kind]}</Badge>
-        {razorpay && <Badge size="sm">Razorpay</Badge>}
+        {online && <Badge size="sm">{providerName}</Badge>}
       </div>
 
       <Section title={refund ? "Refund" : "Charge"}>
@@ -404,20 +406,20 @@ function PaymentDetail({ payment: p }: { payment: Payment }) {
             { label: refund ? "Returned to" : "Payment method", value: p.method },
             { label: refund ? "Recorded" : "Created", value: <span className="tabular-nums">{formatDateTime(p.createdAt, tz)}</span> },
             ...(!refund ? [{ label: "Status", value: PAYMENT_ROW_META[p.status].label }] : []),
-            ...(razorpay && p.providerPaymentId ? [{ label: "Razorpay payment ID", value: <ProviderId id={p.providerPaymentId} /> }] : []),
-            ...(razorpay && p.providerOrderId && !refund ? [{ label: "Razorpay order ID", value: <ProviderId id={p.providerOrderId} /> }] : []),
-            ...(razorpay && refund
-              ? [{ label: "Razorpay refund ID", value: p.providerRefundId ? <ProviderId id={p.providerRefundId} /> : <span className="text-warning">Refund pending</span> }]
+            ...(online && p.providerPaymentId ? [{ label: `${providerName} payment ID`, value: <ProviderId id={p.providerPaymentId} /> }] : []),
+            ...(online && p.providerOrderId && !refund ? [{ label: p.provider === "stripe" ? "Stripe Checkout session" : "Razorpay order ID", value: <ProviderId id={p.providerOrderId} /> }] : []),
+            ...(online && refund
+              ? [{ label: `${providerName} refund ID`, value: p.providerRefundId ? <ProviderId id={p.providerRefundId} /> : <span className="text-warning">Refund pending</span> }]
               : []),
           ]}
         />
         {pending && (
           <InlineAlert tone="warning" title="Refund pending" className="mt-3">
-            Razorpay hasn&apos;t confirmed this refund yet. It is retried automatically; there&apos;s nothing to do here.
+            {providerName} hasn&apos;t confirmed this refund yet. It is retried automatically; there&apos;s nothing to do here.
           </InlineAlert>
         )}
         <p className="mt-2.5 text-[12.5px] text-muted">
-          {razorpay ? "Card and UPI details are held by Razorpay. TutorLink stores only the masked label shown here." : "TutorLink stores only the payment method label shown here, never card details."}
+          {online ? `Card details are held by ${providerName}. TutorLink stores only the masked label shown here.` : "TutorLink stores only the payment method label shown here, never card details."}
         </p>
       </Section>
 
@@ -447,7 +449,7 @@ function PaymentDetail({ payment: p }: { payment: Payment }) {
   );
 }
 
-/** A Razorpay id (pay_…, order_…, rfnd_…) in monospace, cut short if there's no room (full id on hover). */
+/** A Stripe or Razorpay id (pi_…, cs_…, re_…, pay_…, order_…, rfnd_…) in monospace, cut short if there's no room (full id on hover). */
 function ProviderId({ id }: { id: string }) {
   return (
     <span className="block max-w-56 truncate" title={id}>

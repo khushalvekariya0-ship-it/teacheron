@@ -22,9 +22,9 @@ export function signedMoney(minor: number, currency: Currency): string {
   return minor < 0 ? `−${formatMoney(-minor, currency)}` : formatMoney(minor, currency);
 }
 
-/** A Razorpay refund row that Razorpay hasn't confirmed yet (no refund id). It is retried automatically. */
+/** A card / UPI refund row that Stripe or Razorpay hasn't confirmed yet (no refund id). It is retried automatically. */
 export function isRefundPending(p: Payment): boolean {
-  return p.provider === "razorpay" && p.amountCents < 0 && !p.providerRefundId;
+  return !!p.provider && p.amountCents < 0 && !p.providerRefundId;
 }
 
 /** Rows added up for one line, one figure per currency ("₹12,000 + $340"); `sign` −1 shows refunds as positive amounts. */

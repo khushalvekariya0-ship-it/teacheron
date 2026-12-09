@@ -17,5 +17,5 @@ export function offlineState(): Data {
 
 export function clientConfig(): ClientConfig {
   const s = backendStatus();
-  return { configured: s.database && s.auth, paymentsEnabled: env.paymentsEnabled, uploads: s.storage, email: s.email };
+  return { configured: s.database && s.auth, paymentsEnabled: env.paymentsEnabled, paymentProvider: env.paymentProvider, uploads: s.storage, email: s.email };
 }

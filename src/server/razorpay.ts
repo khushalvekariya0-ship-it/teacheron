@@ -19,7 +19,7 @@ import { env } from "./env";
  *      the webhook secret, so a payment still counts if the browser closed before step 3 finished.
  */
 
-export const razorpayReady = () => env.paymentsEnabled;
+export const razorpayReady = () => env.paymentProvider === "razorpay";
 export const razorpayKeyId = () => env.razorpayKeyId;
 export const checkoutScriptUrl = () => env.razorpayCheckoutUrl;
 
@@ -35,7 +35,9 @@ export class RazorpayError extends Error {
 }
 
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
-  if (!razorpayReady()) throw new RazorpayError("Payments aren't connected yet.", 503, "not_configured");
+  // Keys alone are enough here: payments already taken through Razorpay can still be captured and refunded
+  // after the site has switched new payments to Stripe.
+  if (!env.razorpayKeyId || !env.razorpayKeySecret) throw new RazorpayError("Payments aren't connected yet.", 503, "not_configured");
   const res = await fetch(`${env.razorpayApiUrl}${path}`, {
     method,
     headers: {

@@ -3,9 +3,9 @@ import { closeFinishedClassrooms, forgetOldSafetyRecords, liftExpiredRestriction
 import { placeTutor } from "./geocode";
 import { ago, db, nowIso } from "./db";
 import { runAction } from "./engine";
+import { env } from "./env";
 import { emailNotifications } from "./notify-email";
 import { retryPendingRefunds } from "./payment-ops";
-import { razorpayReady } from "./razorpay";
 import { refreshTutorStats } from "./tutor-stats";
 
 /*
@@ -26,8 +26,8 @@ export async function runScheduler(): Promise<number> {
     .then((d) => d.find("tutors", { country: { $nin: [null, "US"] }, lat: 0, lng: 0, city: { $nin: [null, ""] } }, { limit: 5, projection: { id: 1 } }))
     .catch(() => []);
   for (const t of unplaced) await placeTutor(t.id as string);
-  // Card / UPI refunds that couldn't be sent to Razorpay when they were made (each is sent once, never twice).
-  const refunds = razorpayReady() ? await retryPendingRefunds().catch((e) => (console.error("[scheduler] refunds", e), 0)) : 0;
+  // Card / UPI refunds that couldn't be sent to Stripe / Razorpay when they were made (each is sent once, never twice).
+  const refunds = env.stripeSecretKey || (env.razorpayKeyId && env.razorpayKeySecret) ? await retryPendingRefunds().catch((e) => (console.error("[scheduler] refunds", e), 0)) : 0;
   // Class audio pauses whose time is up (the person's own page normally ends them first), and protection
   // records older than the retention period (Admin → Chat safety → Settings).
   const lifted = await liftExpiredRestrictions().catch((e) => (console.error("[scheduler] restrictions", e), 0));

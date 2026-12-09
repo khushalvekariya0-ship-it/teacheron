@@ -16,6 +16,7 @@ import { InlineAlert } from "@/components/ui/States";
 import { BookingCalendar } from "@/components/domain/BookingCalendar";
 import { PAY_METHOD_LABEL } from "@/lib/data/platform";
 import { useApp } from "@/lib/store";
+import { paymentProviderName } from "@/lib/checkout";
 import { useNow, useSlotBookings } from "@/lib/store/hooks";
 import { MAX_WEEKLY_LESSONS } from "@/lib/booking";
 import { generateSlots, weeklyStarts } from "@/lib/time";
@@ -343,6 +344,8 @@ export function ReviewStep({
   plan: WeekOption[];
 }) {
   const paymentsEnabled = useApp((s) => s.config.paymentsEnabled);
+  const provider = useApp((s) => s.config.paymentProvider);
+  const providerName = paymentProviderName(provider) || "our payment provider";
   const canRepeat = draft.type === "regular" && plan.length > 0;
   const inARow = freeWeeksInARow(plan);
   const blocked = plan[inARow];
@@ -352,7 +355,8 @@ export function ReviewStep({
   const total = Math.max(0, subtotal - discount);
   const walletCovers = walletBalance >= total;
   const currency = tutor.currency;
-  const upiAllowed = currency === "INR";
+  // UPI only goes through Razorpay, and only in rupees.
+  const upiAllowed = currency === "INR" && provider === "razorpay";
   const credits = formatMoney(walletBalance, currency);
   const start = draft.startUtc!;
   const end = new Date(new Date(start).getTime() + minutes * 60_000).toISOString();
@@ -498,14 +502,25 @@ export function ReviewStep({
                   description: walletCovers ? "One tap. No card details needed." : `You need ${formatMoney(total - walletBalance, currency)} more for this lesson.`,
                   disabled: !walletCovers,
                 },
-                { value: "card", label: "Card", icon: <CreditCard />, description: paymentsEnabled ? "Visa, Mastercard, RuPay, Amex and more" : "Not available yet — online payments are being set up", disabled: !paymentsEnabled },
                 {
-                  value: "upi",
-                  label: "UPI",
-                  icon: <Smartphone />,
-                  description: !paymentsEnabled ? "Not available yet — online payments are being set up" : upiAllowed ? "Google Pay, PhonePe, Paytm or any UPI app" : "UPI is for payments in rupees",
-                  disabled: !paymentsEnabled || !upiAllowed,
+                  value: "card",
+                  label: "Card",
+                  icon: <CreditCard />,
+                  description: !paymentsEnabled ? "Not available yet — online payments are being set up" : provider === "stripe" ? "Visa, Mastercard, Amex, Apple Pay, Google Pay and more" : "Visa, Mastercard, RuPay, Amex and more",
+                  disabled: !paymentsEnabled,
                 },
+                // Stripe takes no UPI, so the choice isn't offered at all then.
+                ...(provider === "stripe"
+                  ? []
+                  : [
+                      {
+                        value: "upi" as const,
+                        label: "UPI",
+                        icon: <Smartphone />,
+                        description: !paymentsEnabled ? "Not available yet — online payments are being set up" : upiAllowed ? "Google Pay, PhonePe, Paytm or any UPI app" : "UPI is for payments in rupees",
+                        disabled: !paymentsEnabled || !upiAllowed,
+                      },
+                    ]),
               ]}
             />
             {!walletCovers && (
@@ -521,10 +536,10 @@ export function ReviewStep({
                 : !paymentsEnabled
                   ? "Card and UPI payments aren't available yet."
                   : instant
-                    ? weeks > 1 ? `Paid securely with Razorpay: one payment for all ${weeks} lessons, booked as soon as you pay.` : "Paid securely with Razorpay. The lesson is booked as soon as you pay."
+                    ? weeks > 1 ? `Paid securely with ${providerName}: one payment for all ${weeks} lessons, booked as soon as you pay.` : `Paid securely with ${providerName}. The lesson is booked as soon as you pay.`
                     : weeks > 1
-                      ? `Paid securely with Razorpay: one payment for all ${weeks} lessons, taken now. Any lesson ${tutor.firstName} doesn't accept is refunded in full.`
-                      : `Paid securely with Razorpay. The payment is held now and taken only when ${tutor.firstName} accepts; if the request isn't accepted, the hold is released.`}
+                      ? `Paid securely with ${providerName}: one payment for all ${weeks} lessons, taken now. Any lesson ${tutor.firstName} doesn't accept is refunded in full.`
+                      : `Paid securely with ${providerName}. The payment is held now and taken only when ${tutor.firstName} accepts; if the request isn't accepted, the hold is released.`}
             </p>
           </fieldset>
         )}

@@ -1,6 +1,6 @@
 import type {
   Application, AppNotification, AuditLog, Booking, BookingType, Child, Conversation, Coupon, Dispute, FeatureFlag, Homework,
-  LeadTransaction, LearningGoal, Message, NotificationPrefs, PayMethod, Payment, Payout, PayoutAccount, ProgressNote, Report, Requirement, Review,
+  LeadTransaction, LearningGoal, Message, NotificationPrefs, PayMethod, Payment, PaymentProvider, Payout, PayoutAccount, ProgressNote, Report, Requirement, Review,
   SavedSearch, StudentProfile, Subject, SubjectCategory, Subscription, TeachingMode, Tutor, User, VerificationRequest, WalletTransaction,
   ContactFlag, ClassRestriction, SafetyAppeal,
 } from "@/lib/types";
@@ -164,6 +164,8 @@ export interface ClientConfig {
   configured: boolean;
   /** Card / UPI payments can be taken. */
   paymentsEnabled: boolean;
+  /** Which service takes them (Stripe: cards and wallets; Razorpay: also UPI); null while payments are off. */
+  paymentProvider: PaymentProvider | null;
   /** File uploads (Supabase Storage) are available. */
   uploads: boolean;
   /** Emails outside Supabase Auth (parental consent) can be sent. */

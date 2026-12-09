@@ -248,7 +248,7 @@ export const useApp = create<AppState>()(
         ...serverActions,
         hydrated: false,
         setHydrated: () => set({ hydrated: true }),
-        config: { configured: true, paymentsEnabled: false, uploads: true, email: true },
+        config: { configured: true, paymentsEnabled: false, paymentProvider: null, uploads: true, email: true },
         mfaRequired: false,
         linkRequired: null,
         compare: [],

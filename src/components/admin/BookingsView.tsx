@@ -28,6 +28,7 @@ import {
   ClearFilters, ExportButton, Facts, FilterSelect, Mono, PermissionButton, PermissionNotice, RANGE_OPTIONS, ReasonDialog, SearchInput, Section, StatusPill,
   TextLink, Timeline, Toolbar, centsToDecimal, inRange, matches, settledNet, useDirectory, useStaff, useSticky, useUrlParam, type Directory, type RangePreset,
 } from "./kit";
+import { paymentProviderName } from "@/lib/checkout";
 import {
   DISPUTE_REASON_LABEL, DISPUTE_STATUS_META, PAYMENT_ROW_META, adminTransitionLabel, attentionReason, bookingPaid, isDestructiveTransition,
   isDisputeOpen, isRefundPending, refundedCents, signedMoney,
@@ -306,7 +307,7 @@ export function PaymentRows({ rows, tz, empty = "No payment records for this boo
               <span className="block truncate font-medium text-ink">{p.description}</span>
               <span className="block truncate text-muted">
                 {formatDateTime(p.createdAt, tz)} · {p.method}
-                {p.provider === "razorpay" && " · Razorpay"}
+                {p.provider && ` · ${paymentProviderName(p.provider)}`}
               </span>
             </span>
             <span className="shrink-0 text-right">

@@ -49,7 +49,7 @@ function buildSteps(pricing: Pricing): Record<Audience, Step[]> {
       },
       {
         title: "Confirm and pay securely",
-        body: "You see the full price and the cancellation policy before you pay. Payments are processed by Razorpay (UPI or card); we never store full card numbers.",
+        body: "You see the full price and the cancellation policy before you pay. Payments are processed by Stripe (card, Apple Pay or Google Pay); we never store full card numbers.",
         points: ["No subscription and no booking fee", "Charged when the tutor confirms your request", "Free cancellation windows shown up front"],
         visual: <CheckoutVignette />,
       },
