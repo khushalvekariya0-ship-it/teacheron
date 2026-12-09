@@ -2540,7 +2540,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         }
         taken.add(name.toLowerCase());
         slugs.push(slug);
-        created.push({ slug, name, category: input.category, summary: `Learn ${name} with a private tutor, online or in person.` });
+        created.push({ slug, name, category: input.category, summary: "" }); // the standard line, filled in by buildCatalog
       }
       if (created.length === 0) return fail("They're all on the site already.");
       set((st) => ({ catalog: { ...st.catalog, subjects: [...st.catalog.subjects, ...created] } }));

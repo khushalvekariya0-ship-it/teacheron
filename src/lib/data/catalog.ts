@@ -7,7 +7,7 @@ import type { Grade, Level, Subject, SubjectCategory, TeachingMode, TutorCategor
  * React components use `useCatalog()` (re-renders on change); plain modules use `getCatalog()`,
  * `getSubject()` and `subjectName()`. Server-only code (static params, metadata) uses the defaults.
  *
- * The site ships with the STARTER_* list (17 subjects, 365 sub-categories); admins edit, hide or delete
+ * The site ships with the STARTER_* list (26 subjects, 365 sub-categories); admins edit, hide or delete
  * any of it and add their own. "Use the starter list" in admin restores anything missing from it.
  */
 
@@ -29,6 +29,15 @@ export const STARTER_SUBJECT_CATEGORIES: SubjectCategory[] = [
   { slug: "dance", name: "Dance", description: "Classical, Bollywood, hip hop, ballet and more." },
   { slug: "fitness", name: "Yoga & Fitness", description: "Yoga, meditation, fitness, sports and martial arts." },
   { slug: "hobbies", name: "Hobbies & Life Skills", description: "Chess, cooking, photography, public speaking and everyday skills." },
+  { slug: "school", name: "School Classes & Boards", description: "Every class and board: CBSE, ICSE, GSEB, state boards, IB, IGCSE and more." },
+  { slug: "law", name: "Law & Legal Studies", description: "Criminal, contract, constitutional, corporate and international law." },
+  { slug: "psychology", name: "Psychology & Social Sciences", description: "Psychology, sociology, philosophy, political science and linguistics." },
+  { slug: "software", name: "Software & Tools", description: "Excel, Photoshop, AutoCAD, Tally, video editing and other software." },
+  { slug: "certifications", name: "Professional Certifications", description: "CA, CFA, PMP, AWS, Cisco and other professional qualifications." },
+  { slug: "sports", name: "Sports & Martial Arts", description: "Cricket, football, swimming, tennis, karate, kung fu and more." },
+  { slug: "cooking", name: "Cooking & Baking", description: "Cuisines, baking, desserts and cooking techniques." },
+  { slug: "crafts", name: "Crafts & DIY", description: "Knitting, pottery, woodwork, paper craft and handmade skills." },
+  { slug: "spirituality", name: "Religion & Spirituality", description: "Meditation, Vedas, Sanskrit texts, theology and spiritual practice." },
 ];
 
 export const STARTER_SUBJECTS: Subject[] = [
@@ -434,7 +443,11 @@ export interface Catalog {
   categoryBySlug: Record<string, SubjectCategory>;
 }
 
-export function buildCatalog(categories: SubjectCategory[], subjects: Subject[]): Catalog {
+/** The line a sub-category shows when it has no summary of its own (most of the long list). Not sent over the wire. */
+export const defaultSummary = (name: string) => `Learn ${name} with a private tutor, online or in person.`;
+
+export function buildCatalog(categories: SubjectCategory[], rawSubjects: Subject[]): Catalog {
+  const subjects = rawSubjects.map((s) => (s.summary ? s : { ...s, summary: defaultSummary(s.name) }));
   const shownAreas = categories.filter((c) => !c.hidden);
   const shownAreaSlugs = new Set(shownAreas.map((c) => c.slug));
   // Subjects follow their area's order, then their own.

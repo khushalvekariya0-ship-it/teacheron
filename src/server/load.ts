@@ -1,5 +1,6 @@
 import "server-only";
-import type { User } from "@/lib/types";
+import type { Subject, User } from "@/lib/types";
+import { defaultSummary } from "@/lib/data/catalog";
 import { emptyData, type Collection, type Data } from "@/lib/domain/data";
 import { DEFAULT_FLAGS, DEFAULT_POLICY, readPricing } from "@/lib/data/platform";
 import { setContactRules } from "@/lib/domain/contact";
@@ -49,7 +50,10 @@ export class Loader {
     }
     if (s.collection === "catalog") {
       const part = table === "subjects" ? "subjects" : "categories";
-      this.data.catalog = { ...this.data.catalog, [part]: mergeByKey(this.data.catalog[part] as never[], rows.map(s.fromRow!) as never[], s, part) };
+      let loaded = rows.map(s.fromRow!) as Subject[];
+      // Thousands of sub-categories carry the standard line: leave it out (buildCatalog puts it back) to keep pages light.
+      if (part === "subjects") loaded = loaded.map((x) => (x.summary === defaultSummary(x.name) ? { ...x, summary: "" } : x));
+      this.data.catalog = { ...this.data.catalog, [part]: mergeByKey(this.data.catalog[part] as never[], loaded as never[], s, part) };
       return;
     }
     d[s.collection] = mergeByKey(d[s.collection] as never[], rows.map(s.fromRow!) as never[], s, s.collection);
