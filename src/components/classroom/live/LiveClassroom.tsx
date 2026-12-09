@@ -123,6 +123,9 @@ export function LiveClassroom(props: Props) {
 function Joiner({ bookingId, title, ticket: given, chat, onRefresh, onLeave, onRetry, quick }: Props & { onRetry: () => void; quick: boolean }) {
   const [state, setState] = React.useState<{ ticket?: JoinTicket; error?: string }>(given ? { ticket: given } : {});
   const [roomError, setRoomError] = React.useState<{ title: string; message: string } | null>(null);
+  // Starting the camera and microphone together failed for a reason other than permission (often a computer with
+  // no webcam: then the microphone fails with it). The room then tries each on its own (deviceRetry counts tries).
+  const [deviceRetry, setDeviceRetry] = React.useState(0);
   const [ended, setEnded] = React.useState<{ title: string; message: string; rejoin: boolean } | null>(null);
   const leavingRef = React.useRef(false);
   const connectedRef = React.useRef(false);
@@ -272,17 +275,14 @@ function Joiner({ bookingId, title, ticket: given, chat, onRefresh, onLeave, onR
         audio={!ticket.startMuted && choice.mic && !choice.hold}
         options={roomOptions}
         onError={(e) => setRoomError({ title: "Connection problem", message: e?.message || "We couldn't reach the class server. Check your internet and try again." })}
-        onMediaDeviceFailure={(failure) =>
-          setRoomError({
-            title: "Camera or microphone blocked",
-            message:
-              failure === MediaDeviceFailure.PermissionDenied
-                ? "Allow the camera and microphone for this site (the icon in the address bar), then rejoin. You can still see, hear and use the whiteboard."
-                : failure === MediaDeviceFailure.DeviceInUse
-                  ? "Another app is using your camera or microphone. Close it, then rejoin."
-                  : "We couldn't start your camera or microphone. You can still see, hear and use the whiteboard.",
-          })
-        }
+        onMediaDeviceFailure={(failure) => {
+          if (failure === MediaDeviceFailure.PermissionDenied) {
+            setRoomError({ title: "Camera or microphone blocked", message: "Allow the camera and microphone for this site (the icon in the address bar), then rejoin. You can still see, hear and use the whiteboard." });
+            return;
+          }
+          // A missing camera (or one in use) shouldn't keep the microphone off too: try each on its own.
+          setDeviceRetry((n) => n + 1);
+        }}
         onConnected={() => {
           connectedRef.current = true;
           setRoomError(null);
@@ -312,7 +312,7 @@ function Joiner({ bookingId, title, ticket: given, chat, onRefresh, onLeave, onR
         }}
         style={{ position: "fixed", inset: 0, zIndex: 50 }}
       >
-        <MeetingRoom bookingId={bookingId} title={title} ticket={ticket} chat={chat} onRefresh={onRefresh} leavingRef={leavingRef} onLeave={onLeave} onSafetyRemoved={onSafetyRemoved} micHeldAtStart={choice.hold && choice.mic && !ticket.startMuted} micOnAtStart={choice.mic && !ticket.startMuted} />
+        <MeetingRoom bookingId={bookingId} title={title} ticket={ticket} chat={chat} onRefresh={onRefresh} leavingRef={leavingRef} onLeave={onLeave} onSafetyRemoved={onSafetyRemoved} micHeldAtStart={choice.hold && choice.mic && !ticket.startMuted} micOnAtStart={choice.mic && !ticket.startMuted} camOnAtStart={choice.cam && !ticket.startMuted && !ticket.cameraOffUntil} deviceRetry={deviceRetry} />
       </LiveKitRoom>
     </div>
   );
@@ -320,8 +320,19 @@ function Joiner({ bookingId, title, ticket: given, chat, onRefresh, onLeave, onR
 
 /* ─── Inner: the room ────────────────────────────────────────────────────── */
 
+/** Why the camera or microphone didn't start, in words people can act on. */
+function deviceProblem(what: "mic" | "cam", e: unknown): string {
+  const thing = what === "cam" ? "camera" : "microphone";
+  const name = (e as DOMException)?.name;
+  if (name === "NotFoundError" || name === "OverconstrainedError" || name === "DevicesNotFoundError") return `No ${thing} was found on this device.`;
+  if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") return `Your browser is blocking the ${thing}. Allow it from the icon in the address bar.`;
+  if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError")
+    return `The ${thing} is in use by another app, or Windows is blocking it (Settings → Privacy & security → ${what === "cam" ? "Camera" : "Microphone"}).`;
+  return `The ${thing} couldn't start.`;
+}
+
 function MeetingRoom({
-  bookingId, title, ticket, chat, onRefresh, leavingRef, onLeave, onSafetyRemoved, micHeldAtStart, micOnAtStart,
+  bookingId, title, ticket, chat, onRefresh, leavingRef, onLeave, onSafetyRemoved, micHeldAtStart, micOnAtStart, camOnAtStart, deviceRetry,
 }: {
   bookingId: string;
   title: string;
@@ -335,6 +346,10 @@ function MeetingRoom({
   micHeldAtStart: boolean;
   /** The person chose to join with their microphone on (the device check). */
   micOnAtStart: boolean;
+  /** …and with their camera on. */
+  camOnAtStart: boolean;
+  /** Goes up when starting the camera and microphone together failed: each is then tried on its own. */
+  deviceRetry: number;
 }) {
   const room = useRoomContext();
   const participants = useParticipants();
@@ -690,6 +705,40 @@ function MeetingRoom({
     protectRef.current?.reopen();
     void localParticipant.setMicrophoneEnabled(true).catch(() => {});
   }, [holdMic, isMicrophoneEnabled, localParticipant, pausedUntil, connection]);
+
+  // Starting the camera and microphone together failed (see deviceRetry): each is tried on its own, so the one
+  // that works still starts (a computer with no webcam still gets its microphone), and the message says which
+  // one didn't and why.
+  const retried = React.useRef(0);
+  React.useEffect(() => {
+    if (!deviceRetry || retried.current === deviceRetry || connection !== ConnectionState.Connected) return;
+    retried.current = deviceRetry;
+    void (async () => {
+      const problems: string[] = [];
+      const started: string[] = [];
+      const micAllowed = micWanted.current && !heldMic.current && !(pausedUntil && pausedUntil > Date.now());
+      if (micAllowed && !localParticipant.isMicrophoneEnabled) {
+        try {
+          protectRef.current?.reopen();
+          await localParticipant.setMicrophoneEnabled(true);
+          started.push("microphone");
+        } catch (e) {
+          problems.push(deviceProblem("mic", e));
+        }
+      }
+      if (camOnAtStart && !localParticipant.isCameraEnabled && !(cameraOffUntil && cameraOffUntil > Date.now())) {
+        try {
+          await localParticipant.setCameraEnabled(true);
+          started.push("camera");
+        } catch (e) {
+          problems.push(deviceProblem("cam", e));
+        }
+      }
+      if (!problems.length) return;
+      const on = started.length ? ` Your ${started.join(" and ")} ${started.length > 1 ? "are" : "is"} on.` : " You can still see, hear and use the whiteboard.";
+      say(`${problems.join(" ")}${on}`, 10_000);
+    })();
+  }, [deviceRetry, connection, localParticipant, camOnAtStart, cameraOffUntil, pausedUntil, say]);
 
   // Attendance (shown on the lesson page): "still here" once a minute while connected, and once when leaving.
   const attend = React.useCallback(
@@ -1147,7 +1196,7 @@ function MeetingRoom({
     } catch (e) {
       const name = (e as DOMException)?.name;
       if (what === "screen" && name === "NotAllowedError") return; // the picker was cancelled
-      say(name === "NotAllowedError" ? `Your browser is blocking the ${what === "cam" ? "camera" : what === "mic" ? "microphone" : "screen"}. Allow it from the address bar.` : `The ${what === "cam" ? "camera" : what === "mic" ? "microphone" : "screen share"} couldn't start.`);
+      say(what === "screen" ? (name === "NotAllowedError" ? "Your browser is blocking the screen. Allow it from the address bar." : "The screen share couldn't start.") : deviceProblem(what, e), 8000);
     }
   };
 
