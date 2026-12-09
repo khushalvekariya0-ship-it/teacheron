@@ -13,10 +13,41 @@ import { applyPatch } from "./FilterPanel";
 const MAX_SUGGESTIONS = 8;
 const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").trim();
 
+/** One suggestion: a catalog subject (searched as that subject) or a name from the long list (searched as a keyword). */
+type Suggestion = { key: string; name: string; group: string; slug?: string };
+type ListEntry = { name: string; group: string; n: string };
+
+let longList: Promise<ListEntry[]> | null = null;
+/** The ~2,700 extra subject names, fetched once, the first time someone uses the box. */
+function loadLongList(): Promise<ListEntry[]> {
+  longList ??= import("@/lib/data/subject-list")
+    .then(({ SUBJECT_LIST }) => SUBJECT_LIST.flatMap(([group, names]) => names.split("|").map((name) => ({ name, group, n: norm(name) }))))
+    .catch(() => {
+      longList = null;
+      return [];
+    });
+  return longList;
+}
+
+/** Best matches first: names that start with the text, then a word that does, then anywhere. */
+function rank<T>(items: T[], q: string, nameOf: (t: T) => string, limit: number): T[] {
+  const starts: T[] = [];
+  const words: T[] = [];
+  const contains: T[] = [];
+  for (const it of items) {
+    const n = nameOf(it);
+    if (n.startsWith(q)) starts.push(it);
+    else if (n.split(/[^a-z0-9+#.]+/).some((w) => w.startsWith(q))) words.push(it);
+    else if (n.includes(q)) contains.push(it);
+    if (starts.length >= limit) break;
+  }
+  return [...starts, ...words, ...contains].slice(0, limit);
+}
+
 /**
  * The big "what and where" search at the top of /tutors: a subject box that suggests from the whole
- * catalog as you type (Yoga, Guitar, JEE…), a place box with "Use my location", and one Search button.
- * A typed word that isn't a subject still searches, as a keyword.
+ * catalog and the long subject list as you type (Yoga, Reiki, JEE…), a place box with "Use my location",
+ * and one Search button. A catalog subject searches as that subject; anything else as a keyword.
  */
 export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: (next: TutorSearch) => void }) {
   const catalog = useCatalog();
@@ -40,27 +71,28 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
   // Coordinates from "Use my location", kept while the box still shows that place.
   const located = React.useRef<{ label: string; location: string } | null>(null);
 
-  const suggestions = React.useMemo(() => {
+  const [extra, setExtra] = React.useState<ListEntry[]>([]);
+  const wantList = () => {
+    if (extra.length === 0) void loadLongList().then(setExtra);
+  };
+
+  const suggestions = React.useMemo<Suggestion[]>(() => {
+    const area = (slug: string) => catalog.categoryBySlug[slug]?.name ?? "";
     const q = norm(what);
-    if (!q) return catalog.subjects.filter((s) => s.popular).slice(0, MAX_SUGGESTIONS);
-    const starts: typeof catalog.subjects = [];
-    const words: typeof catalog.subjects = [];
-    const contains: typeof catalog.subjects = [];
-    for (const s of catalog.subjects) {
-      const n = norm(s.name);
-      if (n.startsWith(q)) starts.push(s);
-      else if (n.split(/[^a-z0-9+#.]+/).some((w) => w.startsWith(q))) words.push(s);
-      else if (n.includes(q)) contains.push(s);
-    }
-    return [...starts, ...words, ...contains].slice(0, MAX_SUGGESTIONS);
-  }, [what, catalog]);
+    if (!q) return catalog.subjects.filter((s) => s.popular).slice(0, MAX_SUGGESTIONS).map((s) => ({ key: s.slug, name: s.name, group: area(s.category), slug: s.slug }));
+    const fromCatalog = rank(catalog.subjects, q, (s) => norm(s.name), MAX_SUGGESTIONS).map((s) => ({ key: s.slug, name: s.name, group: area(s.category), slug: s.slug }));
+    if (fromCatalog.length >= MAX_SUGGESTIONS) return fromCatalog;
+    const taken = new Set(fromCatalog.map((s) => norm(s.name)));
+    const fromList = rank(extra, q, (e) => e.n, MAX_SUGGESTIONS)
+      .filter((e) => !taken.has(e.n))
+      .map((e) => ({ key: `list:${e.n}`, name: e.name, group: e.group }));
+    return [...fromCatalog, ...fromList].slice(0, MAX_SUGGESTIONS);
+  }, [what, catalog, extra]);
 
-  const areaName = (slug: string) => catalog.categoryBySlug[slug]?.name ?? "";
-
-  const run = async (pickedSlug?: string) => {
+  const run = async (pickedSlug?: string, pickedName?: string) => {
     setOpen(false);
     setError(undefined);
-    const text = what.trim();
+    const text = (pickedName ?? what).trim();
     const exact = pickedSlug ?? catalog.subjects.find((s) => norm(s.name) === norm(text))?.slug;
     const patch: Partial<TutorSearch> = exact ? { subject: exact, q: undefined } : { subject: undefined, q: text || undefined };
 
@@ -134,9 +166,10 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
       setActive(-1);
     } else if (e.key === "Enter" && open && active >= 0 && suggestions[active]) {
       e.preventDefault();
-      setWhat(suggestions[active].name);
+      const pick = suggestions[active];
+      setWhat(pick.name);
       setActive(-1);
-      void run(suggestions[active].slug);
+      void run(pick.slug, pick.name);
     }
   };
 
@@ -175,8 +208,12 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
               setWhat(e.target.value);
               setOpen(true);
               setActive(-1);
+              wantList();
             }}
-            onFocus={() => setOpen(true)}
+            onFocus={() => {
+              setOpen(true);
+              wantList();
+            }}
             onBlur={() => setTimeout(() => setOpen(false), 120)}
             onKeyDown={onKey}
             className={box}
@@ -186,7 +223,7 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
               {!what.trim() && <li className="px-3 pb-1 pt-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-muted">Popular</li>}
               {suggestions.map((s, i) => (
                 <li
-                  key={s.slug}
+                  key={s.key}
                   id={`${listId}-${i}`}
                   role="option"
                   aria-selected={i === active}
@@ -194,12 +231,12 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
                   onMouseEnter={() => setActive(i)}
                   onClick={() => {
                     setWhat(s.name);
-                    void run(s.slug);
+                    void run(s.slug, s.name);
                   }}
                   className={cn("flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-[15px]", i === active ? "bg-brand-50 text-brand" : "text-ink")}
                 >
                   <span className="truncate font-medium">{s.name}</span>
-                  <span className="shrink-0 text-[12.5px] text-muted">{areaName(s.category)}</span>
+                  <span className="shrink-0 text-[12.5px] text-muted">{s.group}</span>
                 </li>
               ))}
             </ul>
