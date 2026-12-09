@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { toast } from "@/components/ui/Toast";
+import { ConfirmDialog } from "@/components/ui/Overlay";
 
 /** Which main subject each group of the long list goes under by default (the admin can pick another). */
 const AREA_FOR: [RegExp, string][] = [
@@ -45,6 +46,7 @@ export function ListSubjectsPanel() {
   const [more, setMore] = React.useState(1);
   const [area, setArea] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState<string | null>(null);
+  const [confirmAll, setConfirmAll] = React.useState(false);
 
   React.useEffect(() => {
     void import("@/lib/data/subject-list").then(({ SUBJECT_LIST }) => setGroups(SUBJECT_LIST.map(([group, names]) => ({ group, names: names.split("|") }))));
@@ -61,6 +63,36 @@ export function ListSubjectsPanel() {
   );
   const total = groups?.reduce((n, g) => n + g.names.length, 0) ?? 0;
   const matches = shown.reduce((n, g) => n + g.names.length, 0);
+
+  // Everything not on the site yet, in the groups shown (all of them, or the search's matches).
+  const missing = shown.reduce((n, g) => n + g.names.filter((x) => !inCatalog.has(x.toLowerCase())).length, 0);
+
+  /** Every shown group at once, each under the subject picked for it. */
+  const addEverything = async () => {
+    setConfirmAll(false);
+    const byArea = new Map<string, string[]>();
+    for (const g of shown) {
+      const fresh = g.names.filter((n) => !inCatalog.has(n.toLowerCase()));
+      if (fresh.length) byArea.set(areaOf(g.group), [...(byArea.get(areaOf(g.group)) ?? []), ...fresh]);
+    }
+    if (byArea.size === 0) return toast("They're all on the site already.");
+    setBusy("everything");
+    let added = 0;
+    for (const [category, names] of byArea) {
+      for (let i = 0; i < names.length; i += 1000) {
+        const res = await addList({ category, names: names.slice(i, i + 1000) });
+        if (!res.ok) {
+          setBusy(null);
+          return toast.error(added ? `Added ${added.toLocaleString()}, then: ${res.error}` : res.error);
+        }
+        added += res.data.added;
+      }
+    }
+    setBusy(null);
+    toast.success(`Added ${pluralize(added, "sub-category", "sub-categories")}`, {
+      description: "Tutors can now choose them on their profiles, and they show in the filters.",
+    });
+  };
 
   const add = async (key: string, category: string, names: string[]) => {
     const fresh = names.filter((n) => !inCatalog.has(n.toLowerCase()));
@@ -92,8 +124,13 @@ export function ListSubjectsPanel() {
             Every name the Find a tutor search box suggests. They work in search already; add the ones you want as sub-categories so tutors can choose them on their profiles and they show in the filters. Adding thousands makes every page a little heavier, so add the ones you need.
           </p>
         </div>
-        <div className="w-full sm:w-72">
-          <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the list…" aria-label="Search the list" />
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="w-full sm:w-72">
+            <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the list…" aria-label="Search the list" />
+          </div>
+          <Button variant="brand" disabled={!groups || busy !== null || missing === 0} onClick={() => setConfirmAll(true)}>
+            <Plus aria-hidden /> {busy === "everything" ? "Adding…" : missing === 0 ? "All on site" : `Add ${needle ? "all matches" : "everything"} (${missing.toLocaleString()})`}
+          </Button>
         </div>
       </div>
 
@@ -172,6 +209,14 @@ export function ListSubjectsPanel() {
           </ul>
         </>
       )}
+      <ConfirmDialog
+        open={confirmAll}
+        onOpenChange={setConfirmAll}
+        title={`Add ${missing.toLocaleString()} sub-categories?`}
+        description="Each group goes under the subject chosen beside it. This can take a minute. Adding thousands makes every page a little heavier."
+        confirmLabel="Add them all"
+        onConfirm={() => void addEverything()}
+      />
     </section>
   );
 }
