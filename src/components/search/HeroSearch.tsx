@@ -16,6 +16,8 @@ const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g
 /** One suggestion: a catalog subject (searched as that subject) or a name from the long list (searched as a keyword). */
 type Suggestion = { key: string; name: string; group: string; slug?: string };
 type ListEntry = { name: string; group: string; n: string };
+/** A place suggestion from /api/geo?kind=suggest. */
+type Place = { name: string; detail: string; label: string; kind: "country" | "state" | "city"; lat?: number; lng?: number };
 
 let longList: Promise<ListEntry[]> | null = null;
 /** The ~2,700 extra subject names, fetched once, the first time someone uses the box. */
@@ -70,6 +72,65 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
   const [error, setError] = React.useState<string>();
   // Coordinates from "Use my location", kept while the box still shows that place.
   const located = React.useRef<{ label: string; location: string } | null>(null);
+
+  // Place suggestions under the location box, from anywhere in the world.
+  const placeListId = React.useId();
+  const [places, setPlaces] = React.useState<Place[]>([]);
+  const [placeOpen, setPlaceOpen] = React.useState(false);
+  const [placeActive, setPlaceActive] = React.useState(-1);
+  const [placeQuery, setPlaceQuery] = React.useState("");
+  React.useEffect(() => {
+    const q = placeQuery.trim();
+    if (q.length < 2) return;
+    const ctrl = new AbortController();
+    const ask = async (from: "list" | "map") => {
+      const res = await fetch(`/api/geo?kind=suggest&from=${from}&country=${encodeURIComponent(country)}&q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+      return ((await res.json().catch(() => ({}))) as { places?: Place[] }).places ?? [];
+    };
+    // Built-in places show at once; the map's (any town in the world) join them when they arrive.
+    const timer = setTimeout(async () => {
+      try {
+        const listed = ask("list");
+        const mapped = ask("map").catch(() => [] as Place[]);
+        const first = await listed;
+        setPlaces(first);
+        setPlaceActive(-1);
+        const more = await mapped;
+        if (ctrl.signal.aborted) return;
+        const seen = new Set(first.map((p) => p.label.toLowerCase()));
+        setPlaces([...first, ...more.filter((p) => !seen.has(p.label.toLowerCase()) && seen.add(p.label.toLowerCase()))].slice(0, 8));
+      } catch {
+        /* typing on: a newer lookup is coming */
+      }
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [placeQuery, country]);
+  const shownPlaces = placeQuery.trim().length >= 2 ? places : [];
+  const pickPlace = (p: Place) => {
+    setWhere(p.label);
+    located.current = p.lat !== undefined && p.lng !== undefined ? { label: p.label, location: pointLocation({ lat: p.lat, lng: p.lng, label: p.label }) } : null;
+    setPlaceOpen(false);
+    setPlaceActive(-1);
+    setPlaceQuery("");
+  };
+  const onPlaceKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!placeOpen || shownPlaces.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setPlaceActive((i) => Math.min(i + 1, shownPlaces.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setPlaceActive((i) => Math.max(i - 1, -1));
+    } else if (e.key === "Escape") {
+      setPlaceOpen(false);
+    } else if (e.key === "Enter" && placeActive >= 0 && shownPlaces[placeActive]) {
+      e.preventDefault();
+      pickPlace(shownPlaces[placeActive]);
+    }
+  };
 
   const [extra, setExtra] = React.useState<ListEntry[]>([]);
   const wantList = () => {
@@ -248,17 +309,49 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
           <MapPin className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-muted" aria-hidden />
           <input
             type="text"
+            role="combobox"
             aria-label="Location"
-            autoComplete="address-level2"
+            aria-expanded={placeOpen && shownPlaces.length > 0}
+            aria-controls={placeListId}
+            aria-autocomplete="list"
+            aria-activedescendant={placeActive >= 0 ? `${placeListId}-${placeActive}` : undefined}
+            autoComplete="off"
             enterKeyHint="search"
-            placeholder="City or PIN code (leave empty for online)"
+            placeholder="City, state or country (empty for online)"
             value={where}
             onChange={(e) => {
               setWhere(e.target.value);
+              setPlaceQuery(e.target.value);
+              setPlaceOpen(true);
               if (error) setError(undefined);
             }}
+            onFocus={() => setPlaceOpen(true)}
+            onBlur={() => setTimeout(() => setPlaceOpen(false), 120)}
+            onKeyDown={onPlaceKey}
             className={cn(box, "pr-12")}
           />
+          {placeOpen && shownPlaces.length > 0 && (
+            <ul id={placeListId} role="listbox" className="absolute inset-x-0 top-[calc(100%+6px)] z-30 max-h-80 overflow-auto rounded-xl border border-line bg-surface p-1.5 shadow-lg">
+              {shownPlaces.map((p, i) => (
+                <li
+                  key={`${p.label}-${i}`}
+                  id={`${placeListId}-${i}`}
+                  role="option"
+                  aria-selected={i === placeActive}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setPlaceActive(i)}
+                  onClick={() => pickPlace(p)}
+                  className={cn("flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[15px]", i === placeActive ? "bg-brand-50 text-brand" : "text-ink")}
+                >
+                  <MapPin className="size-4 shrink-0 text-muted" aria-hidden />
+                  <span className="min-w-0 truncate">
+                    <span className="font-semibold">{p.name}</span>
+                    {p.detail && <span className="ml-1.5 text-[13px] text-muted">{p.detail}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           <button
             type="button"
             onClick={locate}

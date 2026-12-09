@@ -1,6 +1,7 @@
 import { US_STATES } from "@/lib/data/catalog";
 import regionData from "@/lib/data/regions.json";
-import { countryName, DEFAULT_COUNTRY, isCountryCode, matchRegion, type Region } from "@/lib/location";
+import { METROS } from "@/lib/data/geo";
+import { COUNTRIES, countryName, DEFAULT_COUNTRY, isCountryCode, matchRegion, type Region } from "@/lib/location";
 import { isPostalCode } from "@/lib/postal";
 import { clientIp, json, rateLimit, tooMany } from "@/server/http";
 import { pointOf } from "@/server/geocode";
@@ -13,6 +14,7 @@ import { pointOf } from "@/server/geocode";
  *   ?kind=place&code=<postal code>       the city and state of a postal code
  *   ?kind=point&q=<place>[&country=XX]   map coordinates of a place, anywhere (search "near Rajkot")
  *   ?kind=near&lat=…&lng=…              the town at those coordinates ("Use my location")
+ *   ?kind=suggest&q=…&from=list|map    countries, states and cities anywhere, for the tutor search box
  * Sources (free, no key): Photon (OpenStreetMap) for places; the US Census geocoder for a US street address
  * without a ZIP; Zippopotam.us for US ZIP codes and other countries' codes; India Post for Indian PIN codes.
  * `state` comes back as the 2-letter code in the US and the region's name elsewhere. Nothing is stored.
@@ -108,6 +110,58 @@ async function lookup(q: string, kind: "address" | "city", country: string): Pro
     );
   }
   return picked.map((r) => ({ id: r.id, label: r.label, city: r.city, state: r.state, zip: r.zip }));
+}
+
+/** A place for the search box: "Rajkot" + "Gujarat, India". Coordinates when known (else looked up on search). */
+export interface PlaceSuggestion {
+  name: string;
+  detail: string;
+  label: string;
+  kind: "country" | "state" | "city";
+  lat?: number;
+  lng?: number;
+}
+
+/** Built-in matches, found instantly: cities with a page, then states and countries. The searcher's country first. */
+function localPlaces(q: string, country: string): PlaceSuggestion[] {
+  const n = norm(q);
+  const starts = (name: string) => norm(name).startsWith(n) || norm(name).split(" ").some((w) => w.startsWith(n) && n.length >= 3);
+  const out: (PlaceSuggestion & { home: boolean })[] = [];
+  for (const m of METROS) {
+    if (!starts(m.city)) continue;
+    const detail = [m.stateName === m.city ? "" : m.stateName, countryName(m.country)].filter(Boolean).join(", ");
+    out.push({ name: m.city, detail, label: [m.city, detail].filter(Boolean).join(", "), kind: "city", lat: m.lat, lng: m.lng, home: m.country === country });
+  }
+  for (const [code, regions] of Object.entries(REGIONS)) {
+    for (const [name] of regions) {
+      if (!starts(name)) continue;
+      const detail = countryName(code);
+      out.push({ name, detail, label: `${name}, ${detail}`, kind: "state", home: code === country });
+    }
+  }
+  for (const c of COUNTRIES) if (starts(c.name)) out.push({ name: c.name, detail: "Country", label: c.name, kind: "country", home: c.code === country });
+  const order = { country: 0, city: 1, state: 2 };
+  out.sort((a, b) => Number(b.home) - Number(a.home) || order[a.kind] - order[b.kind] || a.name.length - b.name.length);
+  return out.slice(0, 5).map((p) => ({ name: p.name, detail: p.detail, label: p.label, kind: p.kind, lat: p.lat, lng: p.lng }));
+}
+
+/** Towns, cities, states and countries from the map, anywhere. */
+async function photonPlaces(q: string): Promise<PlaceSuggestion[]> {
+  const url = `https://photon.komoot.io/api/?lang=en&limit=12&layer=city&layer=state&layer=country&q=${encodeURIComponent(q)}`;
+  const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(9000) });
+  if (!res.ok) throw new Error(`photon ${res.status}`);
+  const body = (await res.json()) as { features?: { geometry?: { coordinates?: [number, number] }; properties?: PhotonProps & { country?: string } }[] };
+  const out: PlaceSuggestion[] = [];
+  for (const f of body.features ?? []) {
+    const p = f.properties ?? {};
+    const [lng, lat] = f.geometry?.coordinates ?? [];
+    if (!p.name || typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    const kind = p.type === "country" ? "country" : p.type === "state" ? "state" : "city";
+    const detail = kind === "country" ? "Country" : [kind === "city" ? p.state : undefined, p.country].filter((x, i, a): x is string => !!x && x !== p.name && a.indexOf(x) === i).join(", ");
+    const label = kind === "country" ? p.name : [p.name, detail].filter(Boolean).join(", ");
+    out.push({ name: p.name, detail, label, kind, lat: Math.round(lat * 10_000) / 10_000, lng: Math.round(lng * 10_000) / 10_000 });
+  }
+  return out;
 }
 
 type IndiaPost = { Name?: string; Block?: string; Division?: string; District?: string; State?: string; Pincode?: string };
@@ -226,6 +280,24 @@ export async function GET(request: Request) {
       return json({ ok: true, label: remember(key, parts.length ? parts.join(", ") : null) });
     } catch {
       return json({ ok: false, label: null }, { status: 502 });
+    }
+  }
+
+  if (kind === "suggest") {
+    // The search box's place suggestions, anywhere in the world: countries, states and cities.
+    // from=list answers at once from the built-in lists; from=map asks the map, which can take a few seconds.
+    const q = (params.get("q") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
+    if (q.length < 2) return json({ ok: true, places: [] });
+    if (params.get("from") === "list") return json({ ok: true, places: localPlaces(q, country) });
+    const block = limited();
+    if (block) return block;
+    const key = `suggest:${q.toLowerCase()}`;
+    const hit = cache.get(key) as PlaceSuggestion[] | undefined;
+    if (hit) return json({ ok: true, places: hit });
+    try {
+      return json({ ok: true, places: remember(key, await photonPlaces(q)) });
+    } catch {
+      return json({ ok: false, places: [] }, { status: 502 });
     }
   }
 
