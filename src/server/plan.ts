@@ -273,6 +273,7 @@ export const PLANS: Record<ActionName, Plan> = {
   },
   moveCatalogItem: self,
   loadStarterCatalog: self,
+  addListSubjects: self,
   saveContactSafety: self,
   appealContactFlag: async (L, me) => {
     await Promise.all([

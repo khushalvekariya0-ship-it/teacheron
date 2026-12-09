@@ -151,7 +151,7 @@ const ACTIONS: (keyof DomainActions)[] = [
   "setExceptions", "setBookingRules", "setTrial", "saveOnboarding", "submitOnboarding", "submitVerification", "buyCredits", "changePlan", "savePayoutAccount", "recordPayout", "markPayoutFailed", "openDispute",
   "addDisputeNote", "setDisputeStatus", "resolveDispute", "reviewVerification", "setUserStatus", "setReportStatus", "moderateReview", "setFlag",
   "updatePolicy", "setPlatformFee", "savePlan", "deletePlan", "movePlan", "saveCreditPack", "deleteCreditPack", "saveCoupon", "saveSubjectArea", "deleteSubjectArea", "saveSubject", "deleteSubject", "moveCatalogItem",
-  "loadStarterCatalog", "logConversationAccess", "contactLearner", "warnChatUser", "restrictChat", "setContactFlagStatus", "requestChatUnlock", "declineChatUnlock", "setStaffAccess", "saveContactSafety", "appealContactFlag", "decideAppeal", "updateUserDetails", "deleteAccount", "setTutorListing", "takeDownRequirement", "sendAnnouncement", "saveBlogPost", "deleteBlogPost", "saveFaq", "deleteFaq", "moveFaq", "saveTestimonial", "deleteTestimonial",
+  "loadStarterCatalog", "addListSubjects", "logConversationAccess", "contactLearner", "warnChatUser", "restrictChat", "setContactFlagStatus", "requestChatUnlock", "declineChatUnlock", "setStaffAccess", "saveContactSafety", "appealContactFlag", "decideAppeal", "updateUserDetails", "deleteAccount", "setTutorListing", "takeDownRequirement", "sendAnnouncement", "saveBlogPost", "deleteBlogPost", "saveFaq", "deleteFaq", "moveFaq", "saveTestimonial", "deleteTestimonial",
 ];
 /** Actions the scheduler or a public link run; the browser never calls them. */
 const SERVER_ONLY = new Set<keyof DomainActions>(["confirmParentalConsent", "runScheduledJobs", "recordContactFlag"]);

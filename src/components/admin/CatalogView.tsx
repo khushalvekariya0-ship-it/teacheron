@@ -20,6 +20,7 @@ import { Switch } from "@/components/ui/Controls";
 import { toast } from "@/components/ui/Toast";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState, InlineAlert } from "@/components/ui/States";
+import { ListSubjectsPanel } from "./ListSubjectsPanel";
 import {
   ClearFilters, ExportButton, Facts, FilterSelect, MiniStat, Mono, SearchInput, Section, StatusPill, Toolbar, fullName, matches, useSticky, useUrlParam,
 } from "./kit";
@@ -248,6 +249,7 @@ function CatalogInner({ publicRoutes, tab }: { publicRoutes: string[] | null; ta
             onAddSubject={(area) => setSubjectEdit({ slug: null, area })}
             onMove={move}
           />
+          <ListSubjectsPanel />
           </>
           )}
         </>

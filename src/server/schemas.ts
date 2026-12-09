@@ -256,6 +256,7 @@ export const ACTION_ARGS: Partial<Record<ActionName, z.ZodTypeAny>> = {
   deleteSubject: t(text(80)),
   moveCatalogItem: t(z.enum(["area", "subject"]), text(80), z.union([z.literal(-1), z.literal(1)])),
   loadStarterCatalog: none,
+  addListSubjects: t(z.object({ category: text(80), names: z.array(text(120)).max(1000) })),
   logConversationAccess: t(id, text(500)),
   appealContactFlag: t(text(1000)),
   decideAppeal: t(id, z.boolean(), text(500)),

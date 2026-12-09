@@ -277,6 +277,8 @@ export interface DomainActions {
   moveCatalogItem(kind: "area" | "subject", slug: string, direction: -1 | 1): Result;
   /** Adds the ready-made starter list (skipping anything with the same name), for owners who want a head start. */
   loadStarterCatalog(): Result<{ areas: number; subjects: number }>;
+  /** Adds names from the search box's long list as sub-categories of one area, skipping names already there. */
+  addListSubjects(input: { category: string; names: string[] }): Result<{ added: number; skipped: number }>;
   /** Makes an account staff ("admin" / "support") with these permissions, or removes staff access ("none"). */
   setStaffAccess(userId: string, role: "admin" | "support" | "none", permissions: Permission[]): Result;
   /** Admin → Chat safety → Settings (settings.manage): switches, limits and phrases for the protection. */
@@ -2517,6 +2519,33 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       set({ catalog: res.catalog });
       audit("catalog.starter_loaded", "catalog", "starter", { areas: res.areas, subjects: res.subjects });
       return ok({ areas: res.areas, subjects: res.subjects });
+    },
+    addListSubjects(input) {
+      const r = requireCatalogEditor();
+      if (!r.ok) return r;
+      const { categories, subjects } = get().catalog;
+      if (!categories.some((c) => c.slug === input.category)) return fail("Choose the subject they belong to.");
+      if (input.names.length === 0) return fail("Choose at least one sub-category to add.");
+      if (input.names.length > 1000) return fail("Add at most 1,000 at a time.");
+      const taken = new Set(subjects.map((x) => x.name.toLowerCase()));
+      const slugs = subjects.map((x) => x.slug);
+      const created: Subject[] = [];
+      let skipped = 0;
+      for (const raw of input.names) {
+        const name = raw.trim().replace(/\s+/g, " ");
+        const slug = name.length >= 2 && name.length <= 60 && !taken.has(name.toLowerCase()) ? uniqueSlug(slugify(name), slugs) : "";
+        if (!slug) {
+          skipped++;
+          continue;
+        }
+        taken.add(name.toLowerCase());
+        slugs.push(slug);
+        created.push({ slug, name, category: input.category, summary: `Learn ${name} with a private tutor, online or in person.` });
+      }
+      if (created.length === 0) return fail("They're all on the site already.");
+      set((st) => ({ catalog: { ...st.catalog, subjects: [...st.catalog.subjects, ...created] } }));
+      audit("catalog.list_added", "subject_area", input.category, { added: created.length, skipped });
+      return ok({ added: created.length, skipped });
     },
     saveCoupon(input) {
       const r = requireStaff(["admin"], "settings.manage", "You don't have permission to manage coupons.");
