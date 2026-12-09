@@ -27,7 +27,7 @@ export async function runScheduler(): Promise<number> {
     .catch(() => []);
   for (const t of unplaced) await placeTutor(t.id as string);
   // Card / UPI refunds that couldn't be sent to Stripe / Razorpay when they were made (each is sent once, never twice).
-  const refunds = env.stripeSecretKey || (env.razorpayKeyId && env.razorpayKeySecret) ? await retryPendingRefunds().catch((e) => (console.error("[scheduler] refunds", e), 0)) : 0;
+  const refunds = env.stripeSecretKey || (env.razorpayKeyId && env.razorpayKeySecret) || env.paymentProvider === "demo" ? await retryPendingRefunds().catch((e) => (console.error("[scheduler] refunds", e), 0)) : 0;
   // Class audio pauses whose time is up (the person's own page normally ends them first), and protection
   // records older than the retention period (Admin → Chat safety → Settings).
   const lifted = await liftExpiredRestrictions().catch((e) => (console.error("[scheduler] restrictions", e), 0));

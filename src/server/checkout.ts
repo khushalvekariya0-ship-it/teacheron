@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import { findPlan, packPrice, planPrice, studyPackAmount } from "@/lib/data/platform";
 import { fail, ok, type CreateBookingInput, type Result } from "@/lib/domain/data";
 import type { VerifiedPayment } from "@/lib/domain/actions";
@@ -31,6 +32,8 @@ export const CHECKOUT_KINDS: CheckoutKind[] = ["booking", "booking_retry", "stud
 
 /** Stripe's Checkout Session ids (the order id of a Stripe payment). */
 export const isStripeSessionId = (id: string) => /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(id);
+/** Test payments' order ids (PAYMENTS_DEMO=1). */
+export const isDemoOrderId = (id: string) => /^demo_order_[a-f0-9]{24}$/.test(id);
 
 export interface CheckoutOrder {
   provider: PaymentProvider;
@@ -110,11 +113,18 @@ export async function startCheckout(me: User, kind: CheckoutKind, payload: Recor
   const save = async (orderId: string) => {
     const now = nowIso();
     await (await db()).insertOne("payment_orders", {
-      _id: orderId, id: orderId, provider, user_id: me.id, kind, amount: p.amount, currency: p.currency, payload: p.payload,
+      _id: orderId, id: orderId, provider, user_id: me.id, kind, amount: p.amount, currency: p.currency, hold: p.hold, payload: p.payload,
       status: "created", payment_id: null, result_id: null, error: null, created_at: now, updated_at: now,
     });
     console.info("[checkout] order", orderId.slice(0, 12), provider, kind, p.amount, p.currency, p.hold ? "held" : "taken at payment");
   };
+
+  if (provider === "demo") {
+    // A test payment: the browser shows a "Test payment" box instead of a real payment form.
+    const orderId = `demo_order_${randomBytes(12).toString("hex")}`;
+    await save(orderId);
+    return ok({ provider, orderId, keyId: "", amount: p.amount, currency: p.currency, description: p.description, checkoutUrl: "", name, email: me.email });
+  }
 
   if (provider === "stripe") {
     // app=tutorlink: a Stripe account shared with another site can tell these payments (and their webhook
@@ -132,7 +142,12 @@ export async function startCheckout(me: User, kind: CheckoutKind, payload: Recor
 }
 
 /** The provider's own record of an order's payment: whether it can be used, and the checked payment if so. */
-async function checkPayment(provider: PaymentProvider, orderId: string, paymentId: string, amount: number, currency: string): Promise<{ payment: VerifiedPayment | null; declined: boolean; seen: string }> {
+async function checkPayment(provider: PaymentProvider, orderId: string, paymentId: string, amount: number, currency: string, hold: boolean): Promise<{ payment: VerifiedPayment | null; declined: boolean; seen: string }> {
+  if (provider === "demo") {
+    // Accepted only while test payments are still switched on (not once real keys have been added).
+    if (env.paymentProvider !== "demo") return { payment: null, declined: true, seen: "test payments are off" };
+    return { payment: { provider, paymentId: orderId.replace("demo_order_", "demo_pay_"), orderId, amount, currency: asCurrency(currency), captured: !hold, method: "Test card" }, declined: false, seen: "test" };
+  }
   if (provider === "stripe") {
     const s = await fetchCheckoutSession(orderId).catch(() => null);
     const pi = s && s.payment_intent && typeof s.payment_intent === "object" ? (s.payment_intent as StripePaymentIntent) : null;
@@ -164,7 +179,8 @@ export async function finishCheckout(
   opts: { userId?: string; signature?: string; onNotified?: (list: AppNotification[]) => void },
 ): Promise<Result<{ kind: CheckoutKind; resultId: string | null }>> {
   const stripe = isStripeSessionId(orderId);
-  if (!stripe && opts.signature !== undefined && !validPaymentSignature(orderId, paymentId, opts.signature)) return fail("We couldn't confirm that payment. If money left your account, it will be returned automatically.");
+  const demo = isDemoOrderId(orderId);
+  if (!stripe && !demo && opts.signature !== undefined && !validPaymentSignature(orderId, paymentId, opts.signature)) return fail("We couldn't confirm that payment. If money left your account, it will be returned automatically.");
   const d = await db();
   // Only one caller can move the order from "created" to "processing" (the status is part of the filter).
   const claimed = await d.findOneAndUpdate(
@@ -189,8 +205,8 @@ export async function finishCheckout(
   const done = async (status: "done" | "failed", resultId: string | null, error?: string) =>
     d.updateOne("payment_orders", { id: orderId }, { $set: { status, result_id: resultId, error: error ?? null, updated_at: nowIso() } });
 
-  const provider: PaymentProvider = claimed.provider === "stripe" || stripe ? "stripe" : "razorpay";
-  const { payment, declined, seen } = await checkPayment(provider, orderId, paymentId, Number(claimed.amount), String(claimed.currency));
+  const provider: PaymentProvider = demo ? "demo" : claimed.provider === "stripe" || stripe ? "stripe" : "razorpay";
+  const { payment, declined, seen } = await checkPayment(provider, orderId, paymentId, Number(claimed.amount), String(claimed.currency), claimed.hold === true);
   if (!payment) {
     // Let a later confirmation (or the webhook) try again if the provider just hadn't recorded it yet.
     await d.updateOne("payment_orders", { id: orderId, status: "processing" }, { $set: { status: "created", payment_id: null, updated_at: nowIso() } });
@@ -225,6 +241,7 @@ export async function finishCheckout(
   if (payment.captured) {
     try {
       if (provider === "stripe") await createRefund(payment.paymentId, payment.amount, { order: orderId, reason: "could not complete" });
+      else if (provider === "demo") { /* no money moved */ }
       else await refundPayment(payment.paymentId, payment.amount, { order: orderId, reason: "could not complete" });
       after = "Your payment has been refunded.";
     } catch (e) {

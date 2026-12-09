@@ -345,7 +345,7 @@ export function ReviewStep({
 }) {
   const paymentsEnabled = useApp((s) => s.config.paymentsEnabled);
   const provider = useApp((s) => s.config.paymentProvider);
-  const providerName = paymentProviderName(provider) || "our payment provider";
+  const providerName = provider === "demo" ? "a test payment (no real money)" : paymentProviderName(provider) || "our payment provider";
   const canRepeat = draft.type === "regular" && plan.length > 0;
   const inARow = freeWeeksInARow(plan);
   const blocked = plan[inARow];
@@ -506,11 +506,11 @@ export function ReviewStep({
                   value: "card",
                   label: "Card",
                   icon: <CreditCard />,
-                  description: !paymentsEnabled ? "Not available yet — online payments are being set up" : provider === "stripe" ? "Visa, Mastercard, Amex, Apple Pay, Google Pay and more" : "Visa, Mastercard, RuPay, Amex and more",
+                  description: !paymentsEnabled ? "Not available yet — online payments are being set up" : provider === "demo" ? "Test mode: Pay completes without charging anything" : provider === "stripe" ? "Visa, Mastercard, Amex, Apple Pay, Google Pay and more" : "Visa, Mastercard, RuPay, Amex and more",
                   disabled: !paymentsEnabled,
                 },
-                // Stripe takes no UPI, so the choice isn't offered at all then.
-                ...(provider === "stripe"
+                // Stripe (and test payments) take no UPI, so the choice isn't offered at all then.
+                ...(provider === "stripe" || provider === "demo"
                   ? []
                   : [
                       {

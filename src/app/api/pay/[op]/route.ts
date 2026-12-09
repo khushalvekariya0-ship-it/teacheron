@@ -1,6 +1,6 @@
 import { after } from "next/server";
 import { siteOrigin } from "@/server/auth";
-import { CHECKOUT_KINDS, finishCheckout, isStripeSessionId, startCheckout, type CheckoutKind } from "@/server/checkout";
+import { CHECKOUT_KINDS, finishCheckout, isDemoOrderId, isStripeSessionId, startCheckout, type CheckoutKind } from "@/server/checkout";
 import { backendStatus } from "@/server/env";
 import { clientIp, json, rateLimit, readJson, sameOrigin, serverError, tooMany } from "@/server/http";
 import { emailNotifications } from "@/server/notify-email";
@@ -18,6 +18,7 @@ import { buildState } from "@/server/snapshot";
  *     kind "plan":          { plan }
  *   POST /api/pay/finish { orderId, paymentId, signature } → does what was paid for; answers like /api/actions
  *     Stripe: only orderId (the Checkout Session id); the payment is read from Stripe itself.
+ *     Test payments (PAYMENTS_DEMO=1): only orderId; accepted while test payments are on.
  * The providers' webhook (/api/pay/webhook) finishes orders whose browser closed before /finish.
  */
 export const dynamic = "force-dynamic";
@@ -58,11 +59,12 @@ export async function POST(request: Request, ctx: Ctx) {
       const orderId = String(body.orderId ?? "");
       const paymentId = String(body.paymentId ?? "");
       const signature = String(body.signature ?? "");
-      const stripe = isStripeSessionId(orderId);
-      if (stripe ? paymentId !== "" : !ID.test(orderId) || !ID.test(paymentId) || !/^[0-9a-f]{64}$/i.test(signature)) return fail("That payment confirmation isn't valid.");
+      // Stripe and test payments are checked on the server alone (no payment id or signature from the browser).
+      const serverChecked = isStripeSessionId(orderId) || isDemoOrderId(orderId);
+      if (serverChecked ? paymentId !== "" : !ID.test(orderId) || !ID.test(paymentId) || !/^[0-9a-f]{64}$/i.test(signature)) return fail("That payment confirmation isn't valid.");
       const origin = siteOrigin(request);
       const onNotified = (created: Parameters<typeof emailNotifications>[0]) => after(() => emailNotifications(created, origin));
-      const r = stripe ? await finishCheckout(orderId, "", { userId: me.id, onNotified }) : await finishCheckout(orderId, paymentId, { userId: me.id, signature, onNotified });
+      const r = serverChecked ? await finishCheckout(orderId, "", { userId: me.id, onNotified }) : await finishCheckout(orderId, paymentId, { userId: me.id, signature, onNotified });
       return json({ result: r, state: await buildState(me.id) });
     }
 

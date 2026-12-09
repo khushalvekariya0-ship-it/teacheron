@@ -5,8 +5,8 @@
  */
 import type { Currency } from "./money";
 
-/** The service that took a card / UPI payment. */
-export type PaymentProvider = "stripe" | "razorpay";
+/** The service that took a card / UPI payment ("demo": a test payment, no money moved; PAYMENTS_DEMO=1). */
+export type PaymentProvider = "stripe" | "razorpay" | "demo";
 
 export type { Currency };
 export type ID = string;

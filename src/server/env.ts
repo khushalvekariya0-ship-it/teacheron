@@ -14,6 +14,9 @@ function paymentProviderFromEnv(): PaymentProvider | null {
   if (process.env.PAYMENTS_DISABLED === "1") return null;
   if (process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PUBLISHABLE_KEY) return "stripe";
   if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) return "razorpay";
+  // Test payments: "Pay" succeeds without any money changing hands. Only while no real provider is set,
+  // so adding Stripe keys switches it off by itself.
+  if (process.env.PAYMENTS_DEMO === "1") return "demo";
   return null;
 }
 

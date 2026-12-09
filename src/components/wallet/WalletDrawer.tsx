@@ -168,7 +168,7 @@ function WalletBody({ onClose }: { onClose: () => void }) {
             value={payWith}
             onValueChange={setMethod}
             options={[
-              { value: "card", label: "Card", icon: <CreditCard />, description: paymentsEnabled ? (provider === "stripe" ? "Visa, Mastercard, Amex, Apple Pay, Google Pay and more" : "Visa, Mastercard, RuPay, Amex and more") : "Not available yet — online payments are being set up", disabled: !paymentsEnabled },
+              { value: "card", label: "Card", icon: <CreditCard />, description: paymentsEnabled ? (provider === "demo" ? "Test mode: Pay completes without charging anything" : provider === "stripe" ? "Visa, Mastercard, Amex, Apple Pay, Google Pay and more" : "Visa, Mastercard, RuPay, Amex and more") : "Not available yet — online payments are being set up", disabled: !paymentsEnabled },
               ...(upiAllowed
                 ? [{ value: "upi" as const, label: "UPI", icon: <Smartphone />, description: paymentsEnabled ? "Google Pay, PhonePe, Paytm or any UPI app" : "Not available yet — online payments are being set up", disabled: !paymentsEnabled }]
                 : []),
@@ -209,7 +209,7 @@ function WalletBody({ onClose }: { onClose: () => void }) {
           </p>
         )}
         <p className="mt-2.5 flex items-center justify-center gap-1.5 text-center text-[12.5px] text-muted">
-          <Lock className="size-3.5" aria-hidden /> {paymentsEnabled ? `Paid securely with ${paymentProviderName(provider)}.` : "Card and UPI payments aren't available yet."} Credits are worth their full value.
+          <Lock className="size-3.5" aria-hidden /> {paymentsEnabled ? (provider === "demo" ? "Test payment: no real money." : `Paid securely with ${paymentProviderName(provider)}.`) : "Card and UPI payments aren't available yet."} Credits are worth their full value.
         </p>
       </div>
     </div>

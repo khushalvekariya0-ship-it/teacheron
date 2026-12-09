@@ -37,8 +37,11 @@ export async function performProviderOps(ops: ProviderOp[]): Promise<{ failedCap
 
 /** Stripe's PaymentIntent ids; everything else is a Razorpay payment id. */
 const isStripePayment = (paymentId: string) => paymentId.startsWith("pi_");
+/** Test payments (PAYMENTS_DEMO=1): no money moved, so taking and refunding them only needs recording. */
+const isDemoPayment = (paymentId: string) => paymentId.startsWith("demo_pay_");
 
 async function captureOnce(paymentId: string, amount: number, currency: ProviderOp["currency"]): Promise<{ ok: true } | { ok: false; reason: string }> {
+  if (isDemoPayment(paymentId)) return { ok: true };
   const stripe = isStripePayment(paymentId);
   try {
     if (stripe) await capturePaymentIntent(paymentId, amount);
@@ -64,7 +67,8 @@ async function captureOnce(paymentId: string, amount: number, currency: Provider
 /** Sends the refund for one payments row (idempotent: tagged with the row id). */
 export async function refundOnce(rowId: string, paymentId: string, amount: number): Promise<string> {
   let refund: { id: string };
-  if (isStripePayment(paymentId)) refund = (await listStripeRefunds(paymentId)).find((r) => r.metadata?.row === rowId) ?? (await createRefund(paymentId, amount, { row: rowId }));
+  if (isDemoPayment(paymentId)) refund = { id: `demo_refund_${rowId}` };
+  else if (isStripePayment(paymentId)) refund = (await listStripeRefunds(paymentId)).find((r) => r.metadata?.row === rowId) ?? (await createRefund(paymentId, amount, { row: rowId }));
   else refund = (await listRefunds(paymentId)).find((r) => r.notes?.row === rowId) ?? (await refundPayment(paymentId, amount, { row: rowId }));
   await (await db()).updateOne("payments", { id: rowId, provider_refund_id: null }, { $set: { provider_refund_id: refund.id } });
   return refund.id;
@@ -74,7 +78,7 @@ export async function refundOnce(rowId: string, paymentId: string, amount: numbe
 export async function retryPendingRefunds(limit = 20): Promise<number> {
   const rows = await (await db()).find(
     "payments",
-    { provider: { $in: ["stripe", "razorpay"] }, amount_cents: { $lt: 0 }, provider_refund_id: null, provider_payment_id: { $ne: null }, created_at: { $gt: ago(60 * 86_400) } },
+    { provider: { $in: ["stripe", "razorpay", "demo"] }, amount_cents: { $lt: 0 }, provider_refund_id: null, provider_payment_id: { $ne: null }, created_at: { $gt: ago(60 * 86_400) } },
     { sort: { created_at: 1 }, limit, projection: { id: 1, provider_payment_id: 1, amount_cents: 1 } },
   );
   let sent = 0;

@@ -8,7 +8,7 @@
 export type CheckoutKind = "booking" | "booking_retry" | "study_credits" | "lead_credits" | "plan";
 
 export interface CheckoutOrder {
-  provider: "stripe" | "razorpay";
+  provider: "stripe" | "razorpay" | "demo";
   orderId: string;
   /** Razorpay's key id, or Stripe's publishable key. */
   keyId: string;
@@ -93,7 +93,72 @@ const NOT_OPENED = "The payment window couldn't open. Check your connection and 
 
 /** Opens the provider's payment window for an order and waits until it's paid or closed. */
 export function openCheckout(order: CheckoutOrder): Promise<CheckoutOutcome> {
-  return order.provider === "stripe" ? openStripe(order) : openRazorpay(order);
+  return order.provider === "stripe" ? openStripe(order) : order.provider === "demo" ? openDemo(order) : openRazorpay(order);
+}
+
+/** An empty panel over the page, with a close button; removing `root` takes it away again. */
+function overlayPanel(label: string): { root: HTMLDivElement; panel: HTMLDivElement; close: HTMLButtonElement } {
+  const root = document.createElement("div");
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-label", label);
+  root.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:16px;background:rgba(15,14,12,.6)";
+  const panel = document.createElement("div");
+  panel.style.cssText = "position:relative;width:100%;max-width:560px;margin:auto 0;border-radius:16px;background:#fff;color:#15140f;padding:44px 8px 8px;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:inherit";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "✕";
+  close.setAttribute("aria-label", "Close the payment window");
+  close.style.cssText = "position:absolute;top:8px;right:10px;width:36px;height:36px;border:0;border-radius:999px;background:#f1efe9;color:#15140f;font-size:16px;cursor:pointer";
+  panel.append(close);
+  root.append(panel);
+  return { root, panel, close };
+}
+
+/**
+ * Test payments (PAYMENTS_DEMO=1 on the server, no Stripe / Razorpay keys): a small box with the amount and a
+ * Pay button. Pressing it counts as paid; no money moves. Lets the whole flow be tried before Stripe is set up.
+ */
+async function openDemo(order: CheckoutOrder): Promise<CheckoutOutcome> {
+  const { root, panel, close } = overlayPanel("Test payment");
+  let amount: string;
+  try {
+    amount = new Intl.NumberFormat(undefined, { style: "currency", currency: order.currency }).format(order.amount / 100);
+  } catch {
+    amount = `${(order.amount / 100).toFixed(2)} ${order.currency}`;
+  }
+  const body = document.createElement("div");
+  body.style.cssText = "padding:4px 20px 20px;text-align:center";
+  const badge = document.createElement("p");
+  badge.textContent = "TEST PAYMENT · no real money";
+  badge.style.cssText = "display:inline-block;margin:0 0 14px;padding:4px 10px;border-radius:999px;background:#fff3cd;color:#7a5200;font-size:12px;font-weight:600;letter-spacing:.03em";
+  const what = document.createElement("p");
+  what.textContent = order.description;
+  what.style.cssText = "margin:0;font-size:15px;color:#55524a";
+  const price = document.createElement("p");
+  price.textContent = amount;
+  price.style.cssText = "margin:6px 0 20px;font-size:32px;font-weight:700";
+  const pay = document.createElement("button");
+  pay.type = "button";
+  pay.textContent = `Pay ${amount}`;
+  pay.style.cssText = "width:100%;height:48px;border:0;border-radius:999px;background:#e8552b;color:#fff;font-size:16px;font-weight:600;cursor:pointer";
+  const note = document.createElement("p");
+  note.textContent = "Payments are in test mode. Pressing Pay completes the payment without charging anything.";
+  note.style.cssText = "margin:12px 0 0;font-size:12.5px;color:#7a776f";
+  body.append(badge, what, price, pay, note);
+  panel.append(body);
+  setWindowOpen(true);
+  document.body.append(root);
+  pay.focus();
+  const outcome = await new Promise<CheckoutOutcome>((resolve) => {
+    pay.addEventListener("click", () => resolve({ ok: true, paymentId: "", signature: "" }));
+    const cancel = () => resolve({ ok: false, error: "Payment cancelled. Nothing was charged." });
+    close.addEventListener("click", cancel);
+    root.addEventListener("keydown", (e) => e.key === "Escape" && cancel());
+  });
+  root.remove();
+  setWindowOpen(false);
+  return outcome;
 }
 
 /**
@@ -102,7 +167,7 @@ export function openCheckout(order: CheckoutOrder): Promise<CheckoutOutcome> {
  */
 async function openStripe(order: CheckoutOrder): Promise<CheckoutOutcome> {
   let checkout: StripeEmbeddedCheckout | null = null;
-  const root = document.createElement("div");
+  const { root, panel, close } = overlayPanel("Pay securely with Stripe");
   try {
     await loadCheckout(order.checkoutUrl, () => !!window.Stripe);
     if (!order.clientSecret) throw new Error("no client secret");
@@ -111,20 +176,8 @@ async function openStripe(order: CheckoutOrder): Promise<CheckoutOutcome> {
     const done = new Promise<void>((r) => (completed = r));
     checkout = await window.Stripe!(order.keyId).initEmbeddedCheckout({ fetchClientSecret: async () => secret, onComplete: () => completed() });
     setWindowOpen(true);
-    root.setAttribute("role", "dialog");
-    root.setAttribute("aria-modal", "true");
-    root.setAttribute("aria-label", "Pay securely with Stripe");
-    root.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:16px;background:rgba(15,14,12,.6)";
-    const panel = document.createElement("div");
-    panel.style.cssText = "position:relative;width:100%;max-width:560px;margin:auto 0;border-radius:16px;background:#fff;padding:44px 8px 8px;box-shadow:0 20px 60px rgba(0,0,0,.35)";
-    const close = document.createElement("button");
-    close.type = "button";
-    close.textContent = "✕";
-    close.setAttribute("aria-label", "Close the payment window");
-    close.style.cssText = "position:absolute;top:8px;right:10px;width:36px;height:36px;border:0;border-radius:999px;background:#f1efe9;color:#15140f;font-size:16px;cursor:pointer";
     const mountAt = document.createElement("div");
-    panel.append(close, mountAt);
-    root.append(panel);
+    panel.append(mountAt);
     document.body.append(root);
     checkout.mount(mountAt);
     close.focus();
@@ -187,4 +240,5 @@ async function openRazorpay(order: CheckoutOrder): Promise<CheckoutOutcome> {
 }
 
 /** "Stripe" / "Razorpay": the service that took a payment, for labels. */
-export const paymentProviderName = (provider: "stripe" | "razorpay" | null | undefined): string => (provider === "stripe" ? "Stripe" : provider === "razorpay" ? "Razorpay" : "");
+export const paymentProviderName = (provider: "stripe" | "razorpay" | "demo" | null | undefined): string =>
+  provider === "stripe" ? "Stripe" : provider === "razorpay" ? "Razorpay" : provider === "demo" ? "Test payment" : "";
