@@ -21,6 +21,9 @@ const ids = (list: Id[]) => [...new Set(list.filter((x): x is string => !!x))];
 const SPEC_BY_TABLE = new Map(SPECS.map((s) => [s.table, s]));
 const spec = (table: string) => SPEC_BY_TABLE.get(table)!;
 
+/** TEMPORARY: how long each table took to read in the latest request, for the Server-Timing header of /api/state. */
+export const readTimings: string[] = [];
+
 export class Loader {
   readonly data: Data;
   private worldUsers = new Set<string>();
@@ -32,7 +35,10 @@ export class Loader {
 
   /** Raw rows of one table, in the table's usual order. */
   async select(table: string, filter: Q = {}, limit?: number): Promise<Row[]> {
-    return this.tx.find<Row>(table, filter, { sort: sortOf(spec(table).order), limit });
+    const t0 = Date.now();
+    const rows = await this.tx.find<Row>(table, filter, { sort: sortOf(spec(table).order), limit });
+    readTimings.push(`${table.replace(/[^a-z_]/g, "")};desc="${rows.length}";dur=${Date.now() - t0}`);
+    return rows;
   }
 
   /** The database handle this loader reads through (for rows that aren't a domain collection, e.g. sign-in history). */
