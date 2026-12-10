@@ -43,6 +43,11 @@ export async function catalogRows(tx: Tx, fresh = false): Promise<CatalogRows> {
     .finally(() => {
       reading = null;
     });
+  // An older copy is answered at once while the new one is read; only a brand-new server waits.
+  if (cached) {
+    reading.catch(() => {});
+    return cached.rows;
+  }
   return reading;
 }
 
