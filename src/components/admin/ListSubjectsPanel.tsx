@@ -92,15 +92,15 @@ export function ListSubjectsPanel() {
     let done = 0;
     setProgress({ done, total });
     for (const [category, names] of byArea) {
-      for (let i = 0; i < names.length; i += 500) {
-        const res = await addList({ category, names: names.slice(i, i + 500) });
+      for (let i = 0; i < names.length; i += 250) {
+        const res = await addList({ category, names: names.slice(i, i + 250) });
         if (!res.ok) {
           setBusy(null);
           setProgress(null);
           return toast.error(added ? `Added ${added.toLocaleString()}, then: ${res.error} Press the button again to add the rest.` : res.error);
         }
         added += res.data.added;
-        done += Math.min(500, names.length - i);
+        done += Math.min(250, names.length - i);
         setProgress({ done, total });
       }
     }
@@ -116,8 +116,8 @@ export function ListSubjectsPanel() {
     if (fresh.length === 0) return toast("They're all on the site already.");
     setBusy(key);
     let added = 0;
-    for (let i = 0; i < fresh.length; i += 500) {
-      const res = await addList({ category, names: fresh.slice(i, i + 500) });
+    for (let i = 0; i < fresh.length; i += 250) {
+      const res = await addList({ category, names: fresh.slice(i, i + 250) });
       if (!res.ok) {
         setBusy(null);
         return toast.error(res.error);

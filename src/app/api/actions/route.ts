@@ -26,6 +26,8 @@ import { placeTutor } from "@/server/geocode";
  * call (src/server/schemas.ts), and its arguments must match their schema.
  */
 export const dynamic = "force-dynamic";
+// Big admin changes (thousands of sub-categories at once) need more than the default time.
+export const maxDuration = 60;
 
 /**
  * Actions that change what public, server-rendered pages show (tutor profiles, subjects, jobs,
