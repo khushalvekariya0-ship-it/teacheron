@@ -10,34 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { toast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/Overlay";
-
-/** Which main subject each group of the long list goes under by default (the admin can pick another). */
-const AREA_FOR: [RegExp, string][] = [
-  [/raga|music|instrument/i, "music"],
-  [/dance/i, "dance"],
-  [/^law|legal/i, "law"],
-  [/psycholog/i, "psychology"],
-  [/comput|programming|tech courses/i, "computer-science"],
-  [/engineer|aviation/i, "engineering"],
-  [/medic|health/i, "health"],
-  [/cooking|baking|cuisine/i, "cooking"],
-  [/religion|spiritual|wellness/i, "spirituality"],
-  [/software|tools/i, "software"],
-  [/certific/i, "certifications"],
-  [/sport|martial/i, "sports"],
-  [/yoga|fitness/i, "fitness"],
-  [/craft/i, "crafts"],
-  [/school class|cbse|gseb|state board|international grade|^class/i, "school"],
-  [/hobb|game|trade|outdoor/i, "hobbies"],
-  [/\bart|design|photo|film/i, "arts"],
-  [/language|english and literature/i, "languages"],
-  [/^mathematics|maths/i, "math"],
-  [/history|social|academic/i, "social-studies"],
-  [/physics|chemistry|biology|earth|science|agricultur/i, "science"],
-  [/commerce|business|career|economics|finance/i, "business"],
-  [/exam|board|grade|degree|test/i, "test-prep"],
-  [/education|assignment|more subjects/i, "learning-support"],
-];
+import { AREA_FOR } from "@/lib/data/subject-areas";
 
 type Group = { group: string; names: string[] };
 const SHOW = 60;
