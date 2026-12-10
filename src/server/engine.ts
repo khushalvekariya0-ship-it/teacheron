@@ -8,6 +8,7 @@ import { duplicateIndex, transaction, type Tx } from "./db";
 import { env } from "./env";
 import { Loader } from "./load";
 import { PLANS } from "./plan";
+import { rememberCatalog } from "./catalog-cache";
 import { performProviderOps } from "./payment-ops";
 import { SPECS, WRITE_ORDER, keyOf, type Row, type TableSpec } from "./tables";
 
@@ -133,13 +134,19 @@ export interface ActionContext {
  * `onNotified` receives the notifications the action created, once they're saved (for email copies).
  * Razorpay calls the action asked for (take a held payment, refund) are made once, after saving.
  */
+const specOf = (table: string) => SPECS.find((s) => s.table === table)!;
+
+/** Actions that change the subject catalog: they read it fresh, and clear the remembered copy once saved. */
+const CATALOG_ACTIONS = new Set<string>(["saveSubjectArea", "deleteSubjectArea", "saveSubject", "deleteSubject", "moveCatalogItem", "loadStarterCatalog", "addListSubjects"]);
+
 export async function runAction(name: ActionName, args: unknown[], actor: Actor, onNotified?: (list: AppNotification[]) => void, ctx: ActionContext = {}): Promise<Result<unknown>> {
   const plan = PLANS[name];
   if (!plan) return fail("Unknown action.");
   try {
+    let catalogAfter: { categories: Row[]; subjects: Row[] } | null = null;
     const { result, created, ops } = await transaction(async (tx) => {
       const L = new Loader(tx);
-      await L.globals();
+      await L.globals({ freshCatalog: CATALOG_ACTIONS.has(name) });
       if (actor.userId) await L.users([actor.userId]);
       const me = actor.userId ? (L.data.users.find((u) => u.id === actor.userId) ?? null) : null;
       if (actor.userId && !me) return { result: fail("Your account isn't set up yet. Please sign out and sign in again."), created: [], ops: [] as ProviderOp[] };
@@ -161,8 +168,10 @@ export async function runAction(name: ActionName, args: unknown[], actor: Actor,
       const run = actions[name] as (...a: unknown[]) => Result<unknown>;
       const result = run(...args);
       await persist(tx, before, data);
+      catalogAfter = CATALOG_ACTIONS.has(name) && result.ok ? { categories: specOf("subject_categories").rowsOf(data), subjects: specOf("subjects").rowsOf(data) } : null;
       return { result, created: result.ok ? data.notifications.filter((n) => !known.has(n.id)) : [], ops: result.ok ? providerOps : [] };
     });
+    if (catalogAfter) rememberCatalog(catalogAfter);
     if (created.length) onNotified?.(created);
     if (ops.length) {
       const { failedCaptures } = await performProviderOps(ops);

@@ -5,7 +5,7 @@ import { clientConfig, offlineState } from "@/server/offline";
 import { maybeRunScheduler } from "@/server/scheduler";
 import { authState } from "@/server/session";
 import { buildState } from "@/server/snapshot";
-import { readTimings } from "@/server/load";
+import { readTimings } from "@/server/timings";
 
 /*
  * GET /api/state — everything the signed-in viewer (or a visitor) may see, in the shape the

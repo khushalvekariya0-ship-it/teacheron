@@ -7,6 +7,7 @@ import { BLOG_POSTS, FAQS } from "@/lib/data/content";
 import { readPricing } from "@/lib/data/platform";
 import { SITE } from "@/lib/site";
 import { db } from "./db";
+import { catalogRows } from "./catalog-cache";
 import { env } from "./env";
 import { loadPricing } from "./pricing";
 import { SPECS, fromRowWith } from "./tables";
@@ -89,8 +90,7 @@ export const publishedTestimonials = cache(() =>
 /** The subject catalog as edited in Admin → Subjects (the built-in list before a database is connected). */
 export const publicCatalog = cache(() =>
   safe(DEFAULT_CATALOG, async () => {
-    const d = await db();
-    const [cats, subs] = await Promise.all([d.find("subject_categories", {}, { sort: { position: 1 } }), d.find("subjects", {}, { sort: { position: 1 } })]);
+    const { categories: cats, subjects: subs } = await catalogRows(await db());
     return buildCatalog(cats.map((r) => spec("subject_categories").fromRow!(r) as SubjectCategory), subs.map((r) => spec("subjects").fromRow!(r) as Subject));
   }),
 );

@@ -8,6 +8,8 @@ import { readContactSafety, rulesOf } from "@/lib/safety-settings";
 import { SITE } from "@/lib/site";
 import { sortOf, type Q, type Tx } from "./db";
 import { SPECS, keyOf, type Row, type TableSpec } from "./tables";
+import { catalogRows } from "./catalog-cache";
+import { readTimings } from "./timings";
 
 /*
  * Loads the rows a request needs into a `Data` object. Collections that hold lists are merged by
@@ -21,8 +23,6 @@ const ids = (list: Id[]) => [...new Set(list.filter((x): x is string => !!x))];
 const SPEC_BY_TABLE = new Map(SPECS.map((s) => [s.table, s]));
 const spec = (table: string) => SPEC_BY_TABLE.get(table)!;
 
-/** TEMPORARY: how long each table took to read in the latest request, for the Server-Timing header of /api/state. */
-export const readTimings: string[] = [];
 
 export class Loader {
   readonly data: Data;
@@ -72,13 +72,14 @@ export class Loader {
   }
 
   /** Feature flags, booking policy, platform fee and the subject catalog — needed by almost every action. */
-  async globals() {
-    const [flags, settings] = await Promise.all([
+  async globals(opts: { freshCatalog?: boolean } = {}) {
+    const [flags, settings, catalog] = await Promise.all([
       this.select("feature_flags"),
       this.select("platform_settings", { key: { $in: ["booking_policy", "platform_fee_bps", "pricing", "contact_safety"] } }),
-      this.load("subject_categories"),
-      this.load("subjects"),
+      catalogRows(this.tx, opts.freshCatalog),
     ]);
+    this.add("subject_categories", catalog.categories);
+    this.add("subjects", catalog.subjects);
     const fromDb = flags.map((r) => spec("feature_flags").fromRow!(r)) as Data["flags"];
     // Flags added in code after the database was seeded show up with their defaults.
     this.data.flags = [...fromDb, ...DEFAULT_FLAGS.filter((f) => !fromDb.some((x) => x.key === f.key))];
