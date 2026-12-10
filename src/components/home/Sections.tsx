@@ -294,7 +294,7 @@ function SubjectExplorer() {
       value={area.slug}
       onValueChange={setActive}
       orientation="vertical"
-      className="grid overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-32px_rgb(15_23_42/0.35)] lg:grid-cols-[290px_minmax(0,1fr)]"
+      className="grid overflow-clip rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-32px_rgb(15_23_42/0.35)] lg:grid-cols-[290px_minmax(0,1fr)]"
     >
       <TabsPrimitive.List
         aria-label="Subject areas"
@@ -359,7 +359,8 @@ function SubjectExplorer() {
       <TabsPrimitive.Content
         value={area.slug}
         forceMount
-        className="outline-none"
+        // Sticky beside the long list of subjects: picking one near the bottom still shows its panel.
+        className="outline-none lg:sticky lg:top-24 lg:self-start"
       >
         {/* Keyed so each area fades in fresh; no exit animation, so the panel is never empty. */}
         <motion.div
