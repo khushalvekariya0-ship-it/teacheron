@@ -123,6 +123,17 @@ export class Tx {
     });
   }
 
+  /** Many updates in one round trip, in order (for saving thousands of rows at once). */
+  async bulkUpdate(table: string, ops: { filter: Q; update: UpdateFilter<Document>; upsert?: boolean }[]): Promise<void> {
+    return this.serial(async () => {
+      if (!ops.length) return;
+      await this.db.collection(table).bulkWrite(
+        ops.map((o) => ({ updateOne: { filter: o.filter as Filter<Document>, update: o.update, upsert: o.upsert } })),
+        { session: this.session, ordered: true },
+      );
+    });
+  }
+
   async updateMany(table: string, filter: Q, update: UpdateFilter<Document> | Document[]): Promise<number> {
     return this.serial(async () => {
       return (await this.db.collection(table).updateMany(filter as Filter<Document>, update, { session: this.session })).matchedCount;

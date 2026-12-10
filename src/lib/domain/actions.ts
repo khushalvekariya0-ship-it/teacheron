@@ -2542,7 +2542,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         slugs.push(slug);
         created.push({ slug, name, category: input.category, summary: "" }); // the standard line, filled in by buildCatalog
       }
-      if (created.length === 0) return fail("They're all on the site already.");
+      // Nothing new in this batch (already there, or names too long): not an error, so a long run carries on.
+      if (created.length === 0) return ok({ added: 0, skipped });
       set((st) => ({ catalog: { ...st.catalog, subjects: [...st.catalog.subjects, ...created] } }));
       audit("catalog.list_added", "subject_area", input.category, { added: created.length, skipped });
       return ok({ added: created.length, skipped });

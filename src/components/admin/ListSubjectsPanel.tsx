@@ -56,6 +56,7 @@ export function ListSubjectsPanel() {
   const [area, setArea] = React.useState<Record<string, string>>({});
   const [busy, setBusy] = React.useState<string | null>(null);
   const [confirmAll, setConfirmAll] = React.useState(false);
+  const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null);
 
   React.useEffect(() => {
     void import("@/lib/data/subject-list").then(({ SUBJECT_LIST }) => setGroups(SUBJECT_LIST.map(([group, names]) => ({ group, names: names.split("|") }))));
@@ -86,18 +87,25 @@ export function ListSubjectsPanel() {
     }
     if (byArea.size === 0) return toast("They're all on the site already.");
     setBusy("everything");
+    const total = [...byArea.values()].reduce((n, x) => n + x.length, 0);
     let added = 0;
+    let done = 0;
+    setProgress({ done, total });
     for (const [category, names] of byArea) {
-      for (let i = 0; i < names.length; i += 1000) {
-        const res = await addList({ category, names: names.slice(i, i + 1000) });
+      for (let i = 0; i < names.length; i += 500) {
+        const res = await addList({ category, names: names.slice(i, i + 500) });
         if (!res.ok) {
           setBusy(null);
-          return toast.error(added ? `Added ${added.toLocaleString()}, then: ${res.error}` : res.error);
+          setProgress(null);
+          return toast.error(added ? `Added ${added.toLocaleString()}, then: ${res.error} Press the button again to add the rest.` : res.error);
         }
         added += res.data.added;
+        done += Math.min(500, names.length - i);
+        setProgress({ done, total });
       }
     }
     setBusy(null);
+    setProgress(null);
     toast.success(`Added ${pluralize(added, "sub-category", "sub-categories")}`, {
       description: "Tutors can now choose them on their profiles, and they show in the filters.",
     });
@@ -108,8 +116,8 @@ export function ListSubjectsPanel() {
     if (fresh.length === 0) return toast("They're all on the site already.");
     setBusy(key);
     let added = 0;
-    for (let i = 0; i < fresh.length; i += 1000) {
-      const res = await addList({ category, names: fresh.slice(i, i + 1000) });
+    for (let i = 0; i < fresh.length; i += 500) {
+      const res = await addList({ category, names: fresh.slice(i, i + 500) });
       if (!res.ok) {
         setBusy(null);
         return toast.error(res.error);
@@ -138,7 +146,7 @@ export function ListSubjectsPanel() {
             <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the list…" aria-label="Search the list" />
           </div>
           <Button variant="brand" disabled={!groups || busy !== null || missing === 0} onClick={() => setConfirmAll(true)}>
-            <Plus aria-hidden /> {busy === "everything" ? "Adding…" : missing === 0 ? "All on site" : `Add ${needle ? "all matches" : "everything"} (${missing.toLocaleString()})`}
+            <Plus aria-hidden /> {busy === "everything" ? `Adding… ${progress ? `${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}` : ""}` : missing === 0 ? "All on site" : `Add ${needle ? "all matches" : "everything"} (${missing.toLocaleString()})`}
           </Button>
         </div>
       </div>

@@ -81,15 +81,18 @@ async function persist(tx: Tx, before: Snapshot, data: Data) {
       .sort(([a], [b]) => Number(!prev.has(a)) - Number(!prev.has(b)));
     if (!changed.length) continue;
     if (spec.table === "bookings") await checkNoOverlap(tx, changed.map(([, r]) => r));
-    for (const [k, row] of changed) {
+    const ops = changed.map(([k, row]) => {
       const set: Row = {};
       const onInsert: Row = {};
       for (const [c, v] of Object.entries(row)) {
         if (spec.key.includes(c) || spec.insertOnly?.includes(c)) onInsert[c] = v ?? null;
         else set[c] = v ?? null;
       }
-      await tx.updateOne(spec.table, { _id: k }, { ...(Object.keys(set).length ? { $set: set } : {}), $setOnInsert: onInsert }, { upsert: true });
-    }
+      return { filter: { _id: k }, update: { ...(Object.keys(set).length ? { $set: set } : {}), $setOnInsert: onInsert }, upsert: true };
+    });
+    // Thousands of rows (a whole list of sub-categories) go in a few round trips; a handful one by one, as always.
+    if (ops.length > 50) for (let i = 0; i < ops.length; i += 1000) await tx.bulkUpdate(spec.table, ops.slice(i, i + 1000));
+    else for (const o of ops) await tx.updateOne(spec.table, o.filter, o.update, { upsert: true });
   }
 }
 
