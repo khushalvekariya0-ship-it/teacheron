@@ -164,7 +164,8 @@ export function SubjectPicker({ value, onChange, max = 10 }: { value: string[]; 
   const areas = catalog.categories
     .map((cat) => {
       const all = catalog.subjects.filter((s) => s.category === cat.slug);
-      const matching = needle ? all.filter((s) => s.name.toLowerCase().includes(needle) || cat.name.toLowerCase().includes(needle)) : all;
+      // Nothing is listed until the tutor types (thousands of topics); chosen ones always show.
+      const matching = needle.length >= 2 ? all.filter((s) => s.name.toLowerCase().includes(needle) || cat.name.toLowerCase().includes(needle)).slice(0, 60) : all.filter((s) => value.includes(s.slug));
       return { cat, all, matching };
     })
     .filter((x) => x.matching.length > 0);
@@ -182,7 +183,7 @@ export function SubjectPicker({ value, onChange, max = 10 }: { value: string[]; 
         aria-label="Search subjects"
         icon={<Search />}
       />
-      {areas.length === 0 && <p className="text-[13.5px] text-muted">No subject matches “{q.trim()}”.</p>}
+      {areas.length === 0 && <p className="text-[13.5px] text-muted">{needle.length >= 2 ? `No subject matches “${q.trim()}”.` : "Type a subject above to find it and add it."}</p>}
       {areas.map(({ cat, all, matching }) => {
         const open = !!needle || opened.includes(cat.slug) || matching.length <= SUBJECTS_SHOWN + 2;
         const shown = open ? matching : [...matching.slice(0, SUBJECTS_SHOWN), ...matching.slice(SUBJECTS_SHOWN).filter((s) => value.includes(s.slug))];

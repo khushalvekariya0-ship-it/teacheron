@@ -5,6 +5,7 @@ import { BookOpen, LayoutGrid, Monitor } from "lucide-react";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Section } from "@/components/marketing/Section";
 import { SubjectTile } from "@/components/content/SubjectTile";
+import { SubjectSearch } from "@/components/home/SubjectSearch";
 import { AreaNav } from "@/components/content/AreaNav";
 import { CategoryIcon } from "@/components/content/icons";
 import { useCatalog, useListedTutors } from "@/lib/store/hooks";
@@ -127,15 +128,16 @@ export function SubjectAreas() {
                   </div>
                 </Reveal>
 
-                {/* Subjects in this area */}
+                {/* Topics in this area: found by search only, never listed in full. */}
                 {subjects.length > 0 ? (
-                  <Stagger className="grid content-start gap-3 sm:grid-cols-2" stagger={0.04}>
-                    {subjects.map((s) => (
-                      <StaggerItem key={s.slug} className="h-full">
-                        <SubjectTile subject={s} />
-                      </StaggerItem>
-                    ))}
-                  </Stagger>
+                  <div className="self-start">
+                    <SubjectSearch
+                      hideLabel
+                      area={c.slug}
+                      placeholder={`Search ${subjects.length.toLocaleString()} topics in ${c.name}…`}
+                    />
+                    <p className="mt-3 px-2 text-[13.5px] text-muted">Type a topic to see the tutors who teach it.</p>
+                  </div>
                 ) : (
                   <p className="self-start rounded-xl border border-dashed border-line-strong p-6 text-[14.5px] text-muted">Subjects for this area are coming soon.</p>
                 )}

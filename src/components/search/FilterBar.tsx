@@ -144,6 +144,47 @@ function availabilityLabel(s: TutorSearch) {
   return t ? `${d} · ${t}` : d;
 }
 
+/** Subjects are found by typing: the catalog has thousands, too many to list. */
+function SubjectFilterSearch({ value, onPick }: { value?: string; onPick: (slug: string) => void }) {
+  const catalog = useCatalog();
+  const [q, setQ] = React.useState("");
+  const needle = q.trim().toLowerCase();
+  const hits = React.useMemo(() => {
+    if (needle.length < 2) return [];
+    const starts = catalog.subjects.filter((s) => s.name.toLowerCase().startsWith(needle));
+    const contains = catalog.subjects.filter((s) => !s.name.toLowerCase().startsWith(needle) && s.name.toLowerCase().includes(needle));
+    return [...starts, ...contains].slice(0, 40);
+  }, [catalog, needle]);
+  return (
+    <div className="mt-1">
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        autoFocus
+        placeholder="Type a subject, for example IELTS"
+        aria-label="Search subjects"
+        className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-[14.5px] outline-none focus:border-brand"
+      />
+      {needle.length >= 2 && hits.length === 0 && <p className="px-3 py-4 text-[14px] text-muted">No subject matches “{q.trim()}”.</p>}
+      {hits.map((s) => {
+        const selected = value === s.slug;
+        return (
+          <button
+            key={s.slug}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onPick(s.slug)}
+            className={cn("flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-[14.5px] hover:bg-canvas", selected ? "font-semibold text-brand" : "text-ink")}
+          >
+            <span className="truncate">{s.name}</span>
+            <span className="shrink-0 text-[12px] text-muted">{catalog.categoryBySlug[s.category]?.name}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ─── The bar ────────────────────────────────────────────────────────────── */
 
 export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (next: TutorSearch) => void }) {
@@ -170,29 +211,10 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
               >
                 Any subject {!value.subject && <Check className="size-4" aria-hidden />}
               </button>
-              {catalog.categories.map((c) => (
-                <div key={c.slug} className="mt-2">
-                  <p className="px-3 pb-1 pt-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">{c.name}</p>
-                  {catalog.subjects.filter((s) => s.category === c.slug).map((s) => {
-                    const selected = value.subject === s.slug;
-                    return (
-                      <button
-                        key={s.slug}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => {
-                          set({ subject: s.slug });
-                          close();
-                        }}
-                        className={cn("flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[14.5px] hover:bg-canvas", selected ? "font-semibold text-brand" : "text-ink")}
-                      >
-                        {s.name}
-                        {selected && <Check className="size-4" aria-hidden />}
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+              <SubjectFilterSearch value={value.subject} onPick={(slug) => {
+                set({ subject: slug });
+                close();
+              }} />
             </div>
           )}
         </FilterBox>

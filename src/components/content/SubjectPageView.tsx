@@ -66,7 +66,8 @@ export function SubjectPageView({ slug }: { slug: string }) {
   const online = tutors.filter((t) => t.modes.includes("online")).length;
   const inPerson = tutors.filter((t) => t.modes.includes("in_person")).length;
   const levels = LEVELS.filter((l) => tutors.some((t) => t.levels.includes(l.value)));
-  const related = catalog.subjects.filter((s) => s.category === subject.category && s.slug !== slug);
+  // A few neighbours only: an area can hold thousands of topics, and the rest are found by search.
+  const related = catalog.subjects.filter((s) => s.category === subject.category && s.slug !== slug).slice(0, 8);
   const searchHref = `/tutors?subject=${slug}`;
 
   const stats = [

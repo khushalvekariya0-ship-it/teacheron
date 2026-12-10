@@ -30,7 +30,10 @@ export function SubjectPicker({
   const catalog = useCatalog();
   const groups = catalog.categories.map((c) => ({
     ...c,
-    subjects: catalog.subjects.filter((s) => s.category === c.slug && (!query || s.name.toLowerCase().includes(query) || c.name.toLowerCase().includes(query))),
+    // Nothing is listed until the user types (thousands of topics); chosen ones always show.
+    subjects: catalog.subjects
+      .filter((s) => s.category === c.slug && (query.length >= 2 ? s.name.toLowerCase().includes(query) || c.name.toLowerCase().includes(query) : value.includes(s.slug)))
+      .slice(0, 30),
   })).filter((g) => g.subjects.length);
   const full = value.length >= max;
 
@@ -68,7 +71,7 @@ export function SubjectPicker({
             </div>
           </div>
           <div className="max-h-72 overflow-y-auto p-1" role="listbox" aria-multiselectable="true" aria-label="Subjects">
-            {groups.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">No subjects match “{q}”.</p>}
+            {groups.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">{query.length >= 2 ? `No subjects match “${q}”.` : "Type at least 2 letters to find a subject."}</p>}
             {groups.map((g) => (
               <div key={g.slug} className="py-1">
                 <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-subtle">{g.name}</p>

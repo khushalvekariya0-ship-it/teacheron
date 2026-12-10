@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/SelectMenu";
 import { CategoryIcon } from "@/components/content/icons";
 import { QuickMatch } from "./QuickMatch";
+import { SubjectSearch } from "./SubjectSearch";
 import { BookStep, CompareStep, HowStepsProvider, LearnStep } from "./HowSteps";
 import { SmartMatchQuiz, useQuizSubjects } from "./SmartMatchQuiz";
 import { GRADES, subjectGroups } from "@/lib/data/catalog";
@@ -399,33 +400,15 @@ function SubjectExplorer() {
               {area.body}
             </p>
 
-            <p className="mt-7 text-[12.5px] font-semibold uppercase tracking-[0.14em] text-muted">
-              Choose a topic
-            </p>
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {topics.map((s) => {
-                const n = counts.bySubject[s.slug] ?? 0;
-                return (
-                  <li key={s.slug}>
-                    <Link
-                      href={`/tutors?subject=${s.slug}`}
-                      className="group inline-flex items-center gap-2 rounded-full border border-line bg-page px-3.5 py-1.5 text-[14.5px] font-medium text-ink transition-colors hover:border-brand/40 hover:bg-brand-50 hover:text-brand"
-                    >
-                      {s.name}
-                      {n > 0 && (
-                        <span className="rounded-full bg-sunken px-1.5 text-[12px] tabular-nums text-muted">
-                          {n}
-                        </span>
-                      )}
-                      <ArrowRight
-                        className="size-3.5 -translate-x-1 opacity-0 transition-[opacity,transform] group-hover:translate-x-0 group-hover:opacity-100"
-                        aria-hidden
-                      />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+            {/* Topics stay hidden: with thousands per area, a search finds them instead of a wall of chips. */}
+            <SubjectSearch
+              key={area.slug}
+              hideLabel
+              compact
+              area={area.slug}
+              placeholder={`Search ${topics.length.toLocaleString()} topics in ${area.label}…`}
+              className="mt-7 max-w-xl"
+            />
 
             <div className="mt-auto flex flex-wrap items-center gap-3 pt-8">
               <Button asChild variant="brand">
@@ -488,7 +471,7 @@ export function SubjectTiles() {
         eyebrow="Explore subjects"
         title="What will you master next?"
         accent={2}
-        description="Pick an area to see every topic our tutors teach, with real tutor counts for each."
+        description="Pick an area, then search its topics to find tutors who teach them."
         action={
           <ArrowLink href="/subjects">
             View all {catalog.subjects.length} subjects

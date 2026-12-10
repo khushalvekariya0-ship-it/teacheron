@@ -14,15 +14,16 @@ type Option = { key: string; label: string; hint: string; href: string; area?: b
 const AREA_ALIASES: Record<string, string> = { math: "math", maths: "math", coding: "computer-science", programming: "computer-science", music: "arts", art: "arts", "study skills": "learning-support" };
 
 /** Search options from the live catalog (subjects an admin adds show up here too). */
-function buildOptions(catalog: Catalog) {
-  const subjects: Option[] = catalog.subjects.map((s) => ({
+function buildOptions(catalog: Catalog, area?: string) {
+  const subjects: Option[] = catalog.subjects.filter((s) => !area || s.category === area).map((s) => ({
     key: s.slug,
     label: s.name,
     hint: catalog.categoryBySlug[s.category]?.name ?? "",
     href: `/tutors?subject=${s.slug}`,
   }));
-  const areas: Option[] = catalog.categories.map((c) => ({ key: `area:${c.slug}`, label: c.name, hint: "All subjects in this area", href: `/subjects#${c.slug}`, area: true }));
-  const popular = subjects.filter((o) => catalog.bySlug[o.key]?.popular).slice(0, 6);
+  const areas: Option[] = area ? [] : catalog.categories.map((c) => ({ key: `area:${c.slug}`, label: c.name, hint: "All subjects in this area", href: `/subjects#${c.slug}`, area: true }));
+  // Inside one area nothing shows until the visitor types: only a search reveals its topics.
+  const popular = area ? [] : subjects.filter((o) => catalog.bySlug[o.key]?.popular).slice(0, 6);
   return { subjects, areas, popular };
 }
 
@@ -39,7 +40,23 @@ function match(q: string, { subjects, areas, popular }: ReturnType<typeof buildO
  * Big "What do you want to learn?" search: subjects and areas are suggested as you type;
  * anything else (a skill, a tutor's name) becomes a keyword search of the directory.
  */
-export function SubjectSearch({ className, hideLabel, autoFocus }: { className?: string; hideLabel?: boolean; autoFocus?: boolean }) {
+export function SubjectSearch({
+  className,
+  hideLabel,
+  autoFocus,
+  area,
+  placeholder,
+  compact,
+}: {
+  className?: string;
+  hideLabel?: boolean;
+  autoFocus?: boolean;
+  /** Only suggest the topics of this area (an area slug). */
+  area?: string;
+  placeholder?: string;
+  /** A smaller box, for menus and side panels. */
+  compact?: boolean;
+}) {
   const router = useRouter();
   const id = React.useId();
   const [query, setQuery] = React.useState("");
@@ -47,7 +64,7 @@ export function SubjectSearch({ className, hideLabel, autoFocus }: { className?:
   const [active, setActive] = React.useState(-1);
 
   const catalog = useCatalog();
-  const all = React.useMemo(() => buildOptions(catalog), [catalog]);
+  const all = React.useMemo(() => buildOptions(catalog, area), [catalog, area]);
   const q = query.trim().toLowerCase();
   const options = React.useMemo(() => match(q, all), [q, all]);
   const showList = open && options.length > 0;
@@ -57,6 +74,7 @@ export function SubjectSearch({ className, hideLabel, autoFocus }: { className?:
     if (option) return router.push(option.href);
     const exact = all.subjects.find((o) => o.label.toLowerCase() === q);
     if (exact) return router.push(exact.href);
+    if (!q && area) return router.push(`/subjects#${area}`);
     router.push(q ? `/tutors?q=${encodeURIComponent(query.trim())}` : "/tutors");
   };
 
@@ -87,7 +105,7 @@ export function SubjectSearch({ className, hideLabel, autoFocus }: { className?:
       <label htmlFor={`${id}-input`} className={cn("mb-2.5 block text-left text-[15px] font-semibold text-ink", hideLabel && "sr-only")}>
         What do you want to learn?
       </label>
-      <div className="flex items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 shadow-[0_1px_2px_rgb(9_9_11/0.05),0_12px_32px_-14px_rgb(9_9_11/0.18)] transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
+      <div className={cn("flex items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 shadow-[0_1px_2px_rgb(9_9_11/0.05),0_12px_32px_-14px_rgb(9_9_11/0.18)] transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10", compact && "p-1")}>
         <Search className="ml-3.5 size-5 shrink-0 text-muted" aria-hidden />
         <input
           id={`${id}-input`}
@@ -99,7 +117,7 @@ export function SubjectSearch({ className, hideLabel, autoFocus }: { className?:
           aria-activedescendant={showList && active >= 0 ? `${id}-opt-${active}` : undefined}
           autoComplete="off"
           value={query}
-          placeholder={hideLabel ? "What do you want to learn?" : "Search subjects, skills or tutors…"}
+          placeholder={placeholder ?? (hideLabel ? "What do you want to learn?" : "Search subjects, skills or tutors…")}
           autoFocus={autoFocus}
           onChange={(e) => {
             setQuery(e.target.value);
@@ -109,9 +127,9 @@ export function SubjectSearch({ className, hideLabel, autoFocus }: { className?:
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
-          className="h-12 min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-muted sm:h-14 sm:text-[17px]"
+          className={cn("min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-muted", compact ? "h-10 text-[15px]" : "h-12 text-[16px] sm:h-14 sm:text-[17px]")}
         />
-        <Button type="submit" variant="brand" size="lg" className="h-11 shrink-0 px-4 sm:h-12 sm:px-6">
+        <Button type="submit" variant="brand" size={compact ? "sm" : "lg"} className={cn("shrink-0", compact ? "h-9 px-3.5" : "h-11 px-4 sm:h-12 sm:px-6")}>
           Search
           <ArrowRight className="hidden sm:block" />
         </Button>
@@ -124,7 +142,7 @@ export function SubjectSearch({ className, hideLabel, autoFocus }: { className?:
           aria-label={q ? "Suggestions" : "Popular subjects"}
           className="absolute inset-x-0 top-full z-30 mt-2 overflow-hidden rounded-2xl border border-line bg-surface p-1.5 text-left shadow-xl animate-select-in"
         >
-          {!q && (
+          {!q && !area && (
             <li className="px-3 pb-1 pt-2 text-[12.5px] font-medium text-muted" role="presentation">
               Popular subjects
             </li>
@@ -143,7 +161,7 @@ export function SubjectSearch({ className, hideLabel, autoFocus }: { className?:
             >
               {o.area ? <LayoutGrid className="size-4 shrink-0 text-muted" aria-hidden /> : <BookOpen className="size-4 shrink-0 text-muted" aria-hidden />}
               <span className={cn("min-w-0 flex-1 truncate", i === active && "text-brand")}>{o.label}</span>
-              <span className="hidden shrink-0 text-[12.5px] text-muted sm:inline">{o.hint}</span>
+              {!area && <span className="hidden shrink-0 text-[12.5px] text-muted sm:inline">{o.hint}</span>}
             </li>
           ))}
         </ul>

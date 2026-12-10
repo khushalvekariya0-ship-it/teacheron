@@ -11,6 +11,7 @@ import {
   LogOut, Mail, MapPin, Menu, MessagesSquare, Newspaper, Route, Search, ShieldCheck, Sparkles, Tag, UserRound, Users, Wallet, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SubjectSearch } from "@/components/home/SubjectSearch";
 import { CategoryIcon } from "@/components/content/icons";
 import { Logo } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
@@ -148,7 +149,7 @@ export function Navbar() {
                 )}
                 <AnimatePresence>
                   {g.links && open === g.label && <MegaMenu group={g} pathname={pathname} />}
-                  {g.mega === "subjects" && open === g.label && <SubjectsMenu pathname={pathname} />}
+                  {g.mega === "subjects" && open === g.label && <SubjectsMenu />}
                 </AnimatePresence>
               </li>
             ))}
@@ -242,7 +243,7 @@ function MegaMenu({ group: g, pathname }: { group: NavGroup; pathname: string })
 const AREA_PHOTOS = new Set(["math", "science", "english", "test-prep", "languages", "computer-science", "social-studies", "arts", "learning-support"]);
 
 /** Subjects mega menu: hover an area on the left to see its subjects and a picture. */
-function SubjectsMenu({ pathname }: { pathname: string }) {
+function SubjectsMenu() {
   // Areas and subjects come from the live catalog (Admin → Catalog).
   const catalog = useCatalog();
   const [area, setArea] = React.useState<string | null>(null);
@@ -307,26 +308,14 @@ function SubjectsMenu({ pathname }: { pathname: string }) {
               <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand">{subjects.length} subjects</p>
               <p className="mt-1 font-heading text-[20px] font-bold tracking-[-0.02em] text-ink">{cat.name}</p>
               <p className="mt-1 text-[13.5px] leading-snug text-muted">{cat.description}</p>
-              <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1">
-                {subjects.map((s) => {
-                  const current = isCurrent(pathname, `/subjects/${s.slug}`);
-                  return (
-                    <li key={s.slug}>
-                      <Link
-                        href={`/subjects/${s.slug}`}
-                        aria-current={current ? "page" : undefined}
-                        className={cn(
-                          "group flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[14.5px] transition-colors hover:bg-brand-50 hover:text-brand",
-                          current ? "font-semibold text-brand" : "text-ink",
-                        )}
-                      >
-                        <span className="truncate">{s.name}</span>
-                        {s.popular && <span className="shrink-0 rounded bg-brand-soft px-1 text-[10.5px] font-semibold text-brand">Popular</span>}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              <SubjectSearch
+                key={cat.slug}
+                hideLabel
+                compact
+                area={cat.slug}
+                placeholder={`Search ${subjects.length.toLocaleString()} topics…`}
+                className="mt-4"
+              />
               <Link href={`/subjects#${cat.slug}`} className="group mt-4 inline-flex items-center gap-1.5 px-2 text-[14px] font-semibold text-brand">
                 All {cat.name} subjects <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
