@@ -257,8 +257,8 @@ export async function buildState(userId: string | null): Promise<ClientState> {
     d.messages = d.messages.filter((m) => myConversations.has(m.conversationId));
     d.notifications = d.notifications.filter((n) => n.userId === myId);
     d.sessionUserId = myId ?? null;
-    // Catalog editors need every topic; everyone else gets the ones this state mentions (see lightCatalog).
-    if (!can("content.manage")) d.catalog = lightCatalog(d);
+    // Only the topics this state mentions (see lightCatalog). Admin → Subjects loads the rest from /api/admin/catalog.
+    d.catalog = lightCatalog(d);
     return d;
   })(await db())) as ClientState;
 }

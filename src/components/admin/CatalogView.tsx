@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpRight, BookOpen, Eye, EyeOff, MapPin, Pencil, Plus, Search, Star, Trash2 } from "lucide-react";
 import type { Subject, SubjectCategory, Tutor } from "@/lib/types";
 import { useApp } from "@/lib/store";
-import { useCatalog, useTutors } from "@/lib/store/hooks";
+import { useAdminCatalog, useTutors } from "@/lib/store/hooks";
 import { MODE_LABEL, STARTER_SUBJECTS, STARTER_SUBJECT_CATEGORIES, US_TIMEZONES, slugify } from "@/lib/data/catalog";
 import { METROS, distanceMiles, type Metro } from "@/lib/data/geo";
 import { pluralize } from "@/lib/format";
@@ -91,7 +91,7 @@ export function CatalogView({ publicRoutes, section }: { publicRoutes: string[] 
 
 function CatalogInner({ publicRoutes, tab }: { publicRoutes: string[] | null; tab: TabKey }) {
   const tutors = useTutors();
-  const catalog = useCatalog();
+  const catalog = useAdminCatalog();
   const moveItem = useApp((s) => s.moveCatalogItem);
   const loadStarter = useApp((s) => s.loadStarterCatalog);
   const [openId, setOpenId] = useUrlParam("id");
@@ -220,7 +220,7 @@ function CatalogInner({ publicRoutes, tab }: { publicRoutes: string[] | null; ta
             </div>
           ) : (
           <>
-          {missingStarter.areas + missingStarter.subjects > 0 && (
+          {!catalog.loading && missingStarter.areas + missingStarter.subjects > 0 && (
             <InlineAlert
               tone="info"
               title={`${pluralize(missingStarter.areas + missingStarter.subjects, "subject")} from the built-in list ${missingStarter.areas + missingStarter.subjects === 1 ? "isn't" : "aren't"} on your site yet`}
@@ -236,7 +236,7 @@ function CatalogInner({ publicRoutes, tab }: { publicRoutes: string[] | null; ta
           )}
           <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <MiniStat label="Subjects" value={catalog.categories.length} hint={`${catalog.allCategories.length - catalog.categories.length} hidden`} />
-            <MiniStat label="Sub-categories" value={catalog.subjects.length} hint={`${subjects.filter((s) => s.hidden).length} hidden`} />
+            <MiniStat label="Sub-categories" value={catalog.subjects.length} hint={catalog.loading ? "Loading all of them…" : `${subjects.filter((s) => s.hidden).length} hidden`} />
             <MiniStat label="Thin sub-categories" value={thinSubjects.length} tone={thinSubjects.length ? "warning" : undefined} hint={`${THIN} or fewer tutors`} />
             <MiniStat label="Tutors" value={tutors.length} hint={`${onlineTutors} teach online`} />
           </div>

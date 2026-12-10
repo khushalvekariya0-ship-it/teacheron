@@ -3,7 +3,7 @@
 import * as React from "react";
 import { ChevronDown, Plus, Search } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { useCatalog } from "@/lib/store/hooks";
+import { useAdminCatalog } from "@/lib/store/hooks";
 import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -20,7 +20,7 @@ const SHOW = 60;
  * already a sub-category marked. Any of them can be added to the catalog, one at a time or a whole group.
  */
 export function ListSubjectsPanel() {
-  const catalog = useCatalog();
+  const catalog = useAdminCatalog();
   const addList = useApp((s) => s.addListSubjects);
   const [groups, setGroups] = React.useState<Group[] | null>(null);
   const [q, setQ] = React.useState("");
@@ -118,7 +118,7 @@ export function ListSubjectsPanel() {
           <div className="w-full sm:w-72">
             <Input icon={<Search />} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the list…" aria-label="Search the list" />
           </div>
-          <Button variant="brand" disabled={!groups || busy !== null || missing === 0} onClick={() => setConfirmAll(true)}>
+          <Button variant="brand" disabled={!groups || catalog.loading || busy !== null || missing === 0} onClick={() => setConfirmAll(true)}>
             <Plus aria-hidden /> {busy === "everything" ? `Adding… ${progress ? `${progress.done.toLocaleString()} / ${progress.total.toLocaleString()}` : ""}` : missing === 0 ? "All on site" : `Add ${needle ? "all matches" : "everything"} (${missing.toLocaleString()})`}
           </Button>
         </div>
@@ -158,7 +158,7 @@ export function ListSubjectsPanel() {
                     </button>
                     <div className="flex items-center gap-2">
                       <Select value={cat} onChange={(e) => setArea((a) => ({ ...a, [g.group]: e.target.value }))} aria-label={`Subject for ${g.group}`} size="sm" className="w-48" options={areaOptions} />
-                      <Button size="sm" variant="secondary" disabled={busy !== null || added === g.names.length} onClick={() => void add(`group:${g.group}`, cat, g.names)}>
+                      <Button size="sm" variant="secondary" disabled={catalog.loading || busy !== null || added === g.names.length} onClick={() => void add(`group:${g.group}`, cat, g.names)}>
                         <Plus aria-hidden /> {busy === `group:${g.group}` ? "Adding…" : `Add ${needle ? "matches" : "all"}`}
                       </Button>
                     </div>

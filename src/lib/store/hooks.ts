@@ -204,3 +204,21 @@ export function useViewerTimezone(): string {
   const browserTz = useSyncExternalStore(noopSubscribe, readBrowserTz, () => "America/New_York");
   return me?.timezone ?? browserTz;
 }
+
+/**
+ * The whole catalog for Admin → Subjects: loaded from /api/admin/catalog when first needed and again
+ * after a catalog change. Until it arrives this is the partial catalog, with `loading` set.
+ */
+export function useAdminCatalog(): Catalog & { loading: boolean } {
+  const light = useCatalog();
+  const edits = useApp((s) => s.catalogEdits);
+  const admin = useApp((s) => s.adminCatalog);
+  const load = useApp((s) => s.loadAdminCatalog);
+  const fresh = admin && admin.edits === edits ? admin.data : null;
+  useEffect(() => {
+    if (!fresh) void load();
+  }, [fresh, load]);
+  // While a newer copy loads, the previous full one is closer to the truth than the partial catalog.
+  const data = fresh ?? admin?.data ?? null;
+  return useMemo(() => (data ? { ...buildCatalog(data.categories, data.subjects), loading: !fresh } : { ...light, loading: true }), [data, fresh, light]);
+}

@@ -65,6 +65,15 @@ interface ClientOnly {
   clearCompare(): void;
   /** Reloads everything from the server. */
   refresh(): Promise<void>;
+  /**
+   * The whole subject catalog, for Admin → Subjects only (everyone's state carries part of it).
+   * `edits` is the catalogEdits it was loaded at; a catalog change makes it stale.
+   */
+  adminCatalog: { edits: number; data: Data["catalog"] } | null;
+  /** Counts saves that changed the catalog, so the admin copy knows to reload. */
+  catalogEdits: number;
+  loadAdminCatalog(): Promise<void>;
+  catalogChanged(): void;
   // Sign-in (Supabase Auth through /api/auth)
   /** With two-step login on, `mfaRequired` is true and verifyMfa() must follow. */
   signIn(email: string, password: string): Promise<Result<{ firstName: string; role: Role; mfaRequired?: boolean }> & { code?: string }>;
@@ -168,6 +177,10 @@ async function post(url: string, body: unknown): Promise<{ status: number; body:
 const statusError = (status: number, body: Record<string, unknown> | null) =>
   typeof body?.error === "string" ? (body.error as string) : status === 429 ? "Too many attempts. Please wait a moment and try again." : OFFLINE;
 
+/** Saves that change the subject catalog (the server's list is in engine.ts). */
+const CATALOG_ACTIONS = new Set<string>(["saveSubjectArea", "deleteSubjectArea", "saveSubject", "deleteSubject", "moveCatalogItem", "loadStarterCatalog", "addListSubjects"]);
+const adminCatalogLoads = new Map<number, Promise<void>>();
+
 export const useApp = create<AppState>()(
   persist(
     (set, get) => {
@@ -212,6 +225,7 @@ export const useApp = create<AppState>()(
         const p = post("/api/actions", { action: name, args }).then(({ status, body }) => {
           apply(seq, body, true);
           const result = (body?.result as Result<unknown> | undefined) ?? fail(statusError(status, body));
+          if (CATALOG_ACTIONS.has(name) && result.ok) set((s) => ({ catalogEdits: s.catalogEdits + 1 }));
           if (name === "logConversationAccess" && result.ok) {
             const released = result.data as Message[];
             set((s) => ({ messages: [...s.messages.filter((m) => !released.some((r) => r.id === m.id)), ...released] }));
@@ -248,6 +262,24 @@ export const useApp = create<AppState>()(
         ...serverActions,
         hydrated: false,
         setHydrated: () => set({ hydrated: true }),
+        adminCatalog: null,
+        catalogEdits: 0,
+        catalogChanged: () => set((s) => ({ catalogEdits: s.catalogEdits + 1 })),
+        async loadAdminCatalog() {
+          const edits = get().catalogEdits;
+          const pending = adminCatalogLoads.get(edits);
+          if (pending) return pending;
+          const p = fetch("/api/admin/catalog", { cache: "no-store", credentials: "same-origin" })
+            .then(async (res) => {
+              if (!res.ok) return;
+              const data = (await res.json()) as Data["catalog"];
+              if (get().catalogEdits === edits) set({ adminCatalog: { edits, data } });
+            })
+            .catch(() => {})
+            .finally(() => adminCatalogLoads.delete(edits));
+          adminCatalogLoads.set(edits, p);
+          return p;
+        },
         config: { configured: true, paymentsEnabled: false, paymentProvider: null, uploads: true, email: true },
         mfaRequired: false,
         linkRequired: null,

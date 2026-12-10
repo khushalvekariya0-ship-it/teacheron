@@ -17,6 +17,7 @@ type Preview = { total: number; groups: Group[] };
 export function TidySubjectsPanel() {
   const catalog = useCatalog();
   const refresh = useApp((s) => s.refresh);
+  const catalogChanged = useApp((s) => s.catalogChanged);
   const [preview, setPreview] = React.useState<Preview | null>(null);
   const [busy, setBusy] = React.useState<"check" | "move" | null>(null);
   const name = (slug: string) => catalog.categoryBySlug[slug]?.name ?? slug;
@@ -43,6 +44,7 @@ export function TidySubjectsPanel() {
       if (!res.ok) throw new Error(body.error ?? "Couldn't move the sub-categories.");
       toast.success(`Moved ${Number(body.moved).toLocaleString()} sub-categories to the right subject.`);
       setPreview(null);
+      catalogChanged();
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't move the sub-categories.");
