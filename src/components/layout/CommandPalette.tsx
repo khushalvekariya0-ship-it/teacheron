@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, BookOpen, CornerDownLeft, FileText, LayoutDashboard, Search, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { subjectName } from "@/lib/data/catalog";
+import { useSubjectSearch } from "@/lib/store/subject-search";
 import { useCatalog, useSession, useListedTutors } from "@/lib/store/hooks";
 import { ADMIN_NAV, NAV_BY_ROLE } from "@/components/dashboard/nav";
 import { hasPermission } from "@/lib/permissions";
@@ -67,6 +68,7 @@ export function CommandPalette() {
   const catalog = useCatalog();
   const me = useSession();
   const [query, setQuery] = React.useState("");
+  const { hits: subjectHits } = useSubjectSearch(query, { limit: 6 });
   const [active, setActive] = React.useState(0);
   const listRef = React.useRef<HTMLDivElement>(null);
 
@@ -115,11 +117,11 @@ export function CommandPalette() {
           icon: <Avatar name={`${t.firstName} ${t.lastName}`} src={t.photoUrl} tone={t.tone} size="xs" />,
         }),
       );
-    catalog.subjects.filter((s) => match(s.name, s.summary))
-      .slice(0, q ? 6 : 4)
-      .forEach((s) => out.push({ id: `s:${s.slug}`, group: "Subjects", label: s.name, hint: s.summary, href: `/tutors?subject=${s.slug}`, icon: <BookOpen className="size-4" /> }));
+    // Typing searches every topic (the server knows the ones this page didn't load); empty shows popular ones.
+    (q.length >= 2 ? subjectHits : catalog.subjects.filter((s) => s.popular && match(s.name, s.summary)).slice(0, 4))
+      .forEach((s) => out.push({ id: `s:${s.slug}`, group: "Subjects", label: s.name, hint: catalog.categoryBySlug[s.category]?.name ?? "", href: `/tutors?subject=${s.slug}`, icon: <BookOpen className="size-4" /> }));
     return out;
-  }, [query, tutors, me, catalog]);
+  }, [query, tutors, me, catalog, subjectHits]);
 
   // Reset the highlighted row whenever the query changes (reset-on-change, no effect).
   const [lastQuery, setLastQuery] = React.useState(query);

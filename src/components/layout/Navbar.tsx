@@ -266,7 +266,7 @@ function SubjectsMenu() {
         </div>
       </motion.div>
     );
-  const subjects = catalog.subjects.filter((s) => s.category === cat.slug);
+  const count = catalog.counts[cat.slug] ?? 0;
   const popular = catalog.subjects.filter((s) => s.popular).slice(0, 6);
 
   return (
@@ -305,7 +305,7 @@ function SubjectsMenu() {
           {/* Subjects in the hovered area */}
           <div className="p-6">
             <motion.div key={cat.slug} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand">{subjects.length} subjects</p>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand">{count.toLocaleString()} topics</p>
               <p className="mt-1 font-heading text-[20px] font-bold tracking-[-0.02em] text-ink">{cat.name}</p>
               <p className="mt-1 text-[13.5px] leading-snug text-muted">{cat.description}</p>
               <SubjectSearch
@@ -313,7 +313,7 @@ function SubjectsMenu() {
                 hideLabel
                 compact
                 area={cat.slug}
-                placeholder={`Search ${subjects.length.toLocaleString()} topics…`}
+                placeholder={`Search ${count.toLocaleString()} topics…`}
                 className="mt-4"
               />
               <Link href={`/subjects#${cat.slug}`} className="group mt-4 inline-flex items-center gap-1.5 px-2 text-[14px] font-semibold text-brand">
@@ -360,7 +360,7 @@ function SubjectsMenu() {
             </ul>
           </div>
           <Link href="/subjects" className="group inline-flex shrink-0 items-center gap-1.5 text-[14px] font-semibold text-brand">
-            Browse all {catalog.subjects.length} subjects <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+            Browse all {catalog.categories.length} subjects <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>
       </div>

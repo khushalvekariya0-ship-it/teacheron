@@ -3,8 +3,9 @@
 import * as React from "react";
 import { BookOpen, CalendarClock, Check, ChevronDown, Monitor, Wallet, type LucideIcon } from "lucide-react";
 import type { Grade, Level, TutorCategory } from "@/lib/types";
+import { useSubjectSearch } from "@/lib/store/subject-search";
 import { formatRate, RADIUS_OPTIONS, ratePresets, type TutorSearch } from "@/lib/search";
-import { GRADES, GRADE_LABEL, LANGUAGES, LEARNING_SUPPORT, LEVELS, TIMES_OF_DAY, TUTOR_CATEGORIES } from "@/lib/data/catalog";
+import { getSubject, subjectName, GRADES, GRADE_LABEL, LANGUAGES, LEARNING_SUPPORT, LEVELS, TIMES_OF_DAY, TUTOR_CATEGORIES } from "@/lib/data/catalog";
 import { useCatalog, useViewerCurrency } from "@/lib/store/hooks";
 import type { Currency } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -145,27 +146,21 @@ function availabilityLabel(s: TutorSearch) {
 }
 
 /** Subjects are found by typing: the catalog has thousands, too many to list. */
-function SubjectFilterSearch({ value, onPick }: { value?: string; onPick: (slug: string) => void }) {
+export function SubjectFilterSearch({ value, onPick, area, placeholder }: { value?: string; onPick: (slug: string, category: string) => void; area?: string; placeholder?: string }) {
   const catalog = useCatalog();
   const [q, setQ] = React.useState("");
   const needle = q.trim().toLowerCase();
-  const hits = React.useMemo(() => {
-    if (needle.length < 2) return [];
-    const starts = catalog.subjects.filter((s) => s.name.toLowerCase().startsWith(needle));
-    const contains = catalog.subjects.filter((s) => !s.name.toLowerCase().startsWith(needle) && s.name.toLowerCase().includes(needle));
-    return [...starts, ...contains].slice(0, 40);
-  }, [catalog, needle]);
+  const { hits, loading } = useSubjectSearch(needle, { area, limit: 40 });
   return (
     <div className="mt-1">
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        autoFocus
-        placeholder="Type a subject, for example IELTS"
+        placeholder={placeholder ?? "Type a subject, for example IELTS"}
         aria-label="Search subjects"
         className="h-10 w-full rounded-md border border-line bg-canvas px-3 text-[14.5px] outline-none focus:border-brand"
       />
-      {needle.length >= 2 && hits.length === 0 && <p className="px-3 py-4 text-[14px] text-muted">No subject matches “{q.trim()}”.</p>}
+      {needle.length >= 2 && hits.length === 0 && !loading && <p className="px-3 py-4 text-[14px] text-muted">No subject matches “{q.trim()}”.</p>}
       {hits.map((s) => {
         const selected = value === s.slug;
         return (
@@ -173,7 +168,7 @@ function SubjectFilterSearch({ value, onPick }: { value?: string; onPick: (slug:
             key={s.slug}
             type="button"
             aria-pressed={selected}
-            onClick={() => onPick(s.slug)}
+            onClick={() => onPick(s.slug, s.category)}
             className={cn("flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-[14.5px] hover:bg-canvas", selected ? "font-semibold text-brand" : "text-ink")}
           >
             <span className="truncate">{s.name}</span>
@@ -192,29 +187,44 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
   const catalog = useCatalog();
   const currency = useViewerCurrency();
   const schedule = effectiveSchedule(value);
+  // The main subject: chosen directly, or the one the chosen specialty belongs to.
+  const area = value.area ?? (value.subject ? getSubject(value.subject)?.category : undefined);
   const moreCount = [value.verified, value.certified, value.trial, value.instant, value.exp, value.rating, value.support].filter(Boolean).length;
 
   return (
     <div className="space-y-3" role="search" aria-label="Filter tutors">
       {/* Row 1 — the four main filters in one connected console */}
       <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-[0_18px_40px_-28px_rgb(15_23_42/0.45)]">
-        <FilterBox icon={BookOpen} label="I want to learn" value={value.subject ? catalog.bySlug[value.subject]?.name ?? "Any subject" : "Any subject"} active={!!value.subject} panelClassName="w-[380px] p-2">
+        {/* Like Preply: pick a main subject here; its topics are the "Specialty" filter below. */}
+        <FilterBox icon={BookOpen} label="I want to learn" value={area ? catalog.categoryBySlug[area]?.name ?? "Any subject" : "Any subject"} active={!!area} panelClassName="w-[380px] p-2">
           {(close) => (
             <div className="max-h-96 overflow-y-auto" data-lenis-prevent>
-              <button
-                type="button"
-                onClick={() => {
-                  set({ subject: undefined });
+              <SubjectFilterSearch
+                value={value.subject}
+                placeholder="Search any topic, for example IELTS"
+                onPick={(slug, category) => {
+                  set({ subject: slug, area: category });
                   close();
                 }}
-                className={cn("flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[14.5px] hover:bg-canvas", !value.subject ? "font-semibold text-brand" : "text-ink")}
-              >
-                Any subject {!value.subject && <Check className="size-4" aria-hidden />}
-              </button>
-              <SubjectFilterSearch value={value.subject} onPick={(slug) => {
-                set({ subject: slug });
-                close();
-              }} />
+              />
+              {[{ slug: "", name: "Any subject" }, ...catalog.categories].map((c) => {
+                const selected = (area ?? "") === c.slug;
+                return (
+                  <button
+                    key={c.slug || "any"}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      set({ area: c.slug || undefined, subject: undefined });
+                      close();
+                    }}
+                    className={cn("flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[14.5px] hover:bg-canvas", selected ? "font-semibold text-brand" : "text-ink")}
+                  >
+                    {c.name}
+                    {selected && <Check className="size-4" aria-hidden />}
+                  </button>
+                );
+              })}
             </div>
           )}
         </FilterBox>
@@ -299,6 +309,34 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
 
       {/* Row 2 — smaller filters, sort and keyword */}
       <div className="flex flex-wrap items-center gap-2">
+        {area && (
+          <FilterPill label={value.subject ? subjectName(value.subject) : "Specialty"} active={!!value.subject} panelClassName="w-[360px] p-2">
+            {(close) => (
+              <div className="max-h-96 overflow-y-auto" data-lenis-prevent>
+                <button
+                  type="button"
+                  onClick={() => {
+                    set({ subject: undefined });
+                    close();
+                  }}
+                  className={cn("flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-[14.5px] hover:bg-canvas", !value.subject ? "font-semibold text-brand" : "text-ink")}
+                >
+                  Any {catalog.categoryBySlug[area]?.name ?? "specialty"} {!value.subject && <Check className="size-4" aria-hidden />}
+                </button>
+                <SubjectFilterSearch
+                  key={area}
+                  area={area}
+                  value={value.subject}
+                  placeholder={`Search ${(catalog.counts[area] ?? 0).toLocaleString()} specialties…`}
+                  onPick={(slug) => {
+                    set({ subject: slug });
+                    close();
+                  }}
+                />
+              </div>
+            )}
+          </FilterPill>
+        )}
         <FilterPill label={value.grade ? GRADE_LABEL[value.grade] : "Grade"} active={!!value.grade}>
           {(close) => (
             <OptionList

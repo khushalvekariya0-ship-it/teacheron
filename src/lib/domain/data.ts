@@ -143,7 +143,15 @@ export interface Data {
   /** Tutor plans and lead-credit packs with their prices (Admin → Plans & credits). Starter's commission is the platform fee. */
   pricing: Pricing;
   /** Main subjects and their sub-categories, as edited in Admin → Subjects. Every page reads this (see useCatalog). */
-  catalog: { categories: SubjectCategory[]; subjects: Subject[] };
+  catalog: {
+    categories: SubjectCategory[];
+    subjects: Subject[];
+    /**
+     * Set when `subjects` is only part of the catalog (visitors get the topics pages need; the rest is
+     * found through /api/subjects): shown topics per shown area, counted over the whole catalog.
+     */
+    counts?: Record<string, number>;
+  };
   loginHistory: LoginEvent[];
   /**
    * Other people's upcoming lessons with the listed tutors, as busy times only (no names or ids), so

@@ -437,7 +437,7 @@ export const useApp = create<AppState>()(
 );
 
 /* The catalog registry that plain modules read (getCatalog / subjectName) follows the store. */
-const syncCatalog = (c: Data["catalog"]) => setLiveCatalog(buildCatalog(c.categories, c.subjects));
+const syncCatalog = (c: Data["catalog"]) => setLiveCatalog(buildCatalog(c.categories, c.subjects, c.counts));
 syncCatalog(useApp.getState().catalog);
 useApp.subscribe((state, prev) => {
   if (state.catalog !== prev.catalog) syncCatalog(state.catalog);

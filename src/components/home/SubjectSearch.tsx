@@ -6,6 +6,7 @@ import { ArrowRight, BookOpen, LayoutGrid, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Catalog } from "@/lib/data/catalog";
 import { useCatalog } from "@/lib/store/hooks";
+import { useSubjectSearch, type SubjectHit } from "@/lib/store/subject-search";
 import { Button } from "@/components/ui/Button";
 
 type Option = { key: string; label: string; hint: string; href: string; area?: boolean };
@@ -13,27 +14,20 @@ type Option = { key: string; label: string; hint: string; href: string; area?: b
 /** Everyday words people type for an area. */
 const AREA_ALIASES: Record<string, string> = { math: "math", maths: "math", coding: "computer-science", programming: "computer-science", music: "arts", art: "arts", "study skills": "learning-support" };
 
-/** Search options from the live catalog (subjects an admin adds show up here too). */
+/** Areas and popular topics from the catalog; topics themselves come from useSubjectSearch as the visitor types. */
 function buildOptions(catalog: Catalog, area?: string) {
-  const subjects: Option[] = catalog.subjects.filter((s) => !area || s.category === area).map((s) => ({
-    key: s.slug,
-    label: s.name,
-    hint: catalog.categoryBySlug[s.category]?.name ?? "",
-    href: `/tutors?subject=${s.slug}`,
-  }));
+  const toOption = (s: SubjectHit): Option => ({ key: s.slug, label: s.name, hint: catalog.categoryBySlug[s.category]?.name ?? "", href: `/tutors?subject=${s.slug}` });
   const areas: Option[] = area ? [] : catalog.categories.map((c) => ({ key: `area:${c.slug}`, label: c.name, hint: "All subjects in this area", href: `/subjects#${c.slug}`, area: true }));
   // Inside one area nothing shows until the visitor types: only a search reveals its topics.
-  const popular = area ? [] : subjects.filter((o) => catalog.bySlug[o.key]?.popular).slice(0, 6);
-  return { subjects, areas, popular };
+  const popular = area ? [] : catalog.subjects.filter((s) => s.popular).slice(0, 6).map(toOption);
+  return { areas, popular, toOption };
 }
 
-function match(q: string, { subjects, areas, popular }: ReturnType<typeof buildOptions>): Option[] {
+function match(q: string, hits: SubjectHit[], { areas, popular, toOption }: ReturnType<typeof buildOptions>): Option[] {
   if (!q) return popular;
   const aliased = new Set(q.length >= 2 ? Object.entries(AREA_ALIASES).filter(([word]) => word.startsWith(q)).map(([, slug]) => `area:${slug}`) : []);
   const areaHits = areas.filter((o) => o.label.toLowerCase().includes(q) || aliased.has(o.key));
-  const starts = subjects.filter((o) => o.label.toLowerCase().startsWith(q));
-  const contains = subjects.filter((o) => !o.label.toLowerCase().startsWith(q) && o.label.toLowerCase().includes(q));
-  return [...areaHits.slice(0, 2), ...starts, ...contains].slice(0, 7);
+  return [...areaHits.slice(0, 2), ...hits.map(toOption)].slice(0, 7);
 }
 
 /**
@@ -66,14 +60,15 @@ export function SubjectSearch({
   const catalog = useCatalog();
   const all = React.useMemo(() => buildOptions(catalog, area), [catalog, area]);
   const q = query.trim().toLowerCase();
-  const options = React.useMemo(() => match(q, all), [q, all]);
+  const { hits } = useSubjectSearch(q, { area, limit: 7 });
+  const options = React.useMemo(() => match(q, hits, all), [q, hits, all]);
   const showList = open && options.length > 0;
 
   const go = (option?: Option) => {
     setOpen(false);
     if (option) return router.push(option.href);
-    const exact = all.subjects.find((o) => o.label.toLowerCase() === q);
-    if (exact) return router.push(exact.href);
+    const exact = hits.find((o) => o.name.toLowerCase() === q);
+    if (exact) return router.push(`/tutors?subject=${exact.slug}`);
     if (!q && area) return router.push(`/subjects#${area}`);
     router.push(q ? `/tutors?q=${encodeURIComponent(query.trim())}` : "/tutors");
   };

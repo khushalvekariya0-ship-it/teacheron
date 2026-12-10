@@ -4,7 +4,8 @@ import * as React from "react";
 import { MapPin, Search, X } from "lucide-react";
 import type { Grade, Level, TutorCategory } from "@/lib/types";
 import { RADIUS_OPTIONS, ratePresets, type TutorSearch } from "@/lib/search";
-import { GRADES, LANGUAGES, LEARNING_SUPPORT, LEVELS, TIMES_OF_DAY, TUTOR_CATEGORIES } from "@/lib/data/catalog";
+import { getSubject, subjectName, GRADES, LANGUAGES, LEARNING_SUPPORT, LEVELS, TIMES_OF_DAY, TUTOR_CATEGORIES } from "@/lib/data/catalog";
+import { SubjectFilterSearch } from "./FilterBar";
 import { useCatalog, useViewerCountry, useViewerCurrency } from "@/lib/store/hooks";
 import { currencySymbol } from "@/lib/money";
 import { locationLabel, resolveLocation } from "@/lib/data/geo";
@@ -281,8 +282,9 @@ export function FilterPanel({
   defaultOpen?: FilterGroupKey[];
 }) {
   const set = (patch: Patch) => onChange(applyPatch(value, patch));
-  // Subjects from the live catalog, in area order.
-  const subjectOptions = useCatalog().subjects.map((s) => ({ value: s.slug, label: s.name }));
+  // Main subjects here; their topics are searched in "Specialty" (there are thousands).
+  const catalog = useCatalog();
+  const area = value.area ?? (value.subject ? getSubject(value.subject)?.category : undefined);
   const [open, setOpen] = React.useState<string[]>(() => {
     const withActive = (Object.keys(GROUP_LABEL) as FilterGroupKey[]).filter((g) => groupCount(value, g) > 0);
     return Array.from(new Set([...defaultOpen, ...withActive]));
@@ -298,8 +300,19 @@ export function FilterPanel({
           <GroupTrigger group="subject" value={value} />
           <AccordionContent className="space-y-4 px-1 pb-5 pr-1 text-sm text-ink">
             <Field label="Subject">
-              <Select value={value.subject ?? ""} onChange={(e) => set({ subject: e.target.value || undefined })} placeholder="Any subject" options={subjectOptions} />
+              <Select value={area ?? ""} onChange={(e) => set({ area: e.target.value || undefined, subject: undefined })} placeholder="Any subject" options={catalog.categories.map((c) => ({ value: c.slug, label: c.name }))} />
             </Field>
+            {area && (
+              <Field label={value.subject ? `Specialty: ${subjectName(value.subject)}` : "Specialty"}>
+                <SubjectFilterSearch
+                  key={area}
+                  area={area}
+                  value={value.subject}
+                  placeholder={`Search ${(catalog.counts[area] ?? 0).toLocaleString()} specialties…`}
+                  onPick={(slug) => set({ subject: value.subject === slug ? undefined : slug })}
+                />
+              </Field>
+            )}
             <Field label="Grade">
               <Select value={value.grade ?? ""} onChange={(e) => set({ grade: (e.target.value || undefined) as Grade | undefined })} placeholder="Any grade" options={GRADES.map((g) => ({ value: g.value, label: g.label }))} />
             </Field>

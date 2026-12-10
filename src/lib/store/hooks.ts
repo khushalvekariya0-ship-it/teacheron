@@ -39,7 +39,7 @@ export function useReviews(): Review[] {
  */
 export function useCatalog(): Catalog {
   const raw = useApp((s) => s.catalog);
-  return useMemo(() => buildCatalog(raw.categories, raw.subjects), [raw]);
+  return useMemo(() => buildCatalog(raw.categories, raw.subjects, raw.counts), [raw]);
 }
 
 /** Every tutor the viewer can see, with ratings computed from published reviews. */

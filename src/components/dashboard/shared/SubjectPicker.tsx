@@ -4,7 +4,8 @@ import * as React from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "@/components/motion";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Overlay";
-import { subjectName } from "@/lib/data/catalog";
+import { getSubject, subjectName } from "@/lib/data/catalog";
+import { useSubjectSearch, type SubjectHit } from "@/lib/store/subject-search";
 import { useCatalog } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils";
 
@@ -28,13 +29,12 @@ export function SubjectPicker({
   const [q, setQ] = React.useState("");
   const query = q.trim().toLowerCase();
   const catalog = useCatalog();
-  const groups = catalog.categories.map((c) => ({
-    ...c,
-    // Nothing is listed until the user types (thousands of topics); chosen ones always show.
-    subjects: catalog.subjects
-      .filter((s) => s.category === c.slug && (query.length >= 2 ? s.name.toLowerCase().includes(query) || c.name.toLowerCase().includes(query) : value.includes(s.slug)))
-      .slice(0, 30),
-  })).filter((g) => g.subjects.length);
+  const { hits, loading } = useSubjectSearch(query, { limit: 60 });
+  // Nothing is listed until the user types (thousands of topics); without a search the chosen ones show.
+  const list: SubjectHit[] = query.length >= 2 ? hits : value.map((slug) => getSubject(slug) ?? { slug, name: subjectName(slug), category: "" });
+  const groups = [...catalog.categories, { slug: "", name: "Other" }]
+    .map((c) => ({ ...c, subjects: list.filter((s) => (c.slug ? s.category === c.slug : !catalog.categoryBySlug[s.category])) }))
+    .filter((g) => g.subjects.length);
   const full = value.length >= max;
 
   const toggle = (slug: string) => {
@@ -71,7 +71,7 @@ export function SubjectPicker({
             </div>
           </div>
           <div className="max-h-72 overflow-y-auto p-1" role="listbox" aria-multiselectable="true" aria-label="Subjects">
-            {groups.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">{query.length >= 2 ? `No subjects match “${q}”.` : "Type at least 2 letters to find a subject."}</p>}
+            {groups.length === 0 && !loading && <p className="px-3 py-6 text-center text-sm text-muted">{query.length >= 2 ? `No subjects match “${q}”.` : "Type at least 2 letters to find a subject."}</p>}
             {groups.map((g) => (
               <div key={g.slug} className="py-1">
                 <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-subtle">{g.name}</p>

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, ChevronDown, Compass, Search, SearchX, ShieldCheck, SlidersHorizontal, UserPlus, Wallet, type LucideIcon } from "lucide-react";
+import { subjectName as nameOfSubject } from "@/lib/data/catalog";
 import { describeSearch, parseTutorSearch, searchTutors, toQueryString, type TutorSearch } from "@/lib/search";
 import { useCatalog, useListedTutors, useViewerCurrency } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils";
@@ -202,7 +203,8 @@ export function TutorDirectory() {
   };
 
   const calloutAt = Math.min(3, shown.length);
-  const subjectName = params.subject ? catalog.bySlug[params.subject]?.name : undefined;
+  // A specialty's name may not be in the partial catalog yet: getSubject also knows searched ones and falls back to the slug.
+  const subjectName = params.subject ? nameOfSubject(params.subject) : params.area ? catalog.categoryBySlug[params.area]?.name : undefined;
   const title = subjectName ? `${subjectName} tutors & teachers for private lessons` : "Online and in-person tutors for private lessons";
   const [hoveredId, setHoveredId] = React.useState<string | null>(null);
   const previewTutor = shown.find((r) => r.tutor.id === hoveredId)?.tutor ?? shown[0]?.tutor;

@@ -22,10 +22,10 @@ const AREA_PHOTOS = new Set(["math", "science", "english", "test-prep", "languag
 const MOSAIC = ["math", "science", "test-prep", "languages"];
 
 export function CatalogFacts() {
-  const { subjects, categories } = useCatalog();
-  if (subjects.length === 0) return null;
+  const { total, categories } = useCatalog();
+  if (total === 0) return null;
   const facts = [
-    { icon: BookOpen, label: `${subjects.length} ${subjects.length === 1 ? "subject" : "subjects"}` },
+    { icon: BookOpen, label: `${total.toLocaleString()} ${total === 1 ? "topic" : "topics"}` },
     { icon: LayoutGrid, label: `${categories.length} ${categories.length === 1 ? "area" : "areas"}` },
     { icon: Monitor, label: "Online & in person" },
   ];
@@ -55,7 +55,7 @@ export function AreaMosaic() {
               <span className="inline-flex items-center gap-2 text-[15px] font-semibold text-white">
                 <CategoryIcon slug={c.slug} className="size-4" /> {c.name}
               </span>
-              <span className="mt-0.5 block text-[12.5px] text-white/75">{catalog.subjects.filter((s) => s.category === c.slug).length} subjects</span>
+              <span className="mt-0.5 block text-[12.5px] text-white/75">{(catalog.counts[c.slug] ?? 0).toLocaleString()} topics</span>
             </span>
           </a>
         </li>
@@ -85,8 +85,8 @@ export function SubjectAreas() {
       <Section>
         <div className="space-y-16 lg:space-y-20">
           {catalog.categories.map((c, i) => {
-            const subjects = catalog.subjects.filter((s) => s.category === c.slug);
-            const slugs = new Set(subjects.map((s) => s.slug));
+            const count = catalog.counts[c.slug] ?? 0;
+            const slugs = new Set(catalog.subjects.filter((s) => s.category === c.slug).map((s) => s.slug));
             const tutorCount = tutors.filter((t) => t.subjects.some((s) => slugs.has(s))).length;
             return (
               <section key={c.slug} id={c.slug} aria-labelledby={`${c.slug}-title`} className="grid scroll-mt-40 gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-10">
@@ -116,7 +116,7 @@ export function SubjectAreas() {
                       </div>
                       {c.description && <p className="mt-3 text-[15px] leading-relaxed text-ink-2">{c.description}</p>}
                       <p className="mt-4 border-t border-line pt-4 text-[13.5px] tabular-nums text-muted">
-                        <span className="font-semibold text-ink">{subjects.length}</span> subjects
+                        <span className="font-semibold text-ink">{count.toLocaleString()}</span> topics
                         {tutorCount > 0 && (
                           <>
                             {" · "}
@@ -129,12 +129,12 @@ export function SubjectAreas() {
                 </Reveal>
 
                 {/* Topics in this area: found by search only, never listed in full. */}
-                {subjects.length > 0 ? (
+                {count > 0 ? (
                   <div className="self-start">
                     <SubjectSearch
                       hideLabel
                       area={c.slug}
-                      placeholder={`Search ${subjects.length.toLocaleString()} topics in ${c.name}…`}
+                      placeholder={`Search ${count.toLocaleString()} topics in ${c.name}…`}
                     />
                     <p className="mt-3 px-2 text-[13.5px] text-muted">Type a topic to see the tutors who teach it.</p>
                   </div>
@@ -170,6 +170,6 @@ export function SubjectTileGrid({ slugs, className }: { slugs: string[]; classNa
 
 /** Live count of shown subjects or areas, for figures on server-rendered pages. */
 export function CatalogCount({ of }: { of: "subjects" | "areas" }) {
-  const { subjects, categories } = useCatalog();
-  return <>{of === "subjects" ? subjects.length : categories.length}</>;
+  const { total, categories } = useCatalog();
+  return <>{of === "subjects" ? total.toLocaleString() : categories.length}</>;
 }

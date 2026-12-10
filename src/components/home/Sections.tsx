@@ -281,12 +281,12 @@ function SubjectExplorer() {
 
   const area = areas.find((a) => a.slug === active) ?? areas[0];
   if (!area) return null;
-  const topics = catalog.subjects.filter((s) => s.category === area.slug);
+  const topicCount = catalog.counts[area.slug] ?? 0;
   const areaTutors = counts.byArea[area.slug] ?? 0;
   const summary = (slug: string) => {
     const n = counts.byArea[slug] ?? 0;
-    const k = catalog.subjects.filter((s) => s.category === slug).length;
-    return n > 0 ? `${n} ${n === 1 ? "tutor" : "tutors"}` : `${k} subjects`;
+    const k = catalog.counts[slug] ?? 0;
+    return n > 0 ? `${n} ${n === 1 ? "tutor" : "tutors"}` : `${k.toLocaleString()} topics`;
   };
 
   return (
@@ -389,7 +389,7 @@ function SubjectExplorer() {
           <div className="flex flex-col">
             <p className="kicker">
               <span className="kicker-dot" aria-hidden />
-              {topics.length} subjects
+              {topicCount.toLocaleString()} topics
               {areaTutors > 0 &&
                 ` · ${areaTutors} ${areaTutors === 1 ? "tutor" : "tutors"}`}
             </p>
@@ -406,7 +406,7 @@ function SubjectExplorer() {
               hideLabel
               compact
               area={area.slug}
-              placeholder={`Search ${topics.length.toLocaleString()} topics in ${area.label}…`}
+              placeholder={`Search ${topicCount.toLocaleString()} topics in ${area.label}…`}
               className="mt-7 max-w-xl"
             />
 
@@ -474,7 +474,7 @@ export function SubjectTiles() {
         description="Pick an area, then search its topics to find tutors who teach them."
         action={
           <ArrowLink href="/subjects">
-            View all {catalog.subjects.length} subjects
+            View all {catalog.categories.length} subjects
           </ArrowLink>
         }
       />
@@ -488,8 +488,8 @@ export function SubjectTiles() {
           <span className="font-semibold text-ink">
             Can&rsquo;t find your subject?
           </span>{" "}
-          We cover {catalog.subjects.length} subjects in {catalog.categories.length}{" "}
-          areas.
+          We cover {catalog.total.toLocaleString()} topics in {catalog.categories.length}{" "}
+          subjects.
         </p>
         <ArrowLink href="/concierge">Help me find a tutor</ArrowLink>
       </Reveal>
@@ -921,7 +921,7 @@ export function GetMatched() {
             <p className="mt-5 flex items-start gap-2.5 text-[13.5px] leading-snug text-muted">
               <Info className="mt-px size-4 shrink-0" aria-hidden />
               Matches are ranked on {Object.keys(DEFAULT_WEIGHTS).length} clear
-              factors across {catalog.subjects.length} subjects.
+              factors across {catalog.total.toLocaleString()} topics.
             </p>
           </form>
         </Reveal>

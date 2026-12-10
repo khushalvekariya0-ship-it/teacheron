@@ -1,6 +1,6 @@
 import type { TutorSearch } from "@/lib/search";
 import { formatRate, SCHEDULE_PRESETS } from "@/lib/search";
-import { GRADE_LABEL, LEVEL_LABEL, subjectName, TIMES_OF_DAY, TUTOR_CATEGORY_LABEL } from "@/lib/data/catalog";
+import { categoryName, GRADE_LABEL, LEVEL_LABEL, subjectName, TIMES_OF_DAY, TUTOR_CATEGORY_LABEL } from "@/lib/data/catalog";
 import { DEFAULT_CURRENCY, type Currency } from "@/lib/money";
 import { locationLabel } from "@/lib/data/geo";
 
@@ -24,7 +24,7 @@ export type FilterGroupKey = "subject" | "location" | "price" | "schedule" | "tu
 
 /** Which URL keys belong to which collapsible group (used for active counts). */
 export const GROUP_KEYS: Record<FilterGroupKey, (keyof TutorSearch)[]> = {
-  subject: ["subject", "grade", "level"],
+  subject: ["area", "subject", "grade", "level"],
   location: ["location", "radius", "mode"],
   price: ["minRate", "maxRate", "exp", "rating"],
   schedule: ["days", "times", "schedule"],
@@ -63,6 +63,7 @@ export function filterChips(s: TutorSearch, currency: Currency = DEFAULT_CURRENC
   const add = (id: string, label: string, remove: FilterChip["remove"]) => chips.push({ id, label, remove });
 
   if (s.q) add("q", `“${s.q}”`, without("q"));
+  if (s.area) add("area", categoryName(s.area), without("area", "subject"));
   if (s.subject) add("subject", subjectName(s.subject), without("subject"));
   if (s.grade) add("grade", GRADE_LABEL[s.grade], without("grade"));
   if (s.level) add("level", LEVEL_LABEL[s.level] ?? s.level, without("level"));

@@ -4,6 +4,8 @@ import * as React from "react";
 import { BookOpen, LocateFixed, Loader2, MapPin, Search } from "lucide-react";
 import type { TutorSearch } from "@/lib/search";
 import { useCatalog, useViewerCountry } from "@/lib/store/hooks";
+import { useSubjectSearch } from "@/lib/store/subject-search";
+import { subjectName } from "@/lib/data/catalog";
 import { locationLabel, pointLocation } from "@/lib/data/geo";
 import { findPlace, looksPostal } from "@/lib/find-place";
 import { cn } from "@/lib/utils";
@@ -15,36 +17,8 @@ const norm = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g
 
 /** One suggestion: a catalog subject (searched as that subject) or a name from the long list (searched as a keyword). */
 type Suggestion = { key: string; name: string; group: string; slug?: string };
-type ListEntry = { name: string; group: string; n: string };
 /** A place suggestion from /api/geo?kind=suggest. */
 type Place = { name: string; detail: string; label: string; kind: "country" | "state" | "city"; lat?: number; lng?: number };
-
-let longList: Promise<ListEntry[]> | null = null;
-/** The ~2,700 extra subject names, fetched once, the first time someone uses the box. */
-function loadLongList(): Promise<ListEntry[]> {
-  longList ??= import("@/lib/data/subject-list")
-    .then(({ SUBJECT_LIST }) => SUBJECT_LIST.flatMap(([group, names]) => names.split("|").map((name) => ({ name, group, n: norm(name) }))))
-    .catch(() => {
-      longList = null;
-      return [];
-    });
-  return longList;
-}
-
-/** Best matches first: names that start with the text, then a word that does, then anywhere. */
-function rank<T>(items: T[], q: string, nameOf: (t: T) => string, limit: number): T[] {
-  const starts: T[] = [];
-  const words: T[] = [];
-  const contains: T[] = [];
-  for (const it of items) {
-    const n = nameOf(it);
-    if (n.startsWith(q)) starts.push(it);
-    else if (n.split(/[^a-z0-9+#.]+/).some((w) => w.startsWith(q))) words.push(it);
-    else if (n.includes(q)) contains.push(it);
-    if (starts.length >= limit) break;
-  }
-  return [...starts, ...words, ...contains].slice(0, limit);
-}
 
 /**
  * The big "what and where" search at the top of /tutors: a subject box that suggests from the whole
@@ -56,7 +30,7 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
   const country = useViewerCountry();
   const listId = React.useId();
 
-  const currentWhat = value.subject ? (catalog.bySlug[value.subject]?.name ?? "") : (value.q ?? "");
+  const currentWhat = value.subject ? subjectName(value.subject) : (value.q ?? "");
   const [what, setWhat] = React.useState(currentWhat);
   const [where, setWhere] = React.useState(locationLabel(value.location));
   const [prev, setPrev] = React.useState(`${currentWhat}|${value.location ?? ""}`);
@@ -132,29 +106,21 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
     }
   };
 
-  const [extra, setExtra] = React.useState<ListEntry[]>([]);
-  const wantList = () => {
-    if (extra.length === 0) void loadLongList().then(setExtra);
-  };
+  // Topics come from the server as you type: the browser holds only part of the catalog.
+  const { hits } = useSubjectSearch(what, { limit: MAX_SUGGESTIONS });
 
   const suggestions = React.useMemo<Suggestion[]>(() => {
     const area = (slug: string) => catalog.categoryBySlug[slug]?.name ?? "";
     const q = norm(what);
     if (!q) return catalog.subjects.filter((s) => s.popular).slice(0, MAX_SUGGESTIONS).map((s) => ({ key: s.slug, name: s.name, group: area(s.category), slug: s.slug }));
-    const fromCatalog = rank(catalog.subjects, q, (s) => norm(s.name), MAX_SUGGESTIONS).map((s) => ({ key: s.slug, name: s.name, group: area(s.category), slug: s.slug }));
-    if (fromCatalog.length >= MAX_SUGGESTIONS) return fromCatalog;
-    const taken = new Set(fromCatalog.map((s) => norm(s.name)));
-    const fromList = rank(extra, q, (e) => e.n, MAX_SUGGESTIONS)
-      .filter((e) => !taken.has(e.n))
-      .map((e) => ({ key: `list:${e.n}`, name: e.name, group: e.group }));
-    return [...fromCatalog, ...fromList].slice(0, MAX_SUGGESTIONS);
-  }, [what, catalog, extra]);
+    return hits.map((s) => ({ key: s.slug, name: s.name, group: area(s.category), slug: s.slug }));
+  }, [what, catalog, hits]);
 
   const run = async (pickedSlug?: string, pickedName?: string) => {
     setOpen(false);
     setError(undefined);
     const text = (pickedName ?? what).trim();
-    const exact = pickedSlug ?? catalog.subjects.find((s) => norm(s.name) === norm(text))?.slug;
+    const exact = pickedSlug ?? hits.find((s) => norm(s.name) === norm(text))?.slug;
     const patch: Partial<TutorSearch> = exact ? { subject: exact, q: undefined } : { subject: undefined, q: text || undefined };
 
     const place = where.trim();
@@ -269,12 +235,8 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
               setWhat(e.target.value);
               setOpen(true);
               setActive(-1);
-              wantList();
             }}
-            onFocus={() => {
-              setOpen(true);
-              wantList();
-            }}
+            onFocus={() => setOpen(true)}
             onBlur={() => setTimeout(() => setOpen(false), 120)}
             onKeyDown={onKey}
             className={box}

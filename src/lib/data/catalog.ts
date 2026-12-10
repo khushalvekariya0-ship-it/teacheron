@@ -441,26 +441,47 @@ export interface Catalog {
   /** Lookups over every subject and area, hidden ones included, so old bookings and profiles still show a name. */
   bySlug: Record<string, Subject>;
   categoryBySlug: Record<string, SubjectCategory>;
+  /** Shown topics per shown area, over the whole catalog (also when only part of it was sent). */
+  counts: Record<string, number>;
+  /** All shown topics. */
+  total: number;
+  /** Only part of the topics are here: search the rest with /api/subjects (see useSubjectSearch). */
+  partial: boolean;
 }
 
 /** The line a sub-category shows when it has no summary of its own (most of the long list). Not sent over the wire. */
 export const defaultSummary = (name: string) => `Learn ${name} with a private tutor, online or in person.`;
 
-export function buildCatalog(categories: SubjectCategory[], rawSubjects: Subject[]): Catalog {
+export function buildCatalog(categories: SubjectCategory[], rawSubjects: Subject[], counts?: Record<string, number>): Catalog {
   const subjects = rawSubjects.map((s) => (s.summary ? s : { ...s, summary: defaultSummary(s.name) }));
   const shownAreas = categories.filter((c) => !c.hidden);
-  const shownAreaSlugs = new Set(shownAreas.map((c) => c.slug));
-  // Subjects follow their area's order, then their own.
-  const ordered = shownAreas.flatMap((c) => subjects.filter((s) => s.category === c.slug));
+  // Subjects follow their area's order, then their own (grouped in one pass: there can be thousands).
+  const byArea = new Map<string, Subject[]>(shownAreas.map((c) => [c.slug, []]));
+  for (const s of subjects) if (!s.hidden) byArea.get(s.category)?.push(s);
+  const shown = shownAreas.flatMap((c) => byArea.get(c.slug)!);
+  const areaCounts = counts ?? Object.fromEntries(shownAreas.map((c) => [c.slug, byArea.get(c.slug)!.length]));
   return {
     categories: shownAreas,
-    subjects: ordered.filter((s) => !s.hidden && shownAreaSlugs.has(s.category)),
+    subjects: shown,
     allCategories: categories,
     allSubjects: subjects,
     bySlug: Object.fromEntries(subjects.map((s) => [s.slug, s])),
     categoryBySlug: Object.fromEntries(categories.map((c) => [c.slug, c])),
+    counts: areaCounts,
+    total: shownAreas.reduce((n, c) => n + (areaCounts[c.slug] ?? 0), 0),
+    partial: !!counts,
   };
 }
+
+/** Topics fetched from /api/subjects that the partial catalog didn't include, so their names still show. */
+const found = new Map<string, Subject>();
+
+export function rememberSubjects(list: Subject[]): void {
+  for (const s of list) found.set(s.slug, s);
+}
+
+/** "quantum-field-theory" → "Quantum Field Theory": the last resort for a topic whose name isn't loaded. */
+const nameFromSlug = (slug: string) => slug.split("-").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
 
 /** What a new site starts with: the full starter list. */
 export const DEFAULT_SUBJECT_CATEGORIES: SubjectCategory[] = STARTER_SUBJECT_CATEGORIES;
@@ -481,11 +502,11 @@ export function getCatalog(): Catalog {
 }
 
 export function getSubject(slug: string): Subject | undefined {
-  return live.bySlug[slug];
+  return live.bySlug[slug] ?? found.get(slug);
 }
 
 export function subjectName(slug: string): string {
-  return live.bySlug[slug]?.name ?? slug;
+  return getSubject(slug)?.name ?? (live.partial ? nameFromSlug(slug) : slug);
 }
 
 export function categoryName(slug: string): string {

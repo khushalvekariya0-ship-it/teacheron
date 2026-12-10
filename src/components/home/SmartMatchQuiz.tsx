@@ -144,7 +144,7 @@ function QuizBody({ initialSubject, onClose }: { initialSubject?: string; onClos
                     go(1);
                   }}
                   groups={groups}
-                  placeholder={`Another subject (${catalog.subjects.length} in total)`}
+                  placeholder={`Another subject (${catalog.total.toLocaleString()} in total)`}
                   className="w-full"
                 />
               </div>

@@ -47,6 +47,31 @@ async function flaggedConversations(L: Loader) {
   for (let i = 0; i < or.length; i += 500) await L.load("conversations", { $or: or.slice(i, i + 500) });
 }
 
+/** Every string anywhere in a value: the subject slugs the rest of the state refers to are among them. */
+function collectStrings(value: unknown, out: Set<string>) {
+  if (typeof value === "string") out.add(value);
+  else if (Array.isArray(value)) for (const x of value) collectStrings(x, out);
+  else if (value && typeof value === "object") for (const x of Object.values(value)) collectStrings(x, out);
+}
+
+/*
+ * The catalog has tens of thousands of topics; sending them all made every page load and scroll heavy.
+ * Visitors get the areas, per-area counts, the hand-written and popular topics, and every topic the
+ * rest of their state mentions (tutors' subjects, jobs, their own lessons). Pages search the others
+ * through /api/subjects.
+ */
+function lightCatalog(d: Data): Data["catalog"] {
+  const { categories, subjects } = d.catalog;
+  const shownAreas = new Set(categories.filter((c) => !c.hidden).map((c) => c.slug));
+  const counts: Record<string, number> = Object.fromEntries([...shownAreas].map((slug) => [slug, 0]));
+  for (const s of subjects) if (!s.hidden && shownAreas.has(s.category)) counts[s.category]++;
+  const mentioned = new Set<string>();
+  collectStrings({ ...d, catalog: null }, mentioned);
+  // Hand-written topics keep their own summary; the long imported list has none (see Loader.add).
+  const kept = subjects.filter((s) => !!s.summary || s.popular || mentioned.has(s.slug));
+  return { categories, subjects: kept, counts };
+}
+
 export async function buildState(userId: string | null): Promise<ClientState> {
   // Reads only, outside a transaction: the queries can run side by side.
   return (await (async (tx: Tx) => {
@@ -232,6 +257,8 @@ export async function buildState(userId: string | null): Promise<ClientState> {
     d.messages = d.messages.filter((m) => myConversations.has(m.conversationId));
     d.notifications = d.notifications.filter((n) => n.userId === myId);
     d.sessionUserId = myId ?? null;
+    // Catalog editors need every topic; everyone else gets the ones this state mentions (see lightCatalog).
+    if (!can("content.manage")) d.catalog = lightCatalog(d);
     return d;
   })(await db())) as ClientState;
 }

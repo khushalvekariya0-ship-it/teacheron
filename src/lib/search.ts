@@ -1,5 +1,5 @@
 import type { Grade, Level, TeachingMode, Tutor, TutorCategory } from "@/lib/types";
-import { getSubject, gradeToLevel, subjectName, WEEKDAYS, TIMES_OF_DAY, GRADE_LABEL, LEVEL_LABEL } from "@/lib/data/catalog";
+import { categoryName, getSubject, gradeToLevel, subjectName, WEEKDAYS, TIMES_OF_DAY, GRADE_LABEL, LEVEL_LABEL } from "@/lib/data/catalog";
 import { distanceMiles, locationLabel, resolveLocation } from "@/lib/data/geo";
 import { rankTutors, type MatchCriteria } from "@/lib/matching";
 import { asCurrency, DEFAULT_CURRENCY, formatMoney, fromDollarSetting, toMinor, type Currency } from "@/lib/money";
@@ -10,7 +10,9 @@ import { asCurrency, DEFAULT_CURRENCY, formatMoney, fromDollarSetting, toMinor, 
  */
 export interface TutorSearch {
   q?: string;
-  subject?: string; // subject slug
+  /** A main subject (area slug): tutors teaching any topic in it. */
+  area?: string;
+  subject?: string; // topic (sub-category) slug: the "Specialty" filter
   grade?: Grade;
   level?: Level;
   location?: string; // ZIP or "City, ST"
@@ -74,7 +76,9 @@ export function parseTutorSearch(src: ParamSource): TutorSearch {
   const grade = get(src, "grade") as Grade | undefined;
   return {
     q: get(src, "q")?.trim() || undefined,
-    subject: subject && getSubject(subject) ? subject : undefined,
+    // The browser may hold only part of the catalog, so any well-formed slug is accepted.
+    area: /^[a-z0-9-]{1,80}$/.test(get(src, "area") ?? "") ? get(src, "area") : undefined,
+    subject: subject && /^[a-z0-9-]{1,80}$/.test(subject) ? subject : undefined,
     grade: grade && GRADE_LABEL[grade] ? grade : undefined,
     level: (get(src, "level") as Level) || undefined,
     location: get(src, "location")?.trim() || undefined,
@@ -142,6 +146,7 @@ export function ratePresets(currency: Currency): { label: string; min?: number; 
 export function describeSearch(s: TutorSearch, currency: Currency = DEFAULT_CURRENCY): string {
   const parts: string[] = [];
   if (s.subject) parts.push(subjectName(s.subject));
+  else if (s.area) parts.push(categoryName(s.area));
   else if (s.q) parts.push(`“${s.q}”`);
   if (s.grade) parts.push(GRADE_LABEL[s.grade]);
   else if (s.level) parts.push(LEVEL_LABEL[s.level]);
@@ -211,6 +216,7 @@ export function searchTutors(tutors: Tutor[], s: TutorSearch, currency: Currency
       if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
     }
     if (s.subject && !t.subjects.includes(s.subject)) return false;
+    if (s.area && !t.subjects.some((x) => getSubject(x)?.category === s.area)) return false;
     if (s.grade && !t.levels.includes(gradeToLevel(s.grade))) return false;
     if (s.level && !t.levels.includes(s.level)) return false;
     if (s.mode && !t.modes.includes(s.mode)) return false;

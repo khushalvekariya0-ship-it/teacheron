@@ -12,6 +12,8 @@ import { EmptyState } from "@/components/ui/States";
 import { EASE } from "@/components/motion";
 import { useApp } from "@/lib/store";
 import { useCatalog, useSession } from "@/lib/store/hooks";
+import { getSubject, subjectName } from "@/lib/data/catalog";
+import { useSubjectSearch, type SubjectHit } from "@/lib/store/subject-search";
 
 /* ─── Missing profile ───────────────────────────────────────────────────────── */
 
@@ -161,11 +163,14 @@ export function SubjectPicker({ value, onChange, max = 10 }: { value: string[]; 
   const [q, setQ] = React.useState("");
   const [opened, setOpened] = React.useState<string[]>([]);
   const needle = q.trim().toLowerCase();
+  const { hits } = useSubjectSearch(needle, { limit: 80 });
+  // Nothing is listed until the tutor types (thousands of topics); chosen ones always show.
+  const chosen: SubjectHit[] = value.map((slug) => getSubject(slug) ?? { slug, name: subjectName(slug), category: "" });
+  const pool: SubjectHit[] = needle.length >= 2 ? [...hits, ...chosen.filter((c) => !hits.some((h) => h.slug === c.slug))] : chosen;
   const areas = catalog.categories
     .map((cat) => {
-      const all = catalog.subjects.filter((s) => s.category === cat.slug);
-      // Nothing is listed until the tutor types (thousands of topics); chosen ones always show.
-      const matching = needle.length >= 2 ? all.filter((s) => s.name.toLowerCase().includes(needle) || cat.name.toLowerCase().includes(needle)).slice(0, 60) : all.filter((s) => value.includes(s.slug));
+      const all = chosen.filter((s) => s.category === cat.slug);
+      const matching = pool.filter((s) => s.category === cat.slug);
       return { cat, all, matching };
     })
     .filter((x) => x.matching.length > 0);

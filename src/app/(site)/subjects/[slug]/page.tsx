@@ -52,7 +52,7 @@ export default async function SubjectPage({ params }: Props) {
   return (
     <>
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />}
-      <SubjectPageView slug={slug} />
+      <SubjectPageView slug={slug} initial={catalog.subjects.find((s) => s.slug === slug)} />
     </>
   );
 }
