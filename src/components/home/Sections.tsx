@@ -17,7 +17,6 @@ import {
   CreditCard,
   Info,
   ShieldCheck,
-  Sparkles,
   Star,
   Video,
   Zap,
@@ -60,7 +59,8 @@ import { CategoryIcon } from "@/components/content/icons";
 import { QuickMatch } from "./QuickMatch";
 import { SubjectSearch } from "./SubjectSearch";
 import { BookStep, CompareStep, HowStepsProvider, LearnStep } from "./HowSteps";
-import { SmartMatchQuiz, useQuizSubjects } from "./SmartMatchQuiz";
+import { HeroSearch } from "@/components/search/HeroSearch";
+import { toQueryString } from "@/lib/search";
 import { GRADES, subjectGroups } from "@/lib/data/catalog";
 import type { TestimonialItem } from "@/lib/domain/data";
 import { useApp } from "@/lib/store";
@@ -68,7 +68,7 @@ import { DEFAULT_POLICY } from "@/lib/data/platform";
 import { DEFAULT_WEIGHTS } from "@/lib/matching";
 import { useCatalog, useListedTutors } from "@/lib/store/hooks";
 
-/* ═══ 1 · Hero — what TutorLink is and the first Smart Match question, on a blackboard ═══ */
+/* ═══ 1 · Hero — what TutorLink is and the subject-and-place search, on a blackboard ═══ */
 
 /** Film grain, as a tiny tiled SVG. */
 const GRAIN =
@@ -100,8 +100,7 @@ const HERO_STEPS = [
  */
 export function Hero() {
   const root = React.useRef<HTMLElement>(null);
-  const [quiz, setQuiz] = React.useState<{ open: boolean; subject?: string }>({ open: false });
-  const quizSubjects = useQuizSubjects();
+  const router = useRouter();
   useGSAP(
     () => {
       const items = gsap.utils.toArray<HTMLElement>("[data-hero-in]");
@@ -143,36 +142,19 @@ export function Hero() {
           </h1>
 
           <p data-hero-in data-reveal className="mt-7 max-w-xl text-[17px] leading-relaxed text-ink-2 sm:text-[18px]">
-            Private tutors for school subjects, test prep, languages and more. Answer two questions, meet your three best matches and book a lesson in a few taps.
+            Online teachers and home tutors for any subject or skill: school, languages, music, yoga and much more. Search by subject and city, compare tutors and book a lesson in a few taps.
           </p>
 
-          {/* Smart Match starts here: the first question sits in the hero, the second opens in a popup. */}
-          <div data-hero-in data-reveal className="mt-9 max-w-2xl border border-line bg-surface/90 backdrop-blur">
-            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-              <h3 className="flex items-center gap-2.5 text-[15px] font-semibold tracking-[-0.01em] text-ink sm:text-[16px]">
-                <Sparkles className="size-4 text-brand" aria-hidden />
-                What subject do you need help with?
-              </h3>
-              <span className="mono-label hidden sm:block">Smart Match · 1 of 2</span>
-            </div>
-            <div className="grid grid-cols-2 divide-x divide-y divide-line empty:hidden sm:grid-cols-4">
-              {quizSubjects.map((s) => (
-                <button key={s.slug} type="button" onClick={() => setQuiz({ open: true, subject: s.slug })} className="group flex items-center gap-2.5 px-3.5 py-3 text-left transition-colors hover:bg-sunken">
-                  <CategoryIcon slug={s.category} className="size-4 shrink-0 text-brand" />
-                  <span className="min-w-0 truncate text-[14px] font-medium text-ink">{s.name}</span>
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-col items-stretch gap-3 border-t border-line p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <Button variant="cta" size="lg" className="group" onClick={() => setQuiz({ open: true })}>
-                Find my tutor <ArrowRight className="transition-transform group-hover:translate-x-0.5" />
-              </Button>
-              <ArrowLink href="/tutors" className="justify-center">
-                Or browse every tutor
-              </ArrowLink>
-            </div>
+          {/* The same "what and where" search as /tutors: any subject or skill, and a place. */}
+          <div data-hero-in data-reveal className="mt-9">
+            <HeroSearch value={{}} onChange={(next) => {
+              const q = toQueryString(next);
+              router.push(q ? `/tutors?${q}` : "/tutors");
+            }} className="mt-0 bg-surface/90 backdrop-blur" />
+            <ArrowLink href="/tutors" className="mt-4">
+              Or browse every tutor
+            </ArrowLink>
           </div>
-          <SmartMatchQuiz open={quiz.open} onOpenChange={(open) => setQuiz((q) => ({ ...q, open }))} initialSubject={quiz.subject} />
         </div>
       </div>
     </section>

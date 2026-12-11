@@ -25,7 +25,7 @@ type Place = { name: string; detail: string; label: string; kind: "country" | "s
  * catalog and the long subject list as you type (Yoga, Reiki, JEE…), a place box with "Use my location",
  * and one Search button. A catalog subject searches as that subject; anything else as a keyword.
  */
-export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: (next: TutorSearch) => void }) {
+export function HeroSearch({ value, onChange, className }: { value: TutorSearch; onChange: (next: TutorSearch) => void; className?: string }) {
   const catalog = useCatalog();
   const country = useViewerCountry();
   const listId = React.useId();
@@ -203,7 +203,7 @@ export function HeroSearch({ value, onChange }: { value: TutorSearch; onChange: 
   const box = "h-14 w-full rounded-xl border border-line bg-surface pl-11 pr-3 text-[16px] text-ink outline-none transition-shadow placeholder:text-muted focus:border-brand/50 focus:ring-2 focus:ring-brand/25";
 
   return (
-    <section aria-label="Search tutors" className="relative mt-8 rounded-2xl border border-line bg-canvas p-4 shadow-[0_24px_60px_-40px_rgb(15_23_42/0.45)] sm:p-6">
+    <section aria-label="Search tutors" className={cn("relative mt-8 rounded-2xl border border-line bg-canvas p-4 shadow-[0_24px_60px_-40px_rgb(15_23_42/0.45)] sm:p-6", className)}>
       <div className="absolute inset-0 rounded-2xl bg-dot-grid opacity-40 mask-radial" aria-hidden />
       <p className="relative mb-4 text-center font-heading text-[1.25rem] font-bold tracking-[-0.02em] text-ink sm:text-[1.5rem]">
         Find online teachers and home tutors <span className="text-gradient">for free</span>
