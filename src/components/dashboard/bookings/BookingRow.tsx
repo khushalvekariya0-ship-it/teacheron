@@ -95,7 +95,7 @@ export function BookingRow({ booking: b, people, actor, now, tz }: { booking: Bo
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-muted">
             <span className="inline-flex items-center gap-1.5 tabular-nums">
               <Clock className="size-3.5" aria-hidden />
-              {timeRange(b, tz)} <span className="text-subtle">{tzShort(tz, b.startUtc)}</span>
+              {timeRange(b, tz)} <span className="text-muted">{tzShort(tz, b.startUtc)}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <ModeIcon mode={b.mode} /> <span aria-hidden>{MODE_LABEL[b.mode]}{b.mode === "online" && b.videoLink ? ` · ${videoLabel(b)}` : ""}</span>

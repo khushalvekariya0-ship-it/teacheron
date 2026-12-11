@@ -9,14 +9,16 @@ import { listedTutors } from "@/server/public";
 import { Button } from "@/components/ui/Button";
 import { allMetros, type Metro } from "@/lib/data/geo";
 import { countryName } from "@/lib/location";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Tutors by city",
-  description: "Find in-person tutors in Ahmedabad, Mumbai, Delhi, London, Toronto, Dubai, New York and other cities around the world — or learn online with tutors available anywhere.",
+  description: "Find in-person tutors in Ahmedabad, Mumbai, Delhi, London, Toronto, Dubai, New York and more, or learn online with tutors available anywhere.",
   alternates: { canonical: "/locations" },
+  openGraph: pageOpenGraph({ url: "/locations" }),
 };
 
 const LOCAL_STEPS = [
@@ -154,18 +156,18 @@ export default async function LocationsPage() {
         <div className="mt-10 space-y-10">
           {open.map((g) => (
             <Reveal key={g.country}>
-              <section aria-labelledby={`country-${g.country}`}>
-                <h2 id={`country-${g.country}`} className="flex items-baseline justify-between gap-3 border-b border-line pb-3">
+              <div>
+                <h3 className="flex items-baseline justify-between gap-3 border-b border-line pb-3 leading-[1.02]">
                   <span className="inline-flex items-center gap-2 font-heading text-[18px] font-bold tracking-[-0.01em] text-ink">
                     <Globe2 className="size-4 text-brand" aria-hidden /> {countryName(g.country) || g.country}
                   </span>
-                  <span className="text-[13px] tabular-nums text-muted">
+                  <span className="text-[13px] font-bold tabular-nums tracking-[-0.025em] text-muted">
                     {g.cities.length} {g.cities.length === 1 ? "city" : "cities"}
                     {g.inPerson > 0 && ` · ${g.inPerson} in person`}
                   </span>
-                </h2>
+                </h3>
                 <CityLinks cities={g.cities} />
-              </section>
+              </div>
             </Reveal>
           ))}
           {more.length > 0 && (
@@ -180,10 +182,10 @@ export default async function LocationsPage() {
               </summary>
               <div className="mt-6 space-y-8">
                 {more.map((g) => (
-                  <section key={g.country} aria-label={countryName(g.country) || g.country}>
+                  <div key={g.country}>
                     <h3 className="border-b border-line pb-2 text-[16px] font-bold text-ink">{countryName(g.country) || g.country}</h3>
                     <CityLinks cities={g.cities} />
-                  </section>
+                  </div>
                 ))}
               </div>
             </details>

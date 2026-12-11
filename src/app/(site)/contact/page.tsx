@@ -5,11 +5,13 @@ import { Reveal } from "@/components/motion";
 import { PageHero, Section } from "@/components/marketing/Section";
 import { ContactForm } from "@/components/content/ContactForm";
 import { SITE } from "@/lib/site";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Contact us",
   description: `Questions about finding a tutor, a booking, payments or becoming a tutor? Send the ${SITE.name} team a message or email ${SITE.supportEmail}.`,
   alternates: { canonical: "/contact" },
+  openGraph: pageOpenGraph({ url: "/contact" }),
 };
 
 export default function ContactPage() {

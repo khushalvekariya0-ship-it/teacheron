@@ -1,12 +1,37 @@
 /** Formatting helpers. Money is always integer cents; dates are UTC ISO strings rendered in a time zone. */
 
-const usd0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
+/*
+ * Intl formatters are slow to build (a phone spends milliseconds on each), and these helpers run on every
+ * render of every card that shows a date or a price. So each distinct formatter is built once, on first use.
+ */
+const formats = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat | Intl.RelativeTimeFormat>();
+function cached<F extends Intl.DateTimeFormat | Intl.NumberFormat | Intl.RelativeTimeFormat>(key: string, make: () => F): F {
+  let f = formats.get(key) as F | undefined;
+  if (!f) formats.set(key, (f = make()));
+  return f;
+}
+const dateFormat = (opts: Intl.DateTimeFormatOptions, tz: string | undefined, key = JSON.stringify(opts)) =>
+  cached(`d|${tz ?? ""}|${key}`, () => new Intl.DateTimeFormat("en-US", { ...opts, timeZone: tz }));
+
+const DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
+const TIME: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+const DATE_TIME: Intl.DateTimeFormatOptions = { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+const WEEKDAY_DATE: Intl.DateTimeFormatOptions = { weekday: "long", month: "long", day: "numeric" };
 
 /** $95 for whole dollars, $95.50 otherwise. Integer math only — no float accumulation. */
 export function formatCents(cents: number, opts: { exact?: boolean } = {}): string {
-  const whole = cents % 100 === 0;
-  return (whole && !opts.exact ? usd0 : usd2).format(cents / 100);
+  const whole = cents % 100 === 0 && !opts.exact;
+  return cached(whole ? "usd0" : "usd2", () =>
+    new Intl.NumberFormat("en-US", whole ? { style: "currency", currency: "USD", maximumFractionDigits: 0 } : { style: "currency", currency: "USD", minimumFractionDigits: 2 }),
+  ).format(cents / 100);
+}
+
+/**
+ * 1,234: a count in page text. Always en-US, like the page itself, so the server and every visitor's browser
+ * print the same digits; a different locale would make the page's first render mismatch and be redone.
+ */
+export function formatCount(n: number): string {
+  return cached("count", () => new Intl.NumberFormat("en-US")).format(n);
 }
 
 /** Basis-point share of an amount, rounded half-up to the cent. */
@@ -23,29 +48,28 @@ export function sessionPrice(hourlyCents: number, minutes: number): number {
   return Math.round((hourlyCents * minutes) / 60);
 }
 
-export function formatDate(iso: string, tz?: string, opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" }): string {
-  return new Intl.DateTimeFormat("en-US", { ...opts, timeZone: tz }).format(new Date(iso));
+export function formatDate(iso: string, tz?: string, opts?: Intl.DateTimeFormatOptions): string {
+  return (opts ? dateFormat(opts, tz) : dateFormat(DATE, tz, "date")).format(new Date(iso));
 }
 
 export function formatTime(iso: string, tz?: string): string {
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(iso));
+  return dateFormat(TIME, tz, "time").format(new Date(iso));
 }
 
 export function formatDateTime(iso: string, tz?: string): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz }).format(new Date(iso));
+  return dateFormat(DATE_TIME, tz, "datetime").format(new Date(iso));
 }
 
 export function formatWeekdayDate(iso: string, tz?: string): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: tz }).format(new Date(iso));
+  return dateFormat(WEEKDAY_DATE, tz, "weekday").format(new Date(iso));
 }
 
 export function tzAbbrev(tz: string, at: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? tz;
+  return dateFormat({ timeZoneName: "short" }, tz, "zone").formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? tz;
 }
 
-const rtf = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
-
 export function formatRelative(iso: string, now: number = Date.now()): string {
+  const rtf = cached("relative", () => new Intl.RelativeTimeFormat("en-US", { numeric: "auto" }));
   const diff = new Date(iso).getTime() - now;
   const abs = Math.abs(diff);
   const min = 60_000, hr = 60 * min, day = 24 * hr;

@@ -1,13 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion } from "framer-motion";
 import {
   Bell, Briefcase, CalendarClock, CalendarDays, Check, CreditCard, Gift, LineChart, MessageSquareLock, Search, ShieldCheck, Star, UserRound,
   Users, Wallet, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { EASE } from "@/components/motion";
+import { Reveal } from "@/components/motion";
 import { CREDITS_PER_APPLICATION, DEFAULT_POLICY } from "@/lib/data/platform";
 
 /*
@@ -36,37 +35,32 @@ export function FeatureVisual({
   tone?: keyof typeof TONE;
   className?: string;
 }) {
-  const reduce = useReducedMotion();
+  // CSS reveals (components/motion): shown in the HTML, and held back only below the first screen.
   return (
     <div className={cn("relative overflow-hidden rounded-2xl p-5 sm:p-8", TONE[tone], className)}>
       <div className="rounded-xl bg-surface p-5 shadow-sm ring-1 ring-line sm:p-6">
         <div className="flex items-center gap-3.5">
-          <motion.span
-            initial={reduce ? false : { scale: 0.7, opacity: 0 }}
-            whileInView={{ scale: 1, opacity: 1 }}
-            viewport={{ once: true, amount: 0.5 }}
-            transition={{ duration: 0.5, ease: EASE }}
-            className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand text-on-brand"
-          >
+          <Reveal as="span" y={0} amount={0.5} style={{ "--reveal-scale": 0.7 } as React.CSSProperties} className="grid size-12 shrink-0 place-items-center rounded-xl bg-brand text-on-brand">
             <Icon className="size-6" aria-hidden />
-          </motion.span>
+          </Reveal>
           <p className="text-[17px] font-semibold text-ink">{title}</p>
         </div>
         <ul className="mt-5 space-y-3">
           {points.map((p, i) => (
-            <motion.li
+            <Reveal
+              as="li"
               key={p}
-              initial={reduce ? false : { opacity: 0, x: -8 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, amount: 0.5 }}
-              transition={{ duration: 0.4, ease: EASE, delay: 0.15 + i * 0.08 }}
+              y={0}
+              delay={0.15 + i * 0.08}
+              amount={0.5}
+              style={{ "--reveal-x": "-8px" } as React.CSSProperties}
               className="flex items-start gap-3 text-[15px] leading-snug text-ink-2"
             >
               <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
                 <Check className="size-3.5" strokeWidth={3} aria-hidden />
               </span>
               {p}
-            </motion.li>
+            </Reveal>
           ))}
         </ul>
       </div>

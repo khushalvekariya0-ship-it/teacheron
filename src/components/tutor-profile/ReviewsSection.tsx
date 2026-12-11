@@ -5,7 +5,7 @@ import { BadgeCheck, ChevronDown, MessageSquareQuote, Star } from "lucide-react"
 import type { Review, Tutor } from "@/lib/types";
 import { subjectName } from "@/lib/data/catalog";
 import { formatDate } from "@/lib/format";
-import { useHydrated, useReviews, useViewerTimezone } from "@/lib/store/hooks";
+import { useReviews, useViewerTimezone } from "@/lib/store/hooks";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -75,12 +75,12 @@ function ReviewItem({ review, tutor, tz, index }: { review: Review; tutor: Tutor
 
 export function ReviewsSection({ tutor }: { tutor: Tutor }) {
   const all = useReviews();
-  const hydrated = useHydrated();
   const tz = useViewerTimezone();
   const [sort, setSort] = React.useState<ReviewSort>("newest");
   const [visible, setVisible] = React.useState(PAGE);
 
-  const reviews = React.useMemo(() => (hydrated ? all.filter((r) => r.tutorId === tutor.id) : []), [all, tutor.id, hydrated]);
+  // Before the store has loaded these are the reviews the page was rendered with (see seed.tsx).
+  const reviews = React.useMemo(() => all.filter((r) => r.tutorId === tutor.id), [all, tutor.id]);
   const sorted = React.useMemo(() => {
     const list = [...reviews];
     if (sort === "newest") list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

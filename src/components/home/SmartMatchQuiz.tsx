@@ -15,13 +15,9 @@ import { OnlineNow, useOnlineNow } from "@/components/domain/TutorIntro";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent } from "@/components/ui/Overlay";
+import { useQuizSubjects } from "./SmartMatch";
 import { SelectMenu, type SelectGroup } from "@/components/ui/SelectMenu";
-
-/** Eight quick picks from the live catalog: popular subjects first, then others; every subject is one tap away in the list below them. */
-export function useQuizSubjects() {
-  const { subjects } = useCatalog();
-  return React.useMemo(() => [...subjects.filter((s) => s.popular), ...subjects.filter((s) => !s.popular)].slice(0, 8), [subjects]);
-}
+import { formatCount } from "@/lib/format";
 
 /** The matcher scores a grade, so each level is represented by a grade in the middle of it. */
 const LEVEL_GRADE: Record<Level, Grade> = { elementary: "3", middle: "7", high: "10", college: "college", adult: "adult" };
@@ -36,6 +32,12 @@ const slide = {
   exit: (d: number) => ({ x: d * -28, opacity: 0 }),
 };
 
+/** Puts focus on a heading that has just replaced the step the user was on, so screen readers read it. A
+ *  module-level function, so React calls it once on mount rather than after every render. */
+function focusOnMount(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true });
+}
+
 /**
  * Smart Match: two questions, then the three tutors who fit best.
  * The ranking is the same open, rules-based score used across the site (`@/lib/matching`) —
@@ -48,7 +50,6 @@ export function SmartMatchQuiz({ open, onOpenChange, initialSubject }: { open: b
         size="lg"
         title="Smart Match"
         description="Two questions. Your three best-matched tutors."
-        data-lenis-prevent
       >
         {/* Mounted only while open, so every visit starts from the first question. */}
         <QuizBody initialSubject={initialSubject} onClose={() => onOpenChange(false)} />
@@ -144,7 +145,7 @@ function QuizBody({ initialSubject, onClose }: { initialSubject?: string; onClos
                     go(1);
                   }}
                   groups={groups}
-                  placeholder={`Another subject (${catalog.total.toLocaleString()} in total)`}
+                  placeholder={`Another subject (${formatCount(catalog.total)} in total)`}
                   className="w-full"
                 />
               </div>
@@ -189,7 +190,7 @@ function QuizBody({ initialSubject, onClose }: { initialSubject?: string; onClos
 
           {step === 2 && subject && level && (
             <section aria-labelledby="quiz-results">
-              <h3 id="quiz-results" className="font-heading text-[1.45rem] font-bold leading-tight tracking-[-0.03em] text-ink" role="status">
+              <h3 id="quiz-results" ref={focusOnMount} tabIndex={-1} className="font-heading text-[1.45rem] font-bold leading-tight tracking-[-0.03em] text-ink focus:outline-none">
                 {matches.length ? `Your ${matches.length === 1 ? "best match" : `top ${matches.length} matches`}` : "No match yet"}
               </h3>
               <p className="mt-1.5 text-[14.5px] text-muted">

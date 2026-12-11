@@ -30,7 +30,7 @@ function ChipSelect({ label, value, onChange, placeholder, options }: { label: s
       leading={set ? <Check className="size-3.5 shrink-0" strokeWidth={2.8} aria-hidden /> : undefined}
       renderValue={(o) => <span className="whitespace-nowrap">{o?.label ?? placeholder}</span>}
       className={cn(
-        "h-9 w-auto gap-1.5 rounded-lg border px-2.5 text-[13.5px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand/30",
+        "h-9 w-auto gap-1.5 rounded-lg border px-2.5 text-[13.5px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand",
         set ? "border-brand/30 bg-brand-50 text-brand" : "border-line bg-surface text-ink-2 hover:border-line-strong",
       )}
     />
@@ -213,11 +213,11 @@ export function QuickMatch() {
         <ul className="mt-4 space-y-2.5">
           {SHOWN.map((k) => (
             <li key={k} className="flex items-center gap-3 text-[13px]">
-              <span className={cn("w-28 shrink-0", counts[k] ? "text-ink-2" : "text-subtle")}>{FACTOR_LABEL[k]}</span>
+              <span className={cn("w-28 shrink-0", counts[k] ? "text-ink-2" : "text-muted")}>{FACTOR_LABEL[k]}</span>
               <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-line">
                 <motion.span className="block h-full rounded-full bg-brand-gradient" initial={false} animate={{ width: `${share(k)}%` }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} />
               </span>
-              <span className={cn("w-12 text-right tabular-nums", counts[k] ? "text-muted" : "text-subtle")}>{counts[k] ? `${share(k)}%` : "Not set"}</span>
+              <span className={cn("w-12 text-right tabular-nums", "text-muted")}>{counts[k] ? `${share(k)}%` : "Not set"}</span>
             </li>
           ))}
         </ul>

@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { setLiveCatalog, subjectName } from "@/lib/data/catalog";
 import { SITE } from "@/lib/site";
-import { publicCatalog, tutorBySlug } from "@/server/public";
+import { freshListedTutor, publicCatalog } from "@/server/public";
 
 /* The picture shown when a tutor's profile link is shared: their photo (or initials), name, headline and subjects. */
 
@@ -9,9 +9,19 @@ export const alt = "Tutor profile on TutorLink";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+/*
+ * Made the first time a profile is shared, then kept for an hour (and redrawn sooner when public pages are
+ * refreshed after a change), not drawn on every request. Because it is kept that long, it reads the tutor
+ * straight from the database rather than from the shared list, which may be a minute old.
+ */
+export const revalidate = 3600;
+export async function generateStaticParams() {
+  return [];
+}
+
 export default async function Image({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const tutor = await tutorBySlug(slug);
+  const tutor = await freshListedTutor(slug);
   setLiveCatalog(await publicCatalog());
   const name = tutor ? `${tutor.firstName} ${tutor.lastName.charAt(0)}.` : SITE.name;
   const headline = tutor?.headline ?? SITE.tagline;

@@ -4,11 +4,13 @@ import { PageHero } from "@/components/marketing/Section";
 import { LegalDocument, type DocSection } from "@/components/content/LegalDocument";
 import { CREDITS_PER_APPLICATION, DEFAULT_POLICY as P } from "@/lib/data/platform";
 import { SITE } from "@/lib/site";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
-  description: `The terms that govern use of ${SITE.name}: accounts and eligibility, bookings and cancellations, payments and commission, conduct, safety and minors, disputes and liability.`,
+  description: `The terms for using ${SITE.name}: accounts and eligibility, bookings and cancellations, payments and commission, conduct, minors' safety, disputes and liability.`,
   alternates: { canonical: "/terms" },
+  openGraph: pageOpenGraph({ url: "/terms" }),
 };
 
 const UPDATED = "September 30, 2026";

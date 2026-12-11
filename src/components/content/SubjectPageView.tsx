@@ -4,32 +4,50 @@ import Link from "next/link";
 import { ArrowRight, Compass, FileText, Search, SearchX, Users } from "lucide-react";
 import { Reveal, Stagger, StaggerItem, WordReveal } from "@/components/motion";
 import { ArrowLink, CtaBand, Section, SectionHeading } from "@/components/marketing/Section";
-import { SubjectTile } from "@/components/content/SubjectTile";
+import { SubjectTile, type SubjectTileFigures } from "@/components/content/SubjectTile";
 import { CategoryIcon } from "@/components/content/icons";
-import { neutralOrder } from "@/components/content/insights";
+import { neutralOrder, relatedSubjects, SUBJECT_PAGE_TUTORS, subjectFacts, type SubjectFacts } from "@/components/content/insights";
 import { TutorCard } from "@/components/domain/TutorCard";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/States";
 import { LEVELS } from "@/lib/data/catalog";
 import type { Subject } from "@/lib/types";
-import { formatRateRange, rateSummary } from "@/lib/search";
-import { useCatalog, useHydrated, useListedTutors, useViewerCurrency } from "@/lib/store/hooks";
+import { formatRateRange } from "@/lib/search";
+import { useCatalog, useHydrated, useListedTutors, useTutorsFromSeed, useViewerCurrency } from "@/lib/store/hooks";
 
-const SHOW = 8;
+const SHOW = SUBJECT_PAGE_TUTORS;
 
 /**
- * A subject's landing page, read from the live catalog so subjects an admin adds, renames or hides
- * show correctly. The server renders the built-in subjects (good for search engines); subjects added
- * in Admin → Catalog appear once the page has loaded the catalog.
+ * A subject's landing page. The server sends the subject as the live catalog has it (`initial`), its area's
+ * name, the first tutor cards (as the page's seed), the figures over all its tutors (`initialFacts`) and
+ * its related subjects, chosen from the whole catalog (`initialRelated`) with their own figures
+ * (`initialRelatedFigures`), so the page is complete in the HTML; once the store has loaded, figures and
+ * cards come from it.
  */
-export function SubjectPageView({ slug, initial }: { slug: string; initial?: Subject }) {
+export function SubjectPageView({
+  slug,
+  initial,
+  initialArea,
+  initialFacts,
+  initialRelated,
+  initialRelatedFigures,
+}: {
+  slug: string;
+  initial?: Subject;
+  initialArea?: string;
+  initialFacts?: SubjectFacts;
+  initialRelated?: Subject[];
+  initialRelatedFigures?: Record<string, SubjectTileFigures>;
+}) {
   const hydrated = useHydrated();
   const catalog = useCatalog();
   const allTutors = useListedTutors();
+  const fromSeed = useTutorsFromSeed();
   const currency = useViewerCurrency();
-  // The browser's catalog may not hold this topic (visitors get part of it); the server sent it along.
-  const subject = catalog.subjects.find((s) => s.slug === slug) ?? (catalog.partial ? initial : undefined);
+  // The browser's catalog may not hold this topic (visitors get part of it, and the built-in one until it
+  // loads); the server sent it along, and returns a real 404 for subjects that don't exist.
+  const subject = initial ?? catalog.subjects.find((s) => s.slug === slug);
 
   if (!subject) {
     if (!hydrated) {
@@ -60,20 +78,19 @@ export function SubjectPageView({ slug, initial }: { slug: string; initial?: Sub
   }
 
   const area = catalog.categoryBySlug[subject.category];
-  const areaName = area?.name ?? subject.category;
+  const areaName = area?.name ?? initialArea ?? subject.category;
   const tutors = neutralOrder(allTutors.filter((t) => t.subjects.includes(slug)));
-  // Rates in the visitor's currency when tutors charge in it, otherwise the one most of them use.
-  const range = rateSummary(tutors, currency);
-  const freeTrials = tutors.filter((t) => t.trial.enabled && t.trial.priceCents === 0).length;
-  const online = tutors.filter((t) => t.modes.includes("online")).length;
-  const inPerson = tutors.filter((t) => t.modes.includes("in_person")).length;
-  const levels = LEVELS.filter((l) => tutors.some((t) => t.levels.includes(l.value)));
-  // A few neighbours only: an area can hold thousands of topics, and the rest are found by search.
-  const related = catalog.subjects.filter((s) => s.category === subject.category && s.slug !== slug).slice(0, 8);
+  // Until the store has loaded, the page holds only the first cards: the figures come from the server.
+  const facts = fromSeed && initialFacts ? initialFacts : subjectFacts(tutors, currency);
+  const { range, freeTrials, online, inPerson } = facts;
+  const levels = LEVELS.filter((l) => facts.levels.includes(l.value));
+  // A few neighbours only: an area can hold thousands of topics, and the rest are found by search. The
+  // server picks them from the whole catalog (a visitor's browser holds only part of it).
+  const related = initialRelated ?? relatedSubjects(subject, catalog.subjects, allTutors);
   const searchHref = `/tutors?subject=${slug}`;
 
   const stats = [
-    { k: "Tutors", v: String(tutors.length) },
+    { k: "Tutors", v: String(facts.count) },
     { k: "Hourly rates", v: range ? formatRateRange(range) : "—" },
     { k: "Free trials", v: String(freeTrials) },
     { k: "Online · In person", v: `${online} · ${inPerson}` },
@@ -143,13 +160,13 @@ export function SubjectPageView({ slug, initial }: { slug: string; initial?: Sub
       </section>
 
       <Section>
-        {tutors.length > 0 ? (
+        {facts.count > 0 && tutors.length > 0 ? (
           <>
             <SectionHeading
-              eyebrow={`${tutors.length} ${tutors.length === 1 ? "tutor" : "tutors"}`}
+              eyebrow={`${facts.count} ${facts.count === 1 ? "tutor" : "tutors"}`}
               title={`Tutors who teach ${subject.name}`}
               description="Ordered by lessons completed. Featured placement and plans don't affect this order."
-              action={tutors.length > SHOW ? <ArrowLink href={searchHref}>See all {tutors.length} in search</ArrowLink> : undefined}
+              action={facts.count > SHOW ? <ArrowLink href={searchHref}>See all {facts.count} in search</ArrowLink> : undefined}
             />
             <Stagger className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" stagger={0.07}>
               {tutors.slice(0, SHOW).map((t) => (
@@ -169,6 +186,7 @@ export function SubjectPageView({ slug, initial }: { slug: string; initial?: Sub
         ) : (
           <div data-spotlight className="rounded-2xl border border-line bg-canvas">
             <EmptyState
+              headingLevel={2}
               icon={<Users />}
               title={`No ${subject.name} tutors listed yet`}
               description="Post a requirement and tutors who teach this subject can apply — or describe what you need and we'll suggest tutors in related subjects."
@@ -195,7 +213,7 @@ export function SubjectPageView({ slug, initial }: { slug: string; initial?: Sub
           <Stagger className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" stagger={0.05}>
             {related.map((s) => (
               <StaggerItem key={s.slug} className="h-full">
-                <SubjectTile subject={s} />
+                <SubjectTile subject={s} figures={initialRelatedFigures?.[s.slug]} />
               </StaggerItem>
             ))}
           </Stagger>

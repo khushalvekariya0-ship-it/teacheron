@@ -9,6 +9,7 @@ import { listedTutors, sitePricing } from "@/server/public";
 import { CatalogCount } from "@/components/content/SubjectCatalog";
 import { offeredPlans } from "@/lib/data/platform";
 import { SITE } from "@/lib/site";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -18,6 +19,7 @@ export const metadata: Metadata = {
   description:
     "Why we're building TutorLink: a tutoring marketplace for the United States built on transparency, verification before badges, and privacy by default.",
   alternates: { canonical: "/about" },
+  openGraph: pageOpenGraph({ url: "/about" }),
 };
 
 export default async function AboutPage() {

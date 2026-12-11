@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { UserRoundX } from "lucide-react";
@@ -10,11 +11,10 @@ import { useFlag, useHydrated, useSession, useTutor, useWalletBalance } from "@/
 import { idempotencyKey } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/States";
+import { LoadGuard } from "@/components/ui/LoadGuard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toast";
-import { BookingFlow, SLOT_ERROR, type BookingRequest } from "@/components/booking/BookingFlow";
-import { BookingSuccessSheet } from "@/components/booking/BookingSuccessSheet";
-import { lessonMinutes, lessonPrice } from "@/components/booking/BookingSteps";
+import { SLOT_ERROR, lessonMinutes, lessonPrice, type BookingRequest } from "@/components/booking/booking-request";
 import { ProfileHeader } from "./ProfileHeader";
 import { SectionNav } from "./SectionNav";
 import { AboutSection, ExperienceSection, SubjectsSection } from "./ProfileSections";
@@ -22,6 +22,13 @@ import { AvailabilitySection } from "./AvailabilitySection";
 import { ReviewsSection } from "./ReviewsSection";
 import { TrustSection } from "./TrustSection";
 import { BookingPanel, MobileBookingBar, type BookingSelection } from "./BookingPanel";
+
+/*
+ * The checkout (its steps, gates and wallet) and the one-tap confirmation load when first needed, not with
+ * the profile; the checkout's code is fetched once the page is idle, so the first press doesn't wait for it.
+ */
+const BookingFlow = dynamic(() => import("@/components/booking/BookingFlow").then((m) => m.BookingFlow), { ssr: false });
+const BookingSuccessSheet = dynamic(() => import("@/components/booking/BookingSuccessSheet").then((m) => m.BookingSuccessSheet), { ssr: false });
 
 /**
  * Opens the booking flow when the URL carries ?book=trial|regular (e.g. from a tutor card or after
@@ -139,6 +146,18 @@ function Profile({ tutor }: { tutor: Tutor }) {
 
   const [flowOpen, setFlowOpen] = React.useState(false);
   const [request, setRequest] = React.useState<BookingRequest>({ id: 0, type: "regular" });
+  // Mounted from the first opening on (so they can animate closed).
+  const [flowWanted, setFlowWanted] = React.useState(false);
+  if (flowOpen && !flowWanted) setFlowWanted(true);
+  React.useEffect(() => {
+    const load = () => void import("@/components/booking/BookingFlow");
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(load, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = window.setTimeout(load, 3000);
+    return () => window.clearTimeout(t);
+  }, []);
   const openFlow = React.useCallback((t: BookingType) => {
     setRequest((r) => ({ id: r.id + 1, type: t }));
     setFlowOpen(true);
@@ -162,11 +181,15 @@ function Profile({ tutor }: { tutor: Tutor }) {
 
   const [booking, setBooking] = React.useState(false);
   const [booked, setBooked] = React.useState<Booking | null>(null);
+  const [successWanted, setSuccessWanted] = React.useState(false);
+  if (booked && !successWanted) setSuccessWanted(true);
   const attempt = React.useRef<string | null>(null);
   const quickBook = async () => {
     if (booking || !selection.startUtc || !me) return;
     attempt.current ??= idempotencyKey("book");
     setBooking(true);
+    // The confirmation sheet's code loads while the booking is made.
+    void import("@/components/booking/BookingSuccessSheet");
     // Stand-in for the payment round trip (the wallet is debited by the store, as the API would).
     await new Promise((r) => setTimeout(r, 600));
     const res = await createBooking({
@@ -235,8 +258,21 @@ function Profile({ tutor }: { tutor: Tutor }) {
       </div>
 
       <MobileBookingBar tutor={tutor} type={type} total={total} hasTime={!!selection.startUtc} onPickTime={scrollToCalendar} onCheckout={oneTap ? quickBook : openCheckout} />
-      <BookingFlow tutor={tutor} open={flowOpen} onOpenChange={setFlowOpen} request={request} />
-      <BookingSuccessSheet tutor={tutor} booking={booked} onClose={() => setBooked(null)} />
+      {flowWanted && (
+        <LoadGuard open={flowOpen} onFail={() => setFlowOpen(false)} title="Couldn't open booking.">
+          <BookingFlow tutor={tutor} open={flowOpen} onOpenChange={setFlowOpen} request={request} />
+        </LoadGuard>
+      )}
+      {successWanted && (
+        <LoadGuard
+          open={!!booked}
+          onFail={() => setBooked(null)}
+          title="Couldn't show the booking details."
+          description="Your booking went through: you'll find it in your dashboard. Reload the page to see the details here."
+        >
+          <BookingSuccessSheet tutor={tutor} booking={booked} onClose={() => setBooked(null)} />
+        </LoadGuard>
+      )}
       <React.Suspense fallback={null}>
         <BookingUrlTrigger onTrigger={openFromUrl} />
       </React.Suspense>

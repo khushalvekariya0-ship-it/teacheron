@@ -31,7 +31,11 @@ import { Eyebrow } from "@/components/marketing/Section";
 
 /* ─── Entry: auth gates, resume and prefill ────────────────────────────────── */
 
-export function RequirementWizard() {
+/**
+ * `signedIn`: the request carried a session cookie. Until the store has loaded, signed-out visitors (and
+ * search engines) see the introduction, others the wizard's loading frame; then the store decides.
+ */
+export function RequirementWizard({ signedIn = false }: { signedIn?: boolean }) {
   const hydrated = useHydrated();
   const me = useSession();
   const params = useSearchParams();
@@ -59,10 +63,9 @@ export function RequirementWizard() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [router]);
 
-  if (!hydrated) return <WizardSkeleton />;
-
   const qs = params.toString();
   const next = `${pathname}${qs ? `?${qs}` : ""}`;
+  if (!hydrated) return signedIn ? <WizardSkeleton /> : <SignedOutIntro next={next} />;
   if (!me) return <SignedOutIntro next={next} />;
   if (me.role !== "student" && me.role !== "parent") return <FamiliesOnly staff={me.role !== "tutor"} />;
 

@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Bookmark, Link2, SearchX } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { useHydrated, useNow, useSession, useTutor } from "@/lib/store/hooks";
+import { useHydrated, useNow, useRequirements, useSession, useTutor } from "@/lib/store/hooks";
+import { useSeed } from "@/lib/store/seed";
 import { scoreTutor } from "@/lib/matching";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -46,7 +47,8 @@ export function JobDetail({ id }: { id: string }) {
   const hydrated = useHydrated();
   const me = useSession();
   const router = useRouter();
-  const requirements = useApp((s) => s.requirements);
+  // The job the page was rendered with until the store has loaded (see seed.tsx).
+  const requirements = useRequirements();
   const applications = useApp((s) => s.applications);
   const users = useApp((s) => s.users);
   const savedJobsMap = useApp((s) => s.savedJobs);
@@ -54,7 +56,10 @@ export function JobDetail({ id }: { id: string }) {
   const tutor = useTutor(me?.role === "tutor" ? me.tutorId : undefined);
   const now = useNow(60_000);
 
-  const job = React.useMemo(() => requirements.find((r) => r.id === id), [requirements, id]);
+  // A job published moments ago can be missing from a visitor's store (its copy may be a few seconds
+  // older than the page): the page's own copy stands in, rather than "We couldn't find this job".
+  const seeded = useSeed().requirements;
+  const job = React.useMemo(() => requirements.find((r) => r.id === id) ?? seeded?.find((r) => r.id === id), [requirements, seeded, id]);
   const ownerRole = React.useMemo(() => (job ? users.find((u) => u.id === job.ownerId)?.role : undefined), [users, job]);
   const applicants = React.useMemo(() => applications.filter((a) => a.requirementId === id && a.status !== "withdrawn").length, [applications, id]);
   const existing = React.useMemo(
@@ -63,7 +68,7 @@ export function JobDetail({ id }: { id: string }) {
   );
   const match = React.useMemo(() => (tutor && job ? scoreTutor(tutor, criteriaFromRequirement(job)) : null), [tutor, job]);
 
-  if (!hydrated) return <DetailSkeleton />;
+  if (!job && !hydrated) return <DetailSkeleton />;
 
   const isOwner = !!job && me?.id === job.ownerId;
   if (!job || (job.status === "draft" && !isOwner)) {
@@ -179,13 +184,14 @@ export function JobDetail({ id }: { id: string }) {
       </AnimatePresence>
 
       <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-14">
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }} className="min-w-0">
-          <JobPosting job={job} ownerRole={ownerRole} applicants={applicants} now={now} statusBadge={statusBadge} />
+        {/* Rendered on the server too: it fades in only when opened from another page in the browser. */}
+        <motion.div initial={hydrated ? { opacity: 0, y: 12 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }} className="min-w-0">
+          <JobPosting job={job} ownerRole={ownerRole} applicants={applicants} now={hydrated ? now : null} statusBadge={statusBadge} />
         </motion.div>
 
         <motion.aside
           id="apply"
-          initial={{ opacity: 0, y: 12 }}
+          initial={hydrated ? { opacity: 0, y: 12 } : false}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, ease: EASE, delay: 0.1 }}
           className="scroll-mt-24 space-y-5 self-start lg:sticky lg:top-24"

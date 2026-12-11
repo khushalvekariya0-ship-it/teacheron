@@ -73,7 +73,7 @@ export function CompactProgress({ step }: { step: number }) {
         <p className="text-[13px] font-medium tabular-nums text-muted">
           Step {step + 1} of {STEPS.length}
         </p>
-        {step < STEPS.length - 1 && <p className="truncate text-[12.5px] text-subtle">Next: {STEPS[step + 1].title}</p>}
+        {step < STEPS.length - 1 && <p className="truncate text-[12.5px] text-muted">Next: {STEPS[step + 1].title}</p>}
       </div>
       <Progress value={((step + 1) / STEPS.length) * 100} className="mt-2" label={`Step ${step + 1} of ${STEPS.length}: ${s.title}`} />
     </div>

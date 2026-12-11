@@ -17,7 +17,8 @@ import { Select } from "@/components/ui/Input";
 import { StarRating } from "@/components/ui/StarRating";
 import { BookingCalendar } from "@/components/domain/BookingCalendar";
 import { useTutorActions } from "@/components/domain/useTutorActions";
-import { WalletDrawer, formatCredits } from "@/components/wallet/WalletDrawer";
+import { formatCredits } from "@/components/wallet/format";
+import { WalletDrawer } from "@/components/wallet/LazyWalletDrawer";
 
 /** What the learner has chosen in the booking panel so far. */
 export interface BookingSelection {
@@ -87,7 +88,6 @@ export function BookingPanel({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.7, delay: 0.15, ease: EASE }}
-      data-lenis-prevent
       className="glass-card scrollbar-none rounded-3xl p-5 sm:p-6 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto"
     >
       <div className="flex items-start justify-between gap-3">

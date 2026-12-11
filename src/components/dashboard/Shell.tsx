@@ -248,7 +248,7 @@ function NotificationsPopover({ user }: { user: User }) {
                   <span className="min-w-0 flex-1">
                     <span className={cn("block text-[13px]", n.read ? "text-ink-2" : "font-medium text-ink")}>{n.title}</span>
                     <span className="mt-0.5 block truncate text-[12.5px] text-muted">{n.body}</span>
-                    <span className="mt-1 block text-[11.5px] text-subtle">{formatRelative(n.createdAt)}</span>
+                    <span className="mt-1 block text-[11.5px] text-muted">{formatRelative(n.createdAt)}</span>
                   </span>
                 </button>
               </li>

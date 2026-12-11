@@ -37,7 +37,12 @@ export async function runScheduler(): Promise<number> {
   return (r.ok ? (r.data as number) : 0) + closed + refunds + lifted + forgotten + stats;
 }
 
+/** When this server may next try to claim the slot: page loads come far more often than the 5-minute slot. */
+let nextCheck = 0;
+
 export async function maybeRunScheduler(): Promise<void> {
+  if (Date.now() < nextCheck) return;
+  nextCheck = Date.now() + 60_000;
   try {
     const d = await db();
     await d.updateOne("platform_settings", { _id: "scheduler" }, { $setOnInsert: { key: "scheduler", value: { lastRunAt: "1970-01-01T00:00:00.000Z" }, updated_at: nowIso() } }, { upsert: true });

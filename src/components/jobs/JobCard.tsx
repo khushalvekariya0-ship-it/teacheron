@@ -17,7 +17,8 @@ export interface JobCardProps {
   job: Requirement;
   ownerRole?: Role;
   applicants: number;
-  now: number;
+  /** null until the page is live in the browser: the posted date shows instead of "2 days ago". */
+  now: number | null;
   applied?: ApplicationStatus;
   saved: boolean;
   onToggleSave: () => void;
@@ -108,7 +109,7 @@ export function JobCard({ job, ownerRole, applicants, now, applied, saved, onTog
         <p className="flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
           <span>{postedByLabel(ownerRole)}</span>
           <span aria-hidden>·</span>
-          <time dateTime={posted} title={formatDate(posted)}>{postedAgo(posted, now)}</time>
+          <time dateTime={posted} title={now === null ? undefined : formatDate(posted)}>{postedAgo(posted, now)}</time>
           <span aria-hidden>·</span>
           <span className="tabular-nums">{applicants === 0 ? "No applicants yet" : pluralize(applicants, "applicant")}</span>
         </p>

@@ -1,5 +1,6 @@
 import "server-only";
 import { MongoClient, MongoServerError, type ClientSession, type Collection, type Db, type Document, type Filter, type FindOptions, type Sort, type UpdateFilter, type UpdateOptions } from "mongodb";
+import { attachDatabasePool } from "@vercel/functions";
 import { env, NotConfiguredError } from "./env";
 
 /*
@@ -20,11 +21,20 @@ const cache = globalThis as unknown as { __tutorlinkMongo?: Promise<MongoClient>
 
 async function client(): Promise<MongoClient> {
   if (!env.mongoUri) throw new NotConfiguredError("The database");
-  cache.__tutorlinkMongo ??= MongoClient.connect(env.mongoUri, { maxPoolSize: env.dbPoolMax * 5, serverSelectionTimeoutMS: 10_000, appName: "tutorlink-web" }).catch((e) => {
+  cache.__tutorlinkMongo ??= connect(env.mongoUri).catch((e) => {
     cache.__tutorlinkMongo = undefined;
     throw e;
   });
   return cache.__tutorlinkMongo;
+}
+
+function connect(uri: string): Promise<MongoClient> {
+  // On Vercel, idle sockets close after 5 s and the function instance stays alive until they have,
+  // so suspended instances don't hold Atlas connections open. A long-running server keeps them.
+  const onVercel = Boolean(process.env.VERCEL);
+  const c = new MongoClient(uri, { maxPoolSize: env.dbPoolMax * 5, serverSelectionTimeoutMS: 10_000, appName: "tutorlink-web", ...(onVercel ? { maxIdleTimeMS: 5_000 } : {}) });
+  if (onVercel) attachDatabasePool(c);
+  return c.connect();
 }
 
 export async function mdb(): Promise<Db> {

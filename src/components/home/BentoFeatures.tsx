@@ -14,8 +14,8 @@ import { Section, SectionHeading } from "@/components/marketing/Section";
 import { Button } from "@/components/ui/Button";
 import { useMediaQuery } from "@/components/booking/useMediaQuery";
 import { OnlineNow } from "@/components/domain/TutorIntro";
-import { WalletDrawer } from "@/components/wallet/WalletDrawer";
-import { SmartMatchQuiz } from "./SmartMatchQuiz";
+import { WalletDrawer } from "@/components/wallet/LazyWalletDrawer";
+import { SmartMatchQuiz } from "./SmartMatch";
 
 /* ═══ 2 · Everything in one place — a bento of what happens between search and lesson ═══
    Every tile's picture plays by itself once it scrolls into view, and rests when it leaves. */

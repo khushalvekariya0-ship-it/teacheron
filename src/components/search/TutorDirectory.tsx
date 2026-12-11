@@ -7,6 +7,7 @@ import { ArrowRight, ChevronDown, Compass, Search, SearchX, ShieldCheck, Sliders
 import { subjectName as nameOfSubject } from "@/lib/data/catalog";
 import { describeSearch, parseTutorSearch, searchTutors, toQueryString, type TutorSearch } from "@/lib/search";
 import { useCatalog, useListedTutors, useViewerCurrency } from "@/lib/store/hooks";
+import type { Tutor } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
@@ -157,10 +158,20 @@ function NoMatches({
   );
 }
 
+/** The directory for the search in the address bar. */
 export function TutorDirectory() {
+  const qs = useSearchParams().toString();
+  return <TutorDirectoryView qs={qs} />;
+}
+
+/**
+ * The directory for one search (a query string). The /tutors page is prerendered without knowing the
+ * address bar's search, so it renders this with "" — every tutor — as the Suspense fallback of
+ * <TutorDirectory>: search engines and the first paint get the real list instead of a skeleton, and the
+ * browser swaps in the searched one.
+ */
+export function TutorDirectoryView({ qs }: { qs: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const qs = searchParams.toString();
   const params = React.useMemo(() => parseTutorSearch(new URLSearchParams(qs)), [qs]);
   const tutors = useListedTutors();
   const catalog = useCatalog();
@@ -173,6 +184,8 @@ export function TutorDirectory() {
     return picks;
   }, [catalog]);
   const results = React.useMemo(() => searchTutors(tutors, params, currency), [tutors, params, currency]);
+  // The count in the server HTML is shown as is; a new count after a search fades in.
+  const [firstCount] = React.useState(results.length);
   const activeCount = filterCount(params);
 
   const update = React.useCallback(
@@ -206,8 +219,12 @@ export function TutorDirectory() {
   // A specialty's name may not be in the partial catalog yet: getSubject also knows searched ones and falls back to the slug.
   const subjectName = params.subject ? nameOfSubject(params.subject) : params.area ? catalog.categoryBySlug[params.area]?.name : undefined;
   const title = subjectName ? `${subjectName} tutors & teachers for private lessons` : "Online and in-person tutors for private lessons";
-  const [hoveredId, setHoveredId] = React.useState<string | null>(null);
-  const previewTutor = shown.find((r) => r.tutor.id === hoveredId)?.tutor ?? shown[0]?.tutor;
+  // The first title is painted as it is (not faded in from invisible); later changes animate.
+  const [firstTitle] = React.useState(title);
+  const hover = useHoverStore();
+  const previewTutor = shown[0]?.tutor;
+  // Framer re-measures the rows only when their order changes, not on every render.
+  const order = shown.map((r) => r.tutor.id).join(",");
 
   return (
     <div className="container-page pb-28 pt-8 sm:pt-10 lg:pb-24">
@@ -220,7 +237,7 @@ export function TutorDirectory() {
           </p>
           <motion.h1
             key={title}
-            initial={{ opacity: 0, y: 8 }}
+            initial={title === firstTitle ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: EASE }}
             className="mt-4 text-balance font-heading text-[2.1rem] font-bold leading-[1.05] tracking-[-0.04em] text-ink sm:text-[2.6rem] lg:text-[3rem]"
@@ -286,7 +303,7 @@ export function TutorDirectory() {
                 tutors.length === 0 ? "No tutors listed yet" : "No tutors found"
               ) : (
                 <>
-                  <motion.span key={results.length} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="inline-block tabular-nums">
+                  <motion.span key={results.length} initial={results.length === firstCount ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="inline-block tabular-nums">
                     {results.length}
                   </motion.span>{" "}
                   {subjectName ? `${subjectName} ` : ""}
@@ -322,17 +339,19 @@ export function TutorDirectory() {
               )
             ) : (
               <ul className="space-y-4" aria-label="Tutors">
-                <AnimatePresence mode="popLayout">
+                {/* initial={false}: the rows in the server HTML (and the first render) are shown as is. */}
+                <AnimatePresence initial={false} mode="popLayout">
                   {shown.flatMap((r, i) => {
                     const card = (
                       <motion.li
                         key={r.tutor.id}
                         layout="position"
+                        layoutDependency={order}
                         initial={{ opacity: 0, y: 14 }}
                         animate={{ opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE, delay: (i % PAGE) * 0.045 } }}
                         exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.16 } }}
-                        onMouseEnter={() => setHoveredId(r.tutor.id)}
-                        onFocusCapture={() => setHoveredId(r.tutor.id)}
+                        onMouseEnter={() => hover.set(r.tutor.id)}
+                        onFocusCapture={() => hover.set(r.tutor.id)}
                       >
                         <TutorCard tutor={r.tutor} layout="row" distance={r.distance} />
                       </motion.li>
@@ -362,7 +381,7 @@ export function TutorDirectory() {
           {previewTutor && (
             <aside className="hidden xl:block" aria-label="Schedule preview">
               <div className="sticky top-24">
-                <SchedulePreview tutor={previewTutor} />
+                <HoverPreview hover={hover} shown={shown} />
               </div>
             </aside>
           )}
@@ -400,6 +419,40 @@ export function TutorDirectory() {
       </Sheet>
     </div>
   );
+}
+
+type HoverStore = { get: () => string | null; set: (id: string) => void; subscribe: (onChange: () => void) => () => void };
+
+/**
+ * Which result the pointer (or keyboard focus) is on, for the wide-screen preview. It is kept outside the
+ * directory's state, so moving over the list re-renders only the preview, not every card.
+ */
+function useHoverStore(): HoverStore {
+  const [store] = React.useState<HoverStore>(() => {
+    let current: string | null = null;
+    const listeners = new Set<() => void>();
+    return {
+      get: () => current,
+      set: (id) => {
+        if (id === current) return;
+        current = id;
+        listeners.forEach((l) => l());
+      },
+      subscribe: (onChange) => {
+        listeners.add(onChange);
+        return () => {
+          listeners.delete(onChange);
+        };
+      },
+    };
+  });
+  return store;
+}
+
+function HoverPreview({ hover, shown }: { hover: HoverStore; shown: { tutor: Tutor }[] }) {
+  const id = React.useSyncExternalStore(hover.subscribe, hover.get, () => null);
+  const tutor = shown.find((r) => r.tutor.id === id)?.tutor ?? shown[0]?.tutor;
+  return tutor ? <SchedulePreview tutor={tutor} /> : null;
 }
 
 function CalloutItem() {

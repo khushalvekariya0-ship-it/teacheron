@@ -161,7 +161,7 @@ export function ConciergeFlow() {
           const state = i < stepIndex ? "done" : i === stepIndex ? "current" : "todo";
           return (
             <li key={label} className="flex items-center gap-2" aria-current={state === "current" ? "step" : undefined}>
-              <span className={cn("relative inline-flex h-8 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold transition-colors", state === "current" ? "text-ink" : state === "done" ? "text-ink-2" : "text-subtle")}>
+              <span className={cn("relative inline-flex h-8 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold transition-colors", state === "current" ? "text-ink" : state === "done" ? "text-ink-2" : "text-muted")}>
                 {state === "current" && <motion.span layoutId="cg-step" className="absolute inset-0 rounded-lg bg-brand-soft" transition={{ type: "spring", bounce: 0.15, duration: 0.45 }} />}
                 <span className={cn("relative grid size-5 place-items-center rounded-md text-[11px] font-bold tabular-nums", state === "current" || state === "done" ? "bg-ink text-on-ink" : "border border-line-strong")}>{i + 1}</span>
                 <span className="relative">{label}</span>
@@ -221,7 +221,7 @@ export function ConciergeFlow() {
                     aria-invalid={!!textError}
                     aria-describedby={textError ? "cg-text-error" : "cg-privacy"}
                     placeholder="Who is it for, which subject, when, where and your budget…"
-                    className="block min-h-36 w-full resize-none bg-transparent px-4 py-2.5 text-[17px] leading-relaxed text-ink outline-none placeholder:text-subtle"
+                    className="block min-h-36 w-full resize-none bg-transparent px-4 py-2.5 text-[17px] leading-relaxed text-ink outline-none placeholder:text-muted"
                   />
                   <div className="flex flex-col gap-3 border-t border-line px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:pl-4">
                     <p id="cg-privacy" className="flex items-center gap-2 text-[12.5px] text-muted">

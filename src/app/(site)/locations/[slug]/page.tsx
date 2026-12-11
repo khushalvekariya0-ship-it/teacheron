@@ -13,7 +13,9 @@ import { METROS, allMetros, distanceMiles, distanceUnit, formatDistance, metroBy
 import { countryName } from "@/lib/location";
 import { formatRateRange, ratesByCurrency } from "@/lib/search";
 import { SITE } from "@/lib/site";
-import { listedTutors } from "@/server/public";
+import { listedTutors, seedSubjects } from "@/server/public";
+import { PublicSeed } from "@/lib/store/seed";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -45,12 +47,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const count = inPersonTutorsForMetro(metro, tutors).length;
   const place = metroLabel(metro);
   return {
-    title: `Tutors in ${place}`,
+    title: `Tutors in ${place}: in-person and online lessons`,
     description:
       count > 0
         ? `${count} ${count === 1 ? "tutor offers" : "tutors offer"} in-person lessons in ${place}, plus online tutors available anywhere. Compare rates, trials and verified credentials.`
         : `Online tutors for students in ${place}. Compare rates, trials and verified credentials, or post a requirement for in-person help.`,
     alternates: { canonical: `/locations/${slug}` },
+    openGraph: pageOpenGraph({ url: `/locations/${slug}` }),
     // Thin-content guard: only cities with in-person supply are indexed.
     robots: count === 0 ? { index: false, follow: true } : undefined,
   };
@@ -78,6 +81,9 @@ export default async function LocationPage({ params }: Props) {
     .sort((a, b) => a.d - b.d)
     .slice(0, 4);
   const inPersonHref = inPersonSearch(metro);
+  // Names of the topics the tutor cards show that the built-in list lacks, so the browser prints the same
+  // names as the server (else a card would read "organic-chemistry-ii" there and fail to hydrate).
+  const subjects = await seedSubjects([...nearby.map((n) => n.tutor), ...onlineShown].flatMap((t) => t.subjects));
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -96,7 +102,7 @@ export default async function LocationPage({ params }: Props) {
   ];
 
   return (
-    <>
+    <PublicSeed data={{ subjects }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <section className="bg-brand-soft">
         <div className="container-page pb-16 pt-10 sm:pb-20 sm:pt-12 lg:pb-24 lg:pt-14">
@@ -293,6 +299,6 @@ export default async function LocationPage({ params }: Props) {
         primary={{ href: inPersonHref, label: "Search in-person tutors" }}
         secondary={{ href: "/concierge", label: "Help me find a tutor" }}
       />
-    </>
+    </PublicSeed>
   );
 }

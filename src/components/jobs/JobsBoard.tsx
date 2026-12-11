@@ -6,7 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, BellPlus, Briefcase, Coins, Inbox, MapPin, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { AlertFrequency, ApplicationStatus, Level, Requirement, Role, TeachingMode } from "@/lib/types";
 import { useApp } from "@/lib/store";
-import { useCreditBalance, useFlag, useHydrated, useNow, useSession, useTutor } from "@/lib/store/hooks";
+import { useCreditBalance, useFlag, useHydrated, useNow, useRequirements, useSession, useTutor } from "@/lib/store/hooks";
+import { useSeed } from "@/lib/store/seed";
 import { LEVELS, LEVEL_LABEL, getSubject, gradeToLevel, subjectName } from "@/lib/data/catalog";
 import { isValidZip, resolveLocation } from "@/lib/data/geo";
 import { scoreTutor } from "@/lib/matching";
@@ -100,10 +101,24 @@ interface Row {
   postedMs: number;
 }
 
+/** The jobs board for the filters in the address bar. */
 export function JobsBoard() {
+  const qs = useSearchParams().toString();
+  return <JobsBoardView qs={qs} />;
+}
+
+/**
+ * The jobs board for one set of filters (a query string). /tutor-jobs is prerendered without knowing the
+ * address bar's filters, so it renders this with "" (every open job, from the page's seed) as the Suspense
+ * fallback of <JobsBoard>: search engines and the first paint get the real jobs instead of skeletons.
+ */
+export function JobsBoardView({ qs }: { qs: string }) {
   const hydrated = useHydrated();
+  const seeded = useSeed().requirements !== undefined;
+  // The list can show as soon as there are jobs to show: the page's seed, or the loaded store.
+  const ready = hydrated || seeded;
   const me = useSession();
-  const requirements = useApp((s) => s.requirements);
+  const requirements = useRequirements();
   const applications = useApp((s) => s.applications);
   const users = useApp((s) => s.users);
   const savedJobsMap = useApp((s) => s.savedJobs);
@@ -111,23 +126,22 @@ export function JobsBoard() {
   const tutor = useTutor(me?.role === "tutor" ? me.tutorId : undefined);
   const now = useNow(60_000);
 
-  const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const filters = React.useMemo(() => parseFilters(new URLSearchParams(params.toString())), [params]);
+  const filters = React.useMemo(() => parseFilters(new URLSearchParams(qs)), [qs]);
   const [sheetOpen, setSheetOpen] = React.useState(false);
 
   const update = React.useCallback(
     (patch: Record<string, string | number | undefined>) => {
-      const next = new URLSearchParams(params.toString());
+      const next = new URLSearchParams(qs);
       for (const [k, v] of Object.entries(patch)) {
         if (v === undefined || v === "") next.delete(k);
         else next.set(k, String(v));
       }
-      const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      const nextQs = next.toString();
+      router.replace(nextQs ? `${pathname}?${nextQs}` : pathname, { scroll: false });
     },
-    [params, pathname, router],
+    [qs, pathname, router],
   );
 
   const point = React.useMemo(() => (filters.location ? resolveLocation(filters.location) : null), [filters.location]);
@@ -184,7 +198,7 @@ export function JobsBoard() {
     });
   }, [rows, filters, point, now, tutor]);
 
-  const loginHref = `/login?next=${encodeURIComponent(`${pathname}${params.toString() ? `?${params.toString()}` : ""}`)}`;
+  const loginHref = `/login?next=${encodeURIComponent(`${pathname}${qs ? `?${qs}` : ""}`)}`;
 
   const onToggleSave = async (job: Requirement) => {
     if (!me) {
@@ -250,7 +264,7 @@ export function JobsBoard() {
 
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted" aria-live="polite">
-              {hydrated ? (
+              {ready ? (
                 <>
                   <span className="font-semibold tabular-nums text-ink">{results.length}</span> of {pluralize(openTotal, "open job")}
                   {tutor && <span className="hidden sm:inline"> · match scores use your profile</span>}
@@ -262,7 +276,7 @@ export function JobsBoard() {
             {count > 0 && <ActiveChips filters={filters} update={update} />}
           </div>
 
-          {!hydrated ? (
+          {!ready ? (
             <div className="space-y-4" role="status" aria-label="Loading jobs">
               {Array.from({ length: 4 }).map((_, i) => (
                 <JobCardSkeleton key={i} />
@@ -324,7 +338,7 @@ export function JobsBoard() {
                       job={r.job}
                       ownerRole={r.ownerRole}
                       applicants={r.applicants}
-                      now={now}
+                      now={hydrated ? now : null}
                       applied={r.applied}
                       saved={r.saved}
                       onToggleSave={() => onToggleSave(r.job)}

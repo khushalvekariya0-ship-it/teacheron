@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Booking, Review, Tutor, User } from "@/lib/types";
+import type { Data } from "@/lib/domain/data";
 import { useApp, resolveTutor } from "./index";
+import { useSeed, type PublicSeedData } from "./seed";
 import { isFlagOn } from "@/lib/flags";
 import { asCurrency, currencyForCountry, sumByCurrency, type Currency } from "@/lib/money";
 import { guessCountry } from "@/lib/location";
@@ -27,10 +29,37 @@ export function useSession(): User | null {
   return useMemo(() => (hydrated ? users.find((u) => u.id === id) ?? null : null), [users, id, hydrated]);
 }
 
+/**
+ * A public list the page was rendered with (see seed.tsx) until the store has loaded — or when it came
+ * back without any (the server couldn't be reached) — then the store's own.
+ */
+function useSeeded<K extends keyof PublicSeedData & keyof Data>(key: K): Data[K] {
+  const all = useApp((s) => s[key]) as Data[K];
+  const hydrated = useHydrated();
+  const seed = useSeed()[key] as Data[K] | undefined;
+  return seed && (!hydrated || all.length === 0) ? seed : all;
+}
+
 /** All published reviews the viewer can see. */
 export function useReviews(): Review[] {
-  const all = useApp((s) => s.reviews);
+  const all = useSeeded("reviews");
   return useMemo(() => all.filter((r) => r.status === "published"), [all]);
+}
+
+/** Website content (Admin → Content): FAQs, testimonials and blog posts, drafts included for content staff. */
+export function useFaqs(): Data["faqs"] {
+  return useSeeded("faqs");
+}
+export function useTestimonials(): Data["testimonials"] {
+  return useSeeded("testimonials");
+}
+export function useBlogPosts(): Data["blogPosts"] {
+  return useSeeded("blogPosts");
+}
+
+/** Jobs the viewer can see: the published job board, plus their own and the ones they applied to or saved. */
+export function useRequirements(): Data["requirements"] {
+  return useSeeded("requirements");
 }
 
 /**
@@ -42,12 +71,27 @@ export function useCatalog(): Catalog {
   return useMemo(() => buildCatalog(raw.categories, raw.subjects, raw.counts), [raw]);
 }
 
+/**
+ * Whether useTutors() answers with the tutors the server rendered this page with (src/lib/store/seed.tsx):
+ * until the store has loaded tutors. A page may seed only the tutors it shows, so figures over "all
+ * tutors" come from the server too while this is true.
+ */
+export function useTutorsFromSeed(): boolean {
+  const hydrated = useHydrated();
+  const loaded = useApp((s) => s.registeredTutors.length > 0);
+  return useSeed().tutors !== undefined && (!hydrated || !loaded);
+}
+
 /** Every tutor the viewer can see, with ratings computed from published reviews. */
 export function useTutors(): Tutor[] {
   const overrides = useApp((s) => s.tutorOverrides);
   const registered = useApp((s) => s.registeredTutors);
   const reviews = useReviews();
+  const fromSeed = useTutorsFromSeed();
+  const seed = useSeed().tutors;
   return useMemo(() => {
+    // Until the store has loaded: the tutors the server rendered this page with (rating and count included).
+    if (seed && fromSeed) return seed;
     const byTutor = new Map<string, number[]>();
     for (const r of reviews) byTutor.set(r.tutorId, [...(byTutor.get(r.tutorId) ?? []), r.rating]);
     return registered.map((t) => {
@@ -59,7 +103,7 @@ export function useTutors(): Tutor[] {
         rating: ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null,
       };
     });
-  }, [overrides, registered, reviews]);
+  }, [overrides, registered, reviews, fromSeed, seed]);
 }
 
 /** Tutors families can discover: everyone except profiles staff have hidden from search. */
@@ -70,7 +114,13 @@ export function useListedTutors(): Tutor[] {
 
 export function useTutor(idOrSlug: string | undefined): Tutor | undefined {
   const tutors = useTutors();
-  return useMemo(() => tutors.find((t) => t.id === idOrSlug || t.slug === idOrSlug), [tutors, idOrSlug]);
+  // A tutor listed moments ago can be missing from a visitor's store (its copy may be a few seconds older
+  // than the page): the tutor the page was rendered with stands in, rather than "not found".
+  const seeded = useSeed().tutors;
+  return useMemo(() => {
+    const match = (t: Tutor) => t.id === idOrSlug || t.slug === idOrSlug;
+    return tutors.find(match) ?? seeded?.find(match);
+  }, [tutors, seeded, idOrSlug]);
 }
 
 /** Feature flag for the current viewer, honoring gradual rollout percentages. */
@@ -187,7 +237,12 @@ const noopSubscribe = () => () => {};
  * The visitor's own time zone (any country), by its current name: Chrome in India says "Asia/Calcutta",
  * which is shown as Asia/Kolkata. Only a browser that gives none (or an unknown one) falls back to New York.
  */
+let browserTz: string | undefined;
 function readBrowserTz(): string {
+  // Read once: React asks on every render of every component that shows times, and building Intl formats is slow.
+  return (browserTz ??= computeBrowserTz());
+}
+function computeBrowserTz(): string {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (!tz || tz === "UTC" || tz === "Etc/UTC") return tz || "America/New_York";

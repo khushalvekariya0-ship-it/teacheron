@@ -139,7 +139,7 @@ export function ChatPanel({
       <h3 className="hidden shrink-0 items-center gap-2 border-b border-line px-4 py-3 text-sm font-semibold text-ink xl:flex">
         <MessagesSquare className="size-4 text-muted" aria-hidden /> Chat
       </h3>
-      <div ref={listRef} data-lenis-prevent className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-4" role="log" aria-live="polite">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-4" role="log" aria-live="polite">
         {lines.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             <MessagesSquare className="size-6 text-subtle" aria-hidden />
@@ -281,7 +281,7 @@ export function ChatPanel({
                 rows={1}
                 maxLength={4000}
                 placeholder={file ? "Add a note (optional)…" : "Type a message…"}
-                className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-line-strong bg-surface px-3.5 py-2.5 text-[14.5px] text-ink outline-none transition-colors placeholder:text-subtle focus:border-brand"
+                className="max-h-28 min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-line-strong bg-surface px-3.5 py-2.5 text-[14.5px] text-ink outline-none transition-colors placeholder:text-muted focus:border-brand"
               />
               <button
                 type="submit"

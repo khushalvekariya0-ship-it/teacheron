@@ -13,6 +13,7 @@ import { CREDITS_PER_APPLICATION, offeredPlans, starterPlan } from "@/lib/data/p
 import { applyBps } from "@/lib/format";
 import { CURRENCIES, formatMoney } from "@/lib/money";
 import { ratesByCurrency } from "@/lib/search";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -20,8 +21,9 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "Families pay per lesson with no subscription and no booking fee. Tutors choose Starter, Professional or Premium — see monthly prices, commission, job credits and credit packs.",
+    "Families pay per lesson: no subscription, no booking fee. Tutors pick Starter, Professional or Premium. See prices, commission, job credits and credit packs.",
   alternates: { canonical: "/pricing" },
+  openGraph: pageOpenGraph({ url: "/pricing" }),
 };
 
 const FAMILY_COLUMNS: { icon: LucideIcon; price: string; title: string; caption: string; items: string[]; featured?: boolean; never?: boolean }[] = [
@@ -339,7 +341,7 @@ export default async function PricingPage() {
               {pricingFaqs.map((f, i) => (
                 <AccordionItem key={f.q} value={`p${i}`}>
                   <AccordionTrigger>{f.q}</AccordionTrigger>
-                  <AccordionContent>{f.a}</AccordionContent>
+                  <AccordionContent forceMount>{f.a}</AccordionContent>
                 </AccordionItem>
               ))}
             </Accordion>

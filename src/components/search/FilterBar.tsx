@@ -16,6 +16,7 @@ import { Field, Select } from "@/components/ui/Input";
 import { KeywordField, LocationField, RateFields, applyPatch } from "./FilterPanel";
 import { EXPERIENCE_OPTIONS, RATING_OPTIONS, WEEK_ORDER, effectiveSchedule } from "./filters";
 import { SortControl } from "./SortControl";
+import { formatCount } from "@/lib/format";
 
 type Patch = Partial<TutorSearch>;
 type Option = { value: string; label: string };
@@ -43,7 +44,7 @@ function FilterBox({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         className={cn(
-          "group flex h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40",
+          "group flex h-16 w-full min-w-0 items-center gap-3 rounded-xl px-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand",
           open ? "bg-brand-50" : "hover:bg-canvas",
         )}
       >
@@ -98,7 +99,7 @@ function OptionList({ options, value, anyLabel, onSelect }: { options: Option[];
           className="mb-1 h-9 w-full rounded-md border border-line bg-canvas px-3 text-sm outline-none focus:border-brand"
         />
       )}
-    <ul className="max-h-80 overflow-y-auto" data-lenis-prevent>
+    <ul className="max-h-80 overflow-y-auto">
       {[...(needle ? [] : [{ value: "", label: anyLabel }]), ...shown].map((o) => {
         const selected = (value ?? "") === o.value;
         return (
@@ -198,7 +199,7 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
         {/* Like Preply: pick a main subject here; its topics are the "Specialty" filter below. */}
         <FilterBox icon={BookOpen} label="I want to learn" value={area ? catalog.categoryBySlug[area]?.name ?? "Any subject" : "Any subject"} active={!!area} panelClassName="w-[380px] p-2">
           {(close) => (
-            <div className="max-h-96 overflow-y-auto" data-lenis-prevent>
+            <div className="max-h-96 overflow-y-auto">
               <SubjectFilterSearch
                 value={value.subject}
                 placeholder="Search any topic, for example IELTS"
@@ -312,7 +313,7 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
         {area && (
           <FilterPill label={value.subject ? subjectName(value.subject) : "Specialty"} active={!!value.subject} panelClassName="w-[360px] p-2">
             {(close) => (
-              <div className="max-h-96 overflow-y-auto" data-lenis-prevent>
+              <div className="max-h-96 overflow-y-auto">
                 <button
                   type="button"
                   onClick={() => {
@@ -327,7 +328,7 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
                   key={area}
                   area={area}
                   value={value.subject}
-                  placeholder={`Search ${(catalog.counts[area] ?? 0).toLocaleString()} specialties…`}
+                  placeholder={`Search ${formatCount(catalog.counts[area] ?? 0)} specialties…`}
                   onPick={(slug) => {
                     set({ subject: slug });
                     close();

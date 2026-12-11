@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Section, SectionHeading, ArrowLink } from "@/components/marketing/Section";
 import { subjectName } from "@/lib/data/catalog";
-import { useApp } from "@/lib/store";
+import { useBlogPosts } from "@/lib/store/hooks";
 import { DEFAULT_POLICY } from "@/lib/data/platform";
 
 /* ═══ Tutoring for every goal — a bento grid of goals, each with a small picture ══════════ */
@@ -143,7 +143,10 @@ const GOALS: Goal[] = [
   },
 ];
 
-function GoalCard({ goal }: { goal: Goal }) {
+/** A subject's page, or the tutor search for a subject that has none (an admin hid or removed it, so its page answers 404). */
+const subjectHref = (slug: string, noPage: string[]) => (noPage.includes(slug) ? `/tutors?subject=${slug}` : `/subjects/${slug}`);
+
+function GoalCard({ goal, noPage }: { goal: Goal; noPage: string[] }) {
   return (
     <article data-spotlight className="flex h-full flex-col rounded-2xl border border-line bg-surface p-6 sm:p-7">
       <div className={cn("flex flex-1 flex-col gap-6", goal.wide && "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8")}>
@@ -157,7 +160,7 @@ function GoalCard({ goal }: { goal: Goal }) {
             {goal.subjects.map((slug) => (
               <li key={slug}>
                 <Link
-                  href={`/tutors?subject=${slug}`}
+                  href={subjectHref(slug, noPage)}
                   className="inline-flex rounded-full border border-line px-2.5 py-1 text-[12.5px] font-medium text-ink-2 transition-colors hover:border-brand/40 hover:bg-brand-50 hover:text-brand"
                 >
                   {subjectName(slug)}
@@ -177,7 +180,8 @@ function GoalCard({ goal }: { goal: Goal }) {
   );
 }
 
-export function Programs() {
+/** noPage: built-in subjects without a page (see the home page). */
+export function Programs({ noPage = [] }: { noPage?: string[] }) {
   return (
     <Section>
       <div className="mb-12 flex flex-col gap-6 lg:mb-14 lg:flex-row lg:items-end lg:justify-between">
@@ -196,7 +200,7 @@ export function Programs() {
       <Stagger className="swipe-row grid gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5" stagger={0.06}>
         {GOALS.map((g) => (
           <StaggerItem key={g.title} className={cn("h-full", g.wide && "md:col-span-2")}>
-            <GoalCard goal={g} />
+            <GoalCard goal={g} noPage={noPage} />
           </StaggerItem>
         ))}
         <StaggerItem className="h-full">
@@ -357,7 +361,7 @@ const LEARNERS: Learner[] = [
   },
 ];
 
-function LearnerCard({ learner: l, index }: { learner: Learner; index: number }) {
+function LearnerCard({ learner: l, index, noPage }: { learner: Learner; index: number; noPage: string[] }) {
   return (
     <article className="group flex h-full flex-col bg-surface">
       <div className="relative aspect-[4/3] overflow-hidden bg-canvas">
@@ -386,7 +390,7 @@ function LearnerCard({ learner: l, index }: { learner: Learner; index: number })
                   ·
                 </span>
               )}
-              <Link href={`/tutors?subject=${slug}`} className="text-ink-2 underline-offset-4 transition-colors hover:text-brand hover:underline">
+              <Link href={subjectHref(slug, noPage)} className="text-ink-2 underline-offset-4 transition-colors hover:text-brand hover:underline">
                 {subjectName(slug)}
               </Link>
             </React.Fragment>
@@ -400,14 +404,14 @@ function LearnerCard({ learner: l, index }: { learner: Learner; index: number })
   );
 }
 
-export function Audiences() {
+export function Audiences({ noPage = [] }: { noPage?: string[] }) {
   return (
     <Section>
       <SectionHeading align="center" eyebrow="Built for every learner" title="Made for kids, teens and grown-ups" accent={1} />
       <Stagger className="grid border border-line md:grid-cols-3 md:divide-x md:divide-line" stagger={0.08}>
         {LEARNERS.map((l, i) => (
           <StaggerItem key={l.id} className={cn("h-full", i > 0 && "border-t border-line md:border-t-0")}>
-            <LearnerCard learner={l} index={i} />
+            <LearnerCard learner={l} index={i} noPage={noPage} />
           </StaggerItem>
         ))}
       </Stagger>
@@ -425,7 +429,7 @@ const CATEGORY_TINT: Record<string, string> = {
 };
 
 export function Resources() {
-  const all = useApp((s) => s.blogPosts);
+  const all = useBlogPosts();
   const posts = React.useMemo(() => all.filter((p) => p.status === "published").sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3), [all]);
   if (posts.length === 0) return null;
   return (
@@ -434,7 +438,7 @@ export function Resources() {
       <Stagger className="swipe-row grid gap-5 md:grid-cols-3" stagger={0.08}>
         {posts.map((p) => (
           <StaggerItem key={p.slug}>
-            <article className="group relative flex h-full flex-col rounded-2xl border border-line bg-surface p-6 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-lg">
+            <article className="card-focus group relative flex h-full flex-col rounded-2xl border border-line bg-surface p-6 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-lg">
               <div className="flex items-center justify-between">
                 <span className={cn("rounded-full px-2.5 py-1 text-[12.5px] font-medium", CATEGORY_TINT[p.category] ?? "bg-canvas text-ink-2")}>{p.category}</span>
                 <span className="inline-flex items-center gap-1.5 text-[13px] text-muted">
@@ -442,7 +446,7 @@ export function Resources() {
                 </span>
               </div>
               <h3 className="mt-5 text-[19px] font-semibold leading-snug text-ink">
-                <Link href={`/blog/${p.slug}`} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
+                <Link href={`/blog/${p.slug}`} data-card-link className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
                   {p.title}
                 </Link>
               </h3>

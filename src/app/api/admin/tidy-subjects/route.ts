@@ -3,6 +3,7 @@ import { json, sameOrigin, serverError } from "@/server/http";
 import { authState } from "@/server/session";
 import { db } from "@/server/db";
 import { catalogRows, rememberCatalog } from "@/server/catalog-cache";
+import { forgetVisitorState } from "@/server/state-cache";
 import { hasPermission } from "@/lib/permissions";
 import { defaultSummary } from "@/lib/data/catalog";
 import { SUBJECT_LIST } from "@/lib/data/subject-list";
@@ -90,6 +91,7 @@ export async function POST(request: Request) {
       await tx.bulkUpdate("subjects", moves.slice(i, i + 1000).map((m) => ({ filter: { slug: m.slug }, update: { $set: { category: m.to } } })));
     // This server answers with the new places at once; others pick them up within the cache's few minutes.
     rememberCatalog(await catalogRows(tx, true));
+    forgetVisitorState();
     return json({ moved: moves.length });
   } catch (e) {
     return serverError(e, "tidy-subjects");

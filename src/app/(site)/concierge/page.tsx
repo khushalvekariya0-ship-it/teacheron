@@ -4,11 +4,13 @@ import { EyeOff, ListChecks, Scale } from "lucide-react";
 import { Reveal } from "@/components/motion";
 import { ConciergeFlow } from "@/components/concierge/ConciergeFlow";
 import { PageHero, Panel } from "@/components/marketing/Section";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Help Me Find a Tutor",
   description: "Describe what you need in your own words or answer a few questions. See a transparent, factor-by-factor shortlist of tutors — no account required.",
   alternates: { canonical: "/concierge" },
+  openGraph: pageOpenGraph({ url: "/concierge" }),
 };
 
 function FlowFallback() {

@@ -4,16 +4,26 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { Subject } from "@/lib/types";
 import { formatMoney } from "@/lib/money";
-import { rateSummary } from "@/lib/search";
+import { rateSummary, type RateSummary } from "@/lib/search";
 import { cn } from "@/lib/utils";
-import { useListedTutors, useViewerCurrency } from "@/lib/store/hooks";
+import { useListedTutors, useTutorsFromSeed, useViewerCurrency } from "@/lib/store/hooks";
 import { tutorsForSubject } from "./insights";
 
-/** Subject link card. Shows real tutor counts and the starting rate when tutors teach it. */
-export function SubjectTile({ subject, className, showSummary = true }: { subject: Subject; className?: string; showSummary?: boolean }) {
-  const tutors = tutorsForSubject(subject.slug, useListedTutors());
+/** A related subject's figures over every listed tutor, worked out by the server. */
+export type SubjectTileFigures = { count: number; range: RateSummary | null };
+
+/**
+ * Subject link card. Shows real tutor counts and the starting rate when tutors teach it. While the page holds
+ * only the few tutors it was rendered with (its seed), counting those would show figures that are too low,
+ * so it shows the server's figures (`figures`) or none until the store has loaded.
+ */
+export function SubjectTile({ subject, className, showSummary = true, figures }: { subject: Subject; className?: string; showSummary?: boolean; figures?: SubjectTileFigures }) {
+  const fromSeed = useTutorsFromSeed();
+  const live = tutorsForSubject(subject.slug, useListedTutors());
   // The lowest rate in the visitor's currency when tutors charge in it (rates are never converted).
-  const range = rateSummary(tutors, useViewerCurrency());
+  const liveRange = rateSummary(live, useViewerCurrency());
+  const count = fromSeed ? (figures?.count ?? 0) : live.length;
+  const range = fromSeed ? (figures?.range ?? null) : liveRange;
   return (
     <Link
       href={`/subjects/${subject.slug}`}
@@ -29,10 +39,10 @@ export function SubjectTile({ subject, className, showSummary = true }: { subjec
       {showSummary && <span className="mt-1.5 text-[13.5px] leading-snug text-muted">{subject.summary}</span>}
       <span className="mt-auto flex items-center justify-between gap-3 pt-4">
         <span className="text-[12.5px] tabular-nums text-ink-2">
-          {tutors.length ? (
+          {count ? (
             <>
               <span className="font-semibold">
-                {tutors.length} {tutors.length === 1 ? "tutor" : "tutors"}
+                {count} {count === 1 ? "tutor" : "tutors"}
               </span>
               {range && <span className="text-muted"> · from {formatMoney(range.min, range.currency)}/hr</span>}
             </>

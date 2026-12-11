@@ -82,7 +82,8 @@ export interface TutorCardProps {
   className?: string;
 }
 
-export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi", footer, className }: TutorCardProps) {
+/** Memoized: a list re-rendering (a new search, a store refresh) skips the cards whose tutor did not change. */
+export const TutorCard = React.memo(function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi", footer, className }: TutorCardProps) {
   const actions = useTutorActions(tutor);
   const opening = useNextOpening(tutor);
   const tz = useViewerTimezone();
@@ -168,7 +169,7 @@ export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi
         data-spotlight
         onPointerEnter={intro.onPointerEnter}
         onPointerLeave={intro.onPointerLeave}
-        className={cn("group relative rounded-2xl border border-line bg-surface p-4 transition-colors duration-200 sm:p-5", className)}
+        className={cn("card-focus group relative rounded-2xl border border-line bg-surface p-4 transition-colors duration-200 sm:p-5", className)}
       >
         <div className="flex gap-4 sm:gap-6">
           {/* The photo plays the tutor's intro while the row is hovered (from 640px, where it is large enough to read). */}
@@ -195,7 +196,7 @@ export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h3 className="font-heading text-[20px] font-bold tracking-[-0.02em] text-ink sm:text-[22px]">
-                <Link href={`/tutors/${tutor.slug}`} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
+                <Link href={`/tutors/${tutor.slug}`} data-card-link className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
                   {name}
                 </Link>
               </h3>
@@ -309,7 +310,7 @@ export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi
       data-spotlight
       onPointerEnter={intro.onPointerEnter}
       onPointerLeave={intro.onPointerLeave}
-      className={cn("group relative flex h-full flex-col rounded-2xl border border-line bg-surface p-4 transition-[box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-lg", className)}
+      className={cn("card-focus group relative flex h-full flex-col rounded-2xl border border-line bg-surface p-4 transition-[box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-lg", className)}
     >
       <div className="relative aspect-[4/3] overflow-hidden rounded-xl">
         {tutor.photoUrl ? (
@@ -334,7 +335,7 @@ export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi
       </div>
       <div className="mt-4 flex items-center gap-1.5">
         <h3 className="font-heading text-[18px] font-bold tracking-[-0.02em] text-ink">
-          <Link href={`/tutors/${tutor.slug}`} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
+          <Link href={`/tutors/${tutor.slug}`} data-card-link className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
             {name}
           </Link>
         </h3>
@@ -370,4 +371,4 @@ export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi
       </div>
     </article>
   );
-}
+});

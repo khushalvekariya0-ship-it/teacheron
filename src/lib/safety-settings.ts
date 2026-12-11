@@ -1,4 +1,4 @@
-import type { ContactRules } from "@/lib/domain/contact";
+import type { ContactRules } from "@/lib/domain/contact-rules";
 
 /*
  * Personal-information protection settings (Admin → Chat safety → Settings), saved in platform_settings

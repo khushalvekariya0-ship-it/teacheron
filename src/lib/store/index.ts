@@ -9,7 +9,7 @@ import { emptyData, fail, ok, type ClientConfig, type Data, type Result } from "
 import { DEFAULT_FLAGS, DEFAULT_POLICY } from "@/lib/data/platform";
 import { DEFAULT_SUBJECTS, DEFAULT_SUBJECT_CATEGORIES, buildCatalog, setLiveCatalog } from "@/lib/data/catalog";
 import { SITE } from "@/lib/site";
-import { setContactRules } from "@/lib/domain/contact";
+import { setContactRules } from "@/lib/domain/contact-rules";
 import { readContactSafety, rulesOf } from "@/lib/safety-settings";
 
 /*
@@ -22,7 +22,7 @@ import { readContactSafety, rulesOf } from "@/lib/safety-settings";
  */
 
 export type { Result } from "@/lib/domain/data";
-export { DEFAULT_NOTIFICATION_PREFS, emptyStudentProfile, maskContactInfo, resolveTutor } from "@/lib/domain/data";
+export { DEFAULT_NOTIFICATION_PREFS, emptyStudentProfile, resolveTutor } from "@/lib/domain/data";
 export type { CreateBookingInput, TutorOnboardingDraft } from "@/lib/domain/data";
 
 type Async<T> = { [K in keyof T]: T[K] extends (...a: infer A) => infer R ? (...a: A) => Promise<R> : never };
@@ -196,7 +196,31 @@ export const useApp = create<AppState>()(
       let applied = 0;
       let lastSave = 0;
       let saving = 0;
+      /*
+       * The last background refresh's ETag: the next refresh asks "changed since?", and an unchanged state
+       * answers 304 with no body (nothing to download, parse or re-render). Any other answer that carries
+       * a state (a save, sign-in) clears it, so the next refresh fetches in full.
+       */
+      let etag: string | null = null;
+      /*
+       * Parts of the state that came back unchanged keep their old objects, so components reading only
+       * those parts don't re-render. Compared as JSON against what this store last applied for that part.
+       */
+      const sent = new Map<string, { value: unknown; json: string }>();
+      const keepUnchanged = (state: Record<string, unknown>) => {
+        const current = get() as unknown as Record<string, unknown>;
+        const next: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(state)) {
+          const json = JSON.stringify(value) ?? "";
+          const last = sent.get(key);
+          const same = last !== undefined && last.json === json && current[key] === last.value;
+          next[key] = same ? last.value : value;
+          sent.set(key, { value: next[key], json });
+        }
+        return next;
+      };
       const apply = (seq: number, body: Record<string, unknown> | null, isSave = false) => {
+        if (isSave && body?.state) etag = null;
         if (body?.config) set({ config: body.config as ClientConfig });
         if (body && "mfaRequired" in body) set({ mfaRequired: body.mfaRequired === true });
         if (body && "linkRequired" in body) set({ linkRequired: (body.linkRequired as { provider: string; email: string } | null) ?? null });
@@ -210,9 +234,10 @@ export const useApp = create<AppState>()(
           applied = seq;
         }
         const state = body.state as Data;
-        // The page checks messages and speech with the same rules as the server.
+        // The page checks messages and speech with the same rules as the server. Only the rules are set
+        // here: the large module that applies them loads with the pages that use it.
         if (state.contactSafety) setContactRules(rulesOf(readContactSafety(state.contactSafety)));
-        set({ ...state, hydrated: true });
+        set({ ...(keepUnchanged(state as unknown as Record<string, unknown>) as unknown as Data), hydrated: true });
       };
       const inflight = new Map<string, Promise<unknown>>();
 
@@ -298,8 +323,14 @@ export const useApp = create<AppState>()(
         async refresh() {
           const seq = ++requested;
           try {
-            const res = await fetch("/api/state", { cache: "no-store", credentials: "same-origin" });
-            apply(seq, (await res.json().catch(() => null)) as Record<string, unknown> | null);
+            const res = await fetch("/api/state", { cache: "no-store", credentials: "same-origin", headers: etag ? { "If-None-Match": etag } : undefined });
+            if (res.status !== 304) {
+              const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+              const tag = res.ok && body?.state ? res.headers.get("ETag") : null;
+              apply(seq, body);
+              // Kept only when this answer was shown (a save on its way outranks it; see above).
+              etag = tag && applied === seq ? tag : null;
+            }
           } catch {
             /* offline: keep what's shown */
           }

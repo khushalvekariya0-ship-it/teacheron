@@ -8,12 +8,9 @@ import { uploadFile } from "@/lib/upload";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Segmented } from "@/components/ui/Controls";
+import { usePlayableVideoUrl } from "./playable-video";
 
-/** A URL a <video> element can play for a stored intro-video value (uploads and direct file links). */
-export function usePlayableVideoUrl(value: string | undefined): { url: string | null; loading: boolean } {
-  const src = parseIntroVideo(value);
-  return { url: src?.kind === "file" ? src.url : null, loading: false };
-}
+export { usePlayableVideoUrl };
 
 /**
  * Plays a tutor's intro video: YouTube and Vimeo links in their own player, files in a <video>.

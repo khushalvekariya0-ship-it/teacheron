@@ -14,7 +14,8 @@ export function DarkModeToggle({ className }: { className?: string }) {
     <button
       type="button"
       onClick={() => setTheme(dark ? "light" : "dark")}
-      aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+      // A toggle keeps one name and says its state with aria-pressed ("Dark theme, pressed").
+      aria-label="Dark theme"
       aria-pressed={dark}
       className={cn("relative grid size-10 shrink-0 place-items-center rounded-full border border-line-strong text-ink transition-colors hover:bg-sunken", className)}
     >

@@ -2,7 +2,7 @@ import type { ApplicationStatus, Grade, Requirement, Role, TeachingMode } from "
 import type { MatchCriteria } from "@/lib/matching";
 import { GRADE_LABEL, LEVEL_LABEL, TIMES_OF_DAY, gradeToLevel, subjectName } from "@/lib/data/catalog";
 import { distanceMiles, resolveLocation, type GeoPoint } from "@/lib/data/geo";
-import { formatRelative } from "@/lib/format";
+import { formatDate, formatRelative } from "@/lib/format";
 import { formatMoney, type Currency } from "@/lib/money";
 import { isPostalCode } from "@/lib/postal";
 
@@ -94,8 +94,13 @@ export function gradeLevelLabel(grade: Grade): string {
   return LEVEL_LABEL[gradeToLevel(grade)];
 }
 
-/** "2 days ago" — clamped so timestamps a little ahead of the viewer's clock never read "in 3 hours". */
-export function postedAgo(iso: string, now: number): string {
+/**
+ * "2 days ago" — clamped so timestamps a little ahead of the viewer's clock never read "in 3 hours".
+ * Without a clock (`now` null: the server's render and the first paint in the browser), the date itself,
+ * so both renders print the same text.
+ */
+export function postedAgo(iso: string, now: number | null): string {
+  if (now === null) return formatDate(iso, "UTC");
   return formatRelative(new Date(Math.min(new Date(iso).getTime(), now)).toISOString(), now);
 }
 

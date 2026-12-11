@@ -53,16 +53,13 @@ export function DialogContent({
           className,
         )}
         {...props}
+        {...noDescription(description, props)}
         onInteractOutside={keepOpenForToasts(props.onInteractOutside)}
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <DialogPrimitive.Title className="text-base font-semibold tracking-tight text-ink">{title}</DialogPrimitive.Title>
-            {description ? (
-              <DialogPrimitive.Description className="mt-1 text-sm text-muted">{description}</DialogPrimitive.Description>
-            ) : (
-              <DialogPrimitive.Description className="sr-only">{typeof title === "string" ? title : "Dialog"}</DialogPrimitive.Description>
-            )}
+            {description && <DialogPrimitive.Description className="mt-1 text-sm text-muted">{description}</DialogPrimitive.Description>}
           </div>
           {!hideClose && (
             <DialogPrimitive.Close className="-mr-1.5 -mt-1 grid size-8 shrink-0 place-items-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-ink" aria-label="Close">
@@ -138,6 +135,14 @@ export const Sheet = Dialog;
 export const SheetTrigger = DialogPrimitive.Trigger;
 export const SheetClose = DialogPrimitive.Close;
 
+/**
+ * A panel with no description says so to Radix with aria-describedby={undefined} (its documented
+ * opt-out), rather than a hidden copy of the title that screen readers would read twice.
+ */
+function noDescription(description: React.ReactNode, props: { "aria-describedby"?: string }) {
+  return description || props["aria-describedby"] !== undefined ? {} : { "aria-describedby": undefined };
+}
+
 export function SheetContent({
   side = "right",
   title,
@@ -159,17 +164,14 @@ export function SheetContent({
           className,
         )}
         {...props}
+        {...noDescription(description, props)}
         onInteractOutside={keepOpenForToasts(props.onInteractOutside)}
       >
         {side === "bottom" && <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-line-strong" aria-hidden />}
         <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
             <DialogPrimitive.Title className="text-base font-semibold tracking-tight">{title}</DialogPrimitive.Title>
-            {description ? (
-              <DialogPrimitive.Description className="mt-0.5 text-sm text-muted">{description}</DialogPrimitive.Description>
-            ) : (
-              <DialogPrimitive.Description className="sr-only">{typeof title === "string" ? title : "Panel"}</DialogPrimitive.Description>
-            )}
+            {description && <DialogPrimitive.Description className="mt-0.5 text-sm text-muted">{description}</DialogPrimitive.Description>}
           </div>
           <DialogPrimitive.Close className="grid size-9 place-items-center rounded-full text-muted hover:bg-sunken hover:text-ink" aria-label="Close">
             <X className="size-4" />

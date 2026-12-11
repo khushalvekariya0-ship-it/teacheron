@@ -17,6 +17,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { listedTutors, publishedFaqs, sitePricing } from "@/server/public";
 import { CREDITS_PER_APPLICATION } from "@/lib/data/platform";
 import { cn } from "@/lib/utils";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -24,8 +25,9 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "Become a tutor",
   description:
-    "Teach online or in person on TutorLink. Set your own rates and schedule, get verified, apply to student jobs, and get paid to your bank account. See plans, commission and requirements.",
+    "Teach online or in person on TutorLink. Set your own rates and schedule, get verified, apply to student jobs and get paid straight to your bank account.",
   alternates: { canonical: "/become-a-tutor" },
+  openGraph: pageOpenGraph({ url: "/become-a-tutor" }),
 };
 
 const ONBOARDING_PHASES: { title: string; steps: { icon: LucideIcon; title: string; body: string }[] }[] = [
@@ -408,7 +410,7 @@ export default async function BecomeATutorPage() {
               {tutorFaqs.map((f, i) => (
                 <AccordionItem key={f.q} value={`t${i}`}>
                   <AccordionTrigger>{f.q}</AccordionTrigger>
-                  <AccordionContent>{f.a}</AccordionContent>
+                  <AccordionContent forceMount>{f.a}</AccordionContent>
                 </AccordionItem>
               ))}
             </Accordion>

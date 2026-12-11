@@ -19,6 +19,9 @@ export interface SelectGroup {
 /** Radix items can't use "" as a value, so the placeholder ("Any …") item uses this instead. */
 const NONE = "__none__";
 
+/** Lists longer than this render their items only while open (see SelectMenu). */
+const LAZY_AFTER = 30;
+
 const FIELD = {
   md: "h-11 rounded-lg px-3.5 text-[15px]",
   sm: "h-9 rounded-lg px-3 text-sm",
@@ -75,12 +78,66 @@ export const SelectMenu = React.forwardRef<HTMLButtonElement, SelectMenuProps>(f
   const all = groups ? groups.flatMap((g) => g.options) : options;
   const selected = value === "" ? undefined : all.find((o) => o.value === value);
   const rootValue = value === "" ? (placeholder !== undefined ? NONE : "") : value;
+  /*
+   * While closed, Radix still renders every item (off-screen, so typing on the button can pick one). For a
+   * long list (every subject) that is thousands of components on each page load, so a long list renders
+   * only its chosen item until it opens.
+   */
+  const [open, setOpen] = React.useState(false);
+  const full = open || all.length <= LAZY_AFTER;
+  /*
+   * Typing on the closed button picks the next option whose label starts with what was typed, as a native
+   * select does. Radix does that by searching the items it has rendered, so a long list (only its chosen
+   * item rendered while closed) does it here, the way Radix does (findNextItem in @radix-ui/react-select).
+   */
+  const typed = React.useRef({ text: "", timer: 0 });
+  const typeAhead = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+    if (full || e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey) return;
+    const t = typed.current;
+    if (e.key === " " && t.text === "") return; // Space opens the list
+    e.preventDefault();
+    t.text += e.key;
+    window.clearTimeout(t.timer);
+    t.timer = window.setTimeout(() => {
+      t.text = "";
+    }, 1000);
+    const items = all.filter((o) => !o.disabled);
+    const current = items.find((o) => o.value === value);
+    const repeated = t.text.length > 1 && [...t.text].every((c) => c === t.text[0]);
+    const needle = (repeated ? t.text[0] : t.text).toLowerCase();
+    const from = Math.max(current ? items.indexOf(current) : -1, 0);
+    let order = [...items.slice(from), ...items.slice(0, from)];
+    if (needle.length === 1) order = order.filter((o) => o !== current);
+    const next = order.find((o) => o.label.toLowerCase().startsWith(needle));
+    if (next && next !== current) onValueChange(next.value);
+  };
 
   return (
-    <SelectPrimitive.Root value={rootValue} onValueChange={(v) => onValueChange(v === NONE ? "" : v)} onOpenChange={onOpenChange} disabled={disabled}>
+    <SelectPrimitive.Root
+      value={rootValue}
+      onValueChange={(v) => {
+        /*
+         * No item gives "" (the placeholder item is NONE). A "" comes from the hidden native select Radix adds
+         * inside a <form>: when code changes the value of a closed long list, the new value's <option> arrives
+         * a render late, so the native select falls back to "" and reports it. Passing it on would erase the value.
+         */
+        if (v === "") return;
+        onValueChange(v === NONE ? "" : v);
+      }}
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        onOpenChange?.(next);
+      }}
+      disabled={disabled}
+    >
       <SelectPrimitive.Trigger
         ref={ref}
         {...triggerProps}
+        onKeyDown={(e) => {
+          triggerProps.onKeyDown?.(e);
+          if (!e.defaultPrevented) typeAhead(e);
+        }}
         className={cn(
           "group inline-flex min-w-0 items-center gap-2 text-left outline-none",
           variant === "field" &&
@@ -115,18 +172,29 @@ export const SelectMenu = React.forwardRef<HTMLButtonElement, SelectMenuProps>(f
             <ChevronUp className="size-4" aria-hidden />
           </SelectPrimitive.ScrollUpButton>
           <SelectPrimitive.Viewport className="p-1.5">
-            {placeholder !== undefined && <Item option={{ value: NONE, label: placeholder }} muted />}
-            {groups
-              ? groups.map((g, gi) => (
-                  <SelectPrimitive.Group key={g.label}>
-                    {(gi > 0 || placeholder !== undefined) && <SelectPrimitive.Separator className="mx-2 my-1.5 h-px bg-line" />}
-                    <SelectPrimitive.Label className="px-3 pb-1 pt-1.5 text-[12px] font-medium text-muted">{g.label}</SelectPrimitive.Label>
-                    {g.options.map((o) => (
-                      <Item key={o.value} option={o} />
-                    ))}
-                  </SelectPrimitive.Group>
-                ))
-              : options.map((o) => <Item key={o.value} option={o} />)}
+            {!full ? (
+              // Closed long list: only the chosen item (see above).
+              selected ? (
+                <Item option={selected} />
+              ) : (
+                placeholder !== undefined && <Item option={{ value: NONE, label: placeholder }} muted />
+              )
+            ) : (
+              <>
+                {placeholder !== undefined && <Item option={{ value: NONE, label: placeholder }} muted />}
+                {groups
+                  ? groups.map((g, gi) => (
+                      <SelectPrimitive.Group key={g.label}>
+                        {(gi > 0 || placeholder !== undefined) && <SelectPrimitive.Separator className="mx-2 my-1.5 h-px bg-line" />}
+                        <SelectPrimitive.Label className="px-3 pb-1 pt-1.5 text-[12px] font-medium text-muted">{g.label}</SelectPrimitive.Label>
+                        {g.options.map((o) => (
+                          <Item key={o.value} option={o} />
+                        ))}
+                      </SelectPrimitive.Group>
+                    ))
+                  : options.map((o) => <Item key={o.value} option={o} />)}
+              </>
+            )}
           </SelectPrimitive.Viewport>
           <SelectPrimitive.ScrollDownButton className="flex h-7 cursor-default items-center justify-center bg-surface text-muted">
             <ChevronDown className="size-4" aria-hidden />

@@ -44,7 +44,6 @@ export function BookingSuccessSheet({ tutor, booking, onClose }: { tutor: Tutor;
         title={booking?.status === "confirmed" ? "You're booked" : "Request sent"}
         description={`${tutor.firstName} ${tutor.lastName}`}
         className={isDesktop ? "w-[min(100vw,32rem)]" : "max-h-[92dvh]"}
-        data-lenis-prevent
       >
         {booking && (
           <div className="px-5 py-5 sm:px-6">

@@ -4,11 +4,13 @@ import { Award, CalendarCheck, GraduationCap, Scale, Star } from "lucide-react";
 import { Reveal, WordReveal } from "@/components/motion";
 import { CompareSkeleton, CompareView } from "@/components/search/CompareView";
 import { Panel } from "@/components/marketing/Section";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Compare tutors",
   description: "See up to three tutors side by side: subjects, experience, credentials, availability, rates and verification.",
   alternates: { canonical: "/compare" },
+  openGraph: pageOpenGraph({ url: "/compare" }),
   robots: { index: false, follow: true },
 };
 

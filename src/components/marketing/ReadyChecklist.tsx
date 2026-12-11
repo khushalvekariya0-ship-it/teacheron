@@ -53,7 +53,7 @@ export function ReadyChecklist({ signupHref }: { signupHref: string }) {
                 />
                 <span
                   className={cn(
-                    "mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40",
+                    "mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand peer-focus-visible:ring-offset-2",
                     on ? "border-transparent bg-brand-gradient text-on-brand" : "border-line-strong bg-surface",
                   )}
                   aria-hidden

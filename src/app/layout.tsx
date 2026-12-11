@@ -18,8 +18,10 @@ export const metadata: Metadata = {
   title: { default: `${SITE.name} — Find the right tutor. Learn with confidence.`, template: `%s · ${SITE.name}` },
   description: SITE.description,
   applicationName: SITE.name,
-  openGraph: { type: "website", siteName: SITE.name, title: SITE.tagline, description: SITE.description, locale: "en_US" },
-  twitter: { card: "summary_large_image", title: SITE.tagline, description: SITE.description },
+  // No title or description here: Next.js fills og:title, og:description and the Twitter card from each
+  // page's own, so a shared link shows that page rather than the same tagline everywhere.
+  openGraph: { type: "website", siteName: SITE.name, locale: "en_US" },
+  twitter: { card: "summary_large_image" },
   // No site-wide canonical here: each page declares its own, so pages never inherit "/" by mistake.
 };
 
@@ -29,11 +31,15 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+/*
+ * data-scroll-behavior="smooth": globals.css scrolls in-page links (#sections) smoothly; this tells Next.js
+ * to switch that off while it changes page, so a new page opens at the top at once instead of gliding up.
+ */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en-US" className={`${sans.variable} ${serif.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang="en-US" data-scroll-behavior="smooth" className={`${sans.variable} ${serif.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        {/* Before first paint: mark JS as available (GSAP reveals start hidden) and apply the saved theme. */}
+        {/* Before first paint: mark JS as available, hold back the scroll reveals and apply the saved theme (theme-script.ts). */}
         <script dangerouslySetInnerHTML={{ __html: HEAD_INIT_SCRIPT }} />
       </head>
       <body className="min-h-dvh bg-page antialiased">

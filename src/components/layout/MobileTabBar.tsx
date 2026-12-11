@@ -9,16 +9,18 @@ import { useApp } from "@/lib/store";
 import { useSession, useUnreadMessages } from "@/lib/store/hooks";
 import { inSection, notePath } from "@/lib/nav-sections";
 import { homeFor } from "@/lib/permissions";
-import { SmartMatchQuiz } from "@/components/home/SmartMatchQuiz";
+import { SmartMatchQuiz } from "@/components/home/SmartMatch";
 
 /** Pages that pin their own action bar to the bottom of the screen keep that edge to themselves. */
 const OWN_BOTTOM_BAR = [/^\/tutors\/[^/]+$/, /^\/tutor-jobs\/[^/]+$/, /^\/post-requirement/];
 
-function Tab({ href, label, icon: Icon, active, dot }: { href: string; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }>; active: boolean; dot?: boolean }) {
+/** prefetch={false} for sign-in links: shown on every page, they would load the sign-in page's code on each visit. */
+function Tab({ href, label, icon: Icon, active, dot, prefetch }: { href: string; label: string; icon: React.ComponentType<{ className?: string; strokeWidth?: number }>; active: boolean; dot?: boolean; prefetch?: false }) {
   return (
     <li>
       <Link
         href={href}
+        prefetch={prefetch}
         aria-current={active ? "page" : undefined}
         className={cn("flex h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium transition-colors", active ? "text-brand" : "text-muted hover:text-ink")}
       >
@@ -57,7 +59,7 @@ export function MobileTabBar() {
     <>
       {/* Keeps the end of the page clear of the bar. */}
       <div className="h-[4.5rem] md:hidden" aria-hidden />
-      <nav aria-label="Quick navigation" data-fixed-bottom className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 md:hidden">
+      <nav aria-label="Quick navigation" data-fixed-bottom className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] md:hidden">
         <ul className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-2">
           <Tab href="/" label="Home" icon={House} active={pathname === "/"} />
           <Tab href="/tutors" label="Tutors" icon={Search} active={pathname.startsWith("/tutors")} />
@@ -71,8 +73,8 @@ export function MobileTabBar() {
               <Sparkles className="size-6" />
             </button>
           </li>
-          <Tab href={lessons} label="Lessons" icon={CalendarDays} active={false} dot={newLessons} />
-          <Tab href={me ? homeFor(me.role) : "/login"} label={me ? "Account" : "Log in"} icon={UserRound} active={pathname === "/login"} dot={unread.length > 0 || unreadMsgs > 0} />
+          <Tab href={lessons} label="Lessons" icon={CalendarDays} active={false} dot={newLessons} prefetch={me ? undefined : false} />
+          <Tab href={me ? homeFor(me.role) : "/login"} label={me ? "Account" : "Log in"} icon={UserRound} active={pathname === "/login"} dot={unread.length > 0 || unreadMsgs > 0} prefetch={me ? undefined : false} />
         </ul>
       </nav>
       <SmartMatchQuiz open={quizOpen} onOpenChange={setQuizOpen} />

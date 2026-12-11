@@ -28,7 +28,7 @@ export function WeekStrip({ days, className }: { days: readonly string[]; classN
             aria-hidden
             className={cn(
               "grid h-9 min-w-0 flex-1 place-items-center rounded-md text-[12.5px] font-medium sm:h-10",
-              on ? "bg-ink font-semibold text-on-ink" : "border border-dashed border-line-strong text-subtle",
+              on ? "bg-ink font-semibold text-on-ink" : "border border-dashed border-line-strong text-muted",
             )}
           >
             {d}
@@ -68,7 +68,8 @@ export function JobPosting({
   job: JobPostingData;
   ownerRole?: Role;
   applicants?: number;
-  now: number;
+  /** null until the page is live in the browser: the posted date shows instead of "2 days ago". */
+  now: number | null;
   preview?: boolean;
   headingLevel?: "h1" | "h2";
   statusBadge?: React.ReactNode;
@@ -95,7 +96,7 @@ export function JobPosting({
         <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
           <span>{postedByLabel(ownerRole)}</span>
           <span aria-hidden className="text-subtle">·</span>
-          <span>{preview ? "Posted when you publish" : posted ? <time dateTime={posted} title={formatDate(posted)}>Posted {postedAgo(posted, now)}</time> : "Not yet posted"}</span>
+          <span>{preview ? "Posted when you publish" : posted ? <time dateTime={posted} title={now === null ? undefined : formatDate(posted)}>Posted {postedAgo(posted, now)}</time> : "Not yet posted"}</span>
           {applicants !== undefined && (
             <>
               <span aria-hidden className="text-subtle">·</span>
@@ -138,7 +139,7 @@ export function JobPosting({
             {TIMES_OF_DAY.map((t) => {
               const on = job.timesOfDay.includes(t.value);
               return (
-                <li key={t.value} className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px]", on ? "border border-brand bg-brand-soft text-ink" : "border border-dashed border-line-strong text-subtle line-through decoration-subtle/60")}>
+                <li key={t.value} className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px]", on ? "border border-brand bg-brand-soft text-ink" : "border border-dashed border-line-strong text-muted line-through decoration-subtle")}>
                   <Clock3 className="size-3.5" aria-hidden />
                   <span className="font-medium">{t.label}</span>
                   <span className={on ? "text-ink-2" : ""}>{t.range}</span>

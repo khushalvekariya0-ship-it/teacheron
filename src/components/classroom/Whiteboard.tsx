@@ -521,7 +521,7 @@ export function Whiteboard({ roomId, className }: { roomId: string; className?: 
       </div>
 
       {/* Board */}
-      <div ref={wrapRef} className="relative min-h-0 flex-1 bg-surface" data-lenis-prevent>
+      <div ref={wrapRef} className="relative min-h-0 flex-1 bg-surface">
         <canvas
           ref={canvasRef}
           aria-label="Whiteboard. Draw with a mouse, pen or finger."

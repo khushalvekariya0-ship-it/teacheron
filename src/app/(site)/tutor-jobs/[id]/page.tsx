@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Panel } from "@/components/marketing/Section";
 import { GRADE_LABEL, setLiveCatalog, subjectName } from "@/lib/data/catalog";
-import { publicCatalog, publishedRequirements } from "@/server/public";
+import { PublicSeed } from "@/lib/store/seed";
+import { publicCatalog, publishedRequirements, requirementExists, seedSubjects } from "@/server/public";
 import { truncate } from "@/lib/utils";
+import { pageOpenGraph, shortTitle } from "@/lib/seo";
 import { JobDetail } from "@/components/jobs/JobDetail";
 import { budgetRange, locationLabel, modesLabel } from "@/components/jobs/jobUtils";
 
@@ -25,18 +28,26 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // Public fields only — never the owner's name or contact details.
   const summary = `${subjectName(job.subject)} · ${GRADE_LABEL[job.grade]} · ${modesLabel(job.modes)} · ${locationLabel(job)} · ${budgetRange(job)}`;
   return {
-    title: job.title,
+    title: shortTitle(job.title),
     description: truncate(`${summary}. ${job.objectives}`, 158),
     alternates: { canonical: `/tutor-jobs/${job.id}` },
-    openGraph: { title: job.title, description: summary, type: "article" },
+    openGraph: pageOpenGraph({ type: "article", title: job.title, description: summary, url: `/tutor-jobs/${job.id}` }),
   };
 }
 
 export default async function TutorJobPage({ params }: Props) {
   const { id } = await params;
+  const job = (await publishedRequirements()).find((r) => r.id === id);
+  // No job by this id at all: a real 404. (A closed or paused one still renders for the family and the
+  // tutors who applied or saved it, once the browser has loaded their data.)
+  if (!job && !(await requirementExists(id))) notFound();
+  const subjects = await seedSubjects(job ? [job.subject] : []);
   return (
     <Panel as="div">
-      <JobDetail id={id} />
+      {/* The open job is in the server HTML; the browser's store takes over once loaded. */}
+      <PublicSeed data={{ requirements: job ? [job] : [], subjects }}>
+        <JobDetail id={id} />
+      </PublicSeed>
     </Panel>
   );
 }

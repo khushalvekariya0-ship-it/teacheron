@@ -11,12 +11,14 @@ import { MessageVignette, ReviewVignette, VerificationVignette } from "@/compone
 import { VerificationChecksGrid, VerificationFlow } from "@/components/marketing/Verification";
 import { DEFAULT_POLICY } from "@/lib/data/platform";
 import { SafetyForm } from "@/components/content/SafetyForm";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Trust & safety",
   description:
     "How TutorLink verifies tutors, keeps reviews honest, protects messaging, safeguards minors, sets community rules and handles reports, appeals and disputes.",
   alternates: { canonical: "/trust-safety" },
+  openGraph: pageOpenGraph({ url: "/trust-safety" }),
 };
 
 const JUMP = [

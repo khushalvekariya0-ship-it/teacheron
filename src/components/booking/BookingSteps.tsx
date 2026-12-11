@@ -5,7 +5,7 @@ import Link from "next/link";
 import { CalendarDays, Clock3, CreditCard, Info, MapPin, Monitor, Repeat, Smartphone, Tag, UserRound, Users, Video, Wallet, X } from "lucide-react";
 import type { Booking, BookingType, Child, PayMethod, TeachingMode, Tutor, User } from "@/lib/types";
 import { GRADE_LABEL, subjectName } from "@/lib/data/catalog";
-import { formatDateTime, formatDuration, formatTime, formatWeekdayDate, sessionPrice, tzAbbrev } from "@/lib/format";
+import { formatDateTime, formatDuration, formatTime, formatWeekdayDate, tzAbbrev } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { motion } from "@/components/motion";
@@ -20,6 +20,7 @@ import { paymentProviderName } from "@/lib/checkout";
 import { useNow, useSlotBookings } from "@/lib/store/hooks";
 import { MAX_WEEKLY_LESSONS } from "@/lib/booking";
 import { generateSlots, weeklyStarts } from "@/lib/time";
+import { lessonMinutes, lessonPrice } from "./booking-request";
 
 export const NOTES_MAX = 500;
 
@@ -63,13 +64,7 @@ export const freeWeeksInARow = (plan: WeekOption[]) => {
   return Math.max(1, i < 0 ? plan.length : i);
 };
 
-export function lessonMinutes(tutor: Tutor, d: Pick<Draft, "type" | "duration">): number {
-  return d.type === "trial" ? tutor.trial.durationMin : d.duration;
-}
-
-export function lessonPrice(tutor: Tutor, d: Pick<Draft, "type" | "duration">): number {
-  return d.type === "trial" ? tutor.trial.priceCents : sessionPrice(tutor.hourlyRateCents, d.duration);
-}
+export { lessonMinutes, lessonPrice };
 
 /* ─── Step 1 · Details ──────────────────────────────────────────────────────── */
 
@@ -618,6 +613,12 @@ function AnimatedCheck() {
   );
 }
 
+/** Puts focus on a heading that has just replaced the step the user was on, so screen readers read it. A
+ *  module-level function, so React calls it once on mount rather than after every render. */
+function focusOnMount(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true });
+}
+
 export function SuccessStep({
   tutor,
   booking,
@@ -652,7 +653,7 @@ export function SuccessStep({
         <AnimatedCheck />
       </motion.div>
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.5 }}>
-        <h3 className="mt-5 text-xl font-semibold tracking-tight text-ink" role="status">
+        <h3 ref={focusOnMount} tabIndex={-1} className="mt-5 text-xl font-semibold tracking-tight text-ink focus:outline-none">
           {weekly ? (confirmed ? `${weeks} weekly lessons booked` : "Weekly lessons requested") : confirmed ? "Lesson confirmed" : "Request sent"}
         </h3>
         <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-muted">

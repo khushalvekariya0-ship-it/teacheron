@@ -13,6 +13,7 @@ import { RefundTimeline } from "@/components/marketing/RefundTimeline";
 import { trialStats } from "@/components/content/insights";
 import { listedTutors, sitePricing } from "@/server/public";
 import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -22,6 +23,7 @@ export const metadata: Metadata = {
   description:
     "How TutorLink works for families and tutors: search and compare, message safely, book a trial, pay securely, and see exactly how tutor matching is scored.",
   alternates: { canonical: "/how-it-works" },
+  openGraph: pageOpenGraph({ url: "/how-it-works" }),
 };
 
 const JUMP_LINKS = [
@@ -164,7 +166,7 @@ export default async function HowItWorksPage() {
                         <span className="block text-[15px] font-semibold text-ink">{j.title}</span>
                         <span className="block truncate text-[13px] text-muted">{j.body}</span>
                       </span>
-                      <span className="shrink-0 text-[12px] font-semibold tabular-nums text-subtle">0{i + 1}</span>
+                      <span className="shrink-0 text-[12px] font-semibold tabular-nums text-muted">0{i + 1}</span>
                     </span>
                   </StaggerItem>
                 ))}

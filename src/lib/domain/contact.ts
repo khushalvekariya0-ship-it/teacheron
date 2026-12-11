@@ -15,40 +15,13 @@
  * The server runs this on every message and file before anything is saved; the browser never decides.
  */
 
+import { contactRules } from "./contact-rules";
+
 /** `request`: asking to talk, meet or pay outside TutorLink ("send me your number", "બહાર વાત કરીએ"). */
 export type ContactKind = "phone" | "email" | "social" | "link" | "request" | "address";
 export type ScanMode = "chat" | "file";
 
-/**
- * Rules staff can change (Admin → Chat safety → Settings). They're the same for everyone, so they're kept
- * here once (the server sets them from the database, the browser from the page data).
- */
-export interface ContactRules {
-  /** Typed text is checked (messages, homework, notes, names). Speech has its own switch (in the class). */
-  chat: boolean;
-  /** "strict": any mention of WhatsApp, Instagram … in a message counts. "normal": only next to a handle or number, or in a request. */
-  sensitivity: "normal" | "strict";
-  /** Catch requests to talk, meet or pay outside TutorLink in messages and speech. */
-  requests: boolean;
-  /** Extra phrases that count as such a request (any language), and phrases that never count. */
-  block: string[];
-  allow: string[];
-  /** How far back one person's short messages are read together for a number sent in pieces (minutes). */
-  splitWindowMinutes: number;
-}
-const cleanPhrase = (p: string) => p.toLowerCase().replace(/\s+/g, " ").trim();
-let RULES: ContactRules = { chat: true, sensitivity: "normal", requests: true, block: [], allow: [], splitWindowMinutes: 30 };
-export function setContactRules(rules: Partial<ContactRules>) {
-  RULES = {
-    chat: rules.chat ?? RULES.chat,
-    sensitivity: rules.sensitivity === "strict" ? "strict" : rules.sensitivity === "normal" ? "normal" : RULES.sensitivity,
-    requests: rules.requests ?? RULES.requests,
-    block: (rules.block ?? RULES.block).map(cleanPhrase).filter((p) => p.length >= 3),
-    allow: (rules.allow ?? RULES.allow).map(cleanPhrase).filter((p) => p.length >= 3),
-    splitWindowMinutes: Math.min(240, Math.max(5, Math.round(rules.splitWindowMinutes ?? RULES.splitWindowMinutes))),
-  };
-}
-export const contactRules = (): ContactRules => RULES;
+export { contactRules, setContactRules, type ContactRules } from "./contact-rules";
 
 /** Where contact details were found, as positions in the original text. */
 export interface ContactMatch {
@@ -807,7 +780,7 @@ function findSocial(views: View[], mode: ScanMode): [number, number][] {
     spans.push(...rangesOf(w, new RegExp(`${INDIC_APPS}(?:\\s+(?:[^\\sa-z0-9_.@:=]{1,6}|id))?(?:\\s*[:=]\\s*|\\s+)@?(?=[a-z0-9_.]*[a-z])(?=[a-z0-9_.]*[0-9_]|[a-z0-9_]+\\.[a-z0-9_])[a-z0-9_.]{4,}`, "gu")));
     spans.push(...rangesOf(w, new RegExp(`\\b(?:add|follow|text|msg|message|dm|ping|find|reach|contact|hmu|hit)\\s+(?:me|us)\\s+(?:up\\s+)?(?:on|at|via|in)\\s+${SHORT_APPS}\\b`, "g")));
     if (mode === "chat") spans.push(...rangesOf(w, new RegExp(`\\b(?:my|on|via)\\s+${MY_APPS}\\b(?!\\s+(?:of|to|the)\\b)`, "g")));
-    if (mode === "chat" && RULES.sensitivity === "strict") {
+    if (mode === "chat" && contactRules().sensitivity === "strict") {
       for (const re of APP_NAMES) spans.push(...rangesOf(w, re));
     } else {
       // An app name only counts next to a handle or a number ("WhatsApp was bought by Facebook" is a
@@ -934,7 +907,7 @@ function findRequests(v: View, text: string): [number, number][] {
   const joined = joinSpacedLetters(v);
   for (const re of REQUEST_LATIN) spans.push(...rangesOf(v, re), ...(joined.s !== v.s ? rangesOf(joined, re) : []));
   for (const re of REQUEST_SCRIPT) spans.push(...rangesOf(typed, re));
-  spans.push(...phraseSpans(typed.s, RULES.block));
+  spans.push(...phraseSpans(typed.s, contactRules().block));
   return spans;
 }
 
@@ -1014,12 +987,12 @@ function scanCore(text: string, mode: ScanMode, depth: number): ContactScan {
     // Lessons happen in the TutorLink classroom: a Zoom / Meet / Teams link moves them outside.
     if (mode === "chat") add("link", rangesOf(w, MEETING_LINK));
   }
-  if (mode === "chat" && RULES.requests && depth === 0) add("request", findRequests(v, text));
+  if (mode === "chat" && contactRules().requests && depth === 0) add("request", findRequests(v, text));
   if (depth === 0) add("address", findAddresses(text));
   // Phrases staff marked as fine ("WhatsApp Business case study") don't count as a request or an app
   // mention; real numbers, emails and handles inside them still do.
-  if (RULES.allow.length) {
-    const allowed = phraseSpans(typedView(text).s, RULES.allow);
+  if (contactRules().allow.length) {
+    const allowed = phraseSpans(typedView(text).s, contactRules().allow);
     for (let i = matches.length - 1; i >= 0; i--) {
       const m = matches[i];
       if ((m.kind === "request" || m.kind === "social") && allowed.some(([a, b]) => m.start >= a && m.end <= b)) matches.splice(i, 1);
@@ -1049,7 +1022,7 @@ function scanCore(text: string, mode: ScanMode, depth: number): ContactScan {
 
 /** Looks for phone numbers, email addresses and other-app contact details in `text`. */
 export function scanContact(text: string, mode: ScanMode = "chat"): ContactScan {
-  if (mode === "chat" && !RULES.chat) return { found: false, kinds: [], matches: [] };
+  if (mode === "chat" && !contactRules().chat) return { found: false, kinds: [], matches: [] };
   return scanCore(text, mode, 0);
 }
 
@@ -1070,6 +1043,16 @@ export function maskMatches(text: string, matches: ContactMatch[], label?: strin
     at = end;
   }
   return out + text.slice(at);
+}
+
+/**
+ * Masks phone numbers, emails and other-app handles in text other people read (profiles, job posts,
+ * applications, reviews, booking notes), using the same detection as chat. Returns the
+ * safe text and whether anything was masked.
+ */
+export function maskContactInfo(body: string): { text: string; masked: boolean } {
+  const found = scanContact(body, "chat");
+  return found.found ? { text: maskMatches(body, found.matches, "[contact details hidden]"), masked: true } : { text: body, masked: false };
 }
 
 const KIND_LABEL: Record<ContactKind, string> = { phone: "a phone number", email: "an email address", social: "a social media, messaging or payment app contact", link: "a link to an outside document, form or file-sharing page", request: "a request to talk, meet or pay outside TutorLink", address: "a home or postal address" };

@@ -9,6 +9,7 @@ import { SubjectTileGrid } from "@/components/content/SubjectCatalog";
 import { Button } from "@/components/ui/Button";
 import { listedTutors } from "@/server/public";
 import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -16,8 +17,9 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "Tutoring for students",
   description:
-    "Find a tutor for your exact course — AP, SAT and ACT, college chemistry, coding and more. Compare tutors, book lessons in your time zone and keep notes and homework in one place.",
+    "Find a tutor for your exact course: AP, SAT and ACT, college chemistry, coding and more. Compare tutors, book in your time zone, keep homework in one place.",
   alternates: { canonical: "/for-students" },
+  openGraph: pageOpenGraph({ url: "/for-students" }),
 };
 
 const STUDENT_SUBJECTS = ["sat", "act", "ap-exams", "calculus", "chemistry", "physics", "statistics", "college-essays", "python", "spanish", "gre", "lsat"];

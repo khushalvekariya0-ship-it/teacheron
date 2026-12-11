@@ -3,11 +3,13 @@ import Link from "next/link";
 import { PageHero } from "@/components/marketing/Section";
 import { LegalDocument, type DocSection } from "@/components/content/LegalDocument";
 import { SITE } from "@/lib/site";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: `How ${SITE.name} collects, uses, shares and protects personal information — including children's privacy (COPPA), payments through Stripe, cookies, retention and your rights under U.S. state privacy laws such as the CCPA.`,
+  description: `How ${SITE.name} collects, uses, shares and protects personal information: children's privacy (COPPA), Stripe payments, cookies, retention and your rights (CCPA).`,
   alternates: { canonical: "/privacy" },
+  openGraph: pageOpenGraph({ url: "/privacy" }),
 };
 
 const UPDATED = "September 30, 2026";

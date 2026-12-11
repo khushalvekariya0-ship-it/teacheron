@@ -452,7 +452,7 @@ export function GroupField({
 /* ─── Small layout helpers ──────────────────────────────────────────────────── */
 
 export function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={cn("text-[11px] font-medium uppercase tracking-[0.08em] text-subtle", className)}>{children}</p>;
+  return <p className={cn("text-[11px] font-medium uppercase tracking-[0.08em] text-muted", className)}>{children}</p>;
 }
 
 export function ValueList({ items, empty = "Not added yet" }: { items: React.ReactNode[]; empty?: string }) {

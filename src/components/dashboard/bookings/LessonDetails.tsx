@@ -68,7 +68,7 @@ export function LessonDetails({ booking: b, people, isTutor, tz }: { booking: Bo
           {b.notes ? (
             <p className="mt-1.5 rounded-lg border border-line bg-canvas px-3 py-2.5 text-[13.5px] leading-relaxed text-ink-2">{b.notes}</p>
           ) : (
-            <p className="mt-1 text-[13px] text-subtle">No notes were added when this lesson was booked.</p>
+            <p className="mt-1 text-[13px] text-muted">No notes were added when this lesson was booked.</p>
           )}
         </div>
 

@@ -30,10 +30,7 @@ import {
   Stagger,
   StaggerItem,
   WordReveal,
-  gsap,
-  useGSAP,
 } from "@/components/motion";
-import { prefersReducedMotion } from "@/components/motion/gsap";
 import {
   Section,
   SectionHeading,
@@ -63,10 +60,10 @@ import { HeroSearch } from "@/components/search/HeroSearch";
 import { toQueryString } from "@/lib/search";
 import { GRADES, subjectGroups } from "@/lib/data/catalog";
 import type { TestimonialItem } from "@/lib/domain/data";
-import { useApp } from "@/lib/store";
 import { DEFAULT_POLICY } from "@/lib/data/platform";
 import { DEFAULT_WEIGHTS } from "@/lib/matching";
-import { useCatalog, useListedTutors } from "@/lib/store/hooks";
+import { useCatalog, useFaqs, useListedTutors, useTestimonials, useTutorsFromSeed } from "@/lib/store/hooks";
+import { formatCount } from "@/lib/format";
 
 /* ═══ 1 · Hero — what TutorLink is and the subject-and-place search, on a blackboard ═══ */
 
@@ -99,31 +96,28 @@ const HERO_STEPS = [
  * sit on something calm. Film grain ties the two together.
  */
 export function Hero() {
-  const root = React.useRef<HTMLElement>(null);
   const router = useRouter();
-  useGSAP(
-    () => {
-      const items = gsap.utils.toArray<HTMLElement>("[data-hero-in]");
-      if (prefersReducedMotion()) {
-        gsap.set([...items, ...gsap.utils.toArray<HTMLElement>("[data-hero-photo]")], { autoAlpha: 1 });
-        return;
-      }
-      const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
-      tl.fromTo("[data-hero-photo]", { autoAlpha: 0, scale: 1.06 }, { autoAlpha: 1, scale: 1, duration: 1.8 }, 0.1).fromTo(
-        items,
-        { y: 18, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.9, stagger: 0.07 },
-        0.5,
-      );
-    },
-    { scope: root },
-  );
+  const heroRef = React.useRef<HTMLElement>(null);
+  // The photo's drift stops while the hero is scrolled out of view (see .drift in globals.css).
+  React.useEffect(() => {
+    const el = heroRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => el.toggleAttribute("data-paused", !entry?.isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
+  /*
+   * The first screen rises in with CSS alone (hero-photo-in / hero-rise in globals.css), so it is on screen
+   * with the first paint instead of waiting for the page's JavaScript; the headline is the page's largest
+   * paint and starts at once.
+   */
   return (
-    <section ref={root} className="relative isolate overflow-clip border-b border-line bg-night">
-      {/* The photograph, with a very slow drift so it feels alive */}
-      <div data-hero-photo data-reveal className="absolute inset-0 -z-20" aria-hidden>
-        <Image src="/images/hero-blackboard-2.jpg" alt="" fill preload sizes="100vw" className="object-cover object-[64%_20%] [animation:hero-drift_40s_ease-in-out_infinite_alternate]" />
+    <section ref={heroRef} className="relative isolate overflow-clip border-b border-line bg-night">
+      {/* The photograph, with a very slow drift so it feels alive (large screens only: on phones the
+          endless full-screen animation under the grain's blend costs more than it shows). */}
+      <div className="hero-photo-in absolute inset-0 -z-20" aria-hidden>
+        <Image src="/images/hero-blackboard-2.jpg" alt="" fill preload sizes="100vw" className="drift object-cover object-[64%_20%] lg:[animation:hero-drift_40s_ease-in-out_infinite_alternate]" />
       </div>
       {/* Page colour over the words' half, a fade along the bottom, and grain over everything */}
       <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-page via-page/70 to-page/20 lg:bg-gradient-to-r lg:from-page lg:via-page/88 lg:to-page/10" aria-hidden />
@@ -133,24 +127,27 @@ export function Hero() {
       <div className="container-page grid min-h-[calc(100dvh-4rem)] items-center py-20 lg:min-h-[46rem] lg:grid-cols-12 lg:py-24">
         {/* On wide screens the words take the left half; the teachers stay in view on the right. */}
         <div className="lg:col-span-7">
-          <p data-hero-in data-reveal className="kicker">
+          {/* Below lg the wash over the photo is light where these lines sit, so they use full ink there
+              (orange was 1.7:1 on the photo); wide screens keep the brand colour on a solid wash. */}
+          <p className="hero-rise kicker text-ink lg:text-brand">
             Tutoring marketplace · online &amp; in person
           </p>
 
-          <h1 data-hero-in data-reveal className="mt-7 max-w-[13ch] font-heading text-[3.3rem] leading-[0.98] text-ink sm:text-[4.4rem] lg:text-[4.6rem] xl:text-[5.4rem]">
+          <h1 className="hero-rise mt-7 max-w-[13ch] font-heading text-[3.3rem] leading-[0.98] text-ink sm:text-[4.4rem] lg:text-[4.6rem] xl:text-[5.4rem]">
             Learn with the right tutor. Grow with every <em>lesson.</em>
           </h1>
 
-          <p data-hero-in data-reveal className="mt-7 max-w-xl text-[17px] leading-relaxed text-ink-2 sm:text-[18px]">
+          <p className="hero-rise mt-7 max-w-xl text-[17px] leading-relaxed text-ink sm:text-[18px] lg:text-ink-2">
             Online teachers and home tutors for any subject or skill: school, languages, music, yoga and much more. Search by subject and city, compare tutors and book a lesson in a few taps.
           </p>
 
           {/* The same "what and where" search as /tutors: any subject or skill, and a place. */}
-          <div data-hero-in data-reveal className="mt-9">
+          {/* Nearly opaque, so no backdrop blur: blurring the drifting photo behind it cost a repaint every frame. */}
+          <div className="hero-rise mt-9">
             <HeroSearch value={{}} onChange={(next) => {
               const q = toQueryString(next);
               router.push(q ? `/tutors?${q}` : "/tutors");
-            }} className="mt-0 bg-surface/90 backdrop-blur" />
+            }} className="mt-0 bg-surface/95" />
             <ArrowLink href="/tutors" className="mt-4">
               Or browse every tutor
             </ArrowLink>
@@ -238,7 +235,10 @@ export function ThreeSteps() {
 const AREA_PHOTOS = new Set(["arts", "computer-science", "english", "languages", "learning-support", "math", "science", "social-studies", "test-prep"]);
 
 function SubjectExplorer() {
-  const tutors = useListedTutors();
+  const listed = useListedTutors();
+  // The page's seed holds only the featured tutors: count tutors once the store has them all.
+  const fromSeed = useTutorsFromSeed();
+  const tutors = React.useMemo(() => (fromSeed ? [] : listed), [fromSeed, listed]);
   const catalog = useCatalog();
   // Areas and their subjects come from the live catalog (Admin → Catalog), in the admin's order.
   const areas = React.useMemo(() => catalog.categories.map((c) => ({ slug: c.slug, label: c.name, body: c.description })), [catalog]);
@@ -268,7 +268,7 @@ function SubjectExplorer() {
   const summary = (slug: string) => {
     const n = counts.byArea[slug] ?? 0;
     const k = catalog.counts[slug] ?? 0;
-    return n > 0 ? `${n} ${n === 1 ? "tutor" : "tutors"}` : `${k.toLocaleString()} topics`;
+    return n > 0 ? `${n} ${n === 1 ? "tutor" : "tutors"}` : `${formatCount(k)} topics`;
   };
 
   return (
@@ -290,7 +290,7 @@ function SubjectExplorer() {
               value={a.slug}
               onMouseEnter={() => setActive(a.slug)}
               className={cn(
-                "group relative flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 lg:py-3",
+                "group relative flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand lg:py-3",
                 on ? "bg-brand-soft" : "hover:bg-canvas",
               )}
             >
@@ -342,12 +342,14 @@ function SubjectExplorer() {
         value={area.slug}
         forceMount
         // Sticky beside the long list of subjects: picking one near the bottom still shows its panel.
-        className="outline-none lg:sticky lg:top-24 lg:self-start"
+        // (No outline-none: keyboard users need to see when the panel has focus.)
+        className="lg:sticky lg:top-24 lg:self-start"
       >
-        {/* Keyed so each area fades in fresh; no exit animation, so the panel is never empty. */}
+        {/* Keyed so each picked area fades in fresh; no exit animation, so the panel is never empty. The
+            first area is in the server HTML as is (an entrance would hide it until scripts run). */}
         <motion.div
           key={area.slug}
-          initial={{ opacity: 0, y: 8 }}
+          initial={active === null ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
           className="grid gap-8 p-5 sm:p-7 lg:min-h-[460px] lg:grid-cols-[minmax(0,1fr)_260px] lg:p-8 xl:grid-cols-[minmax(0,1fr)_300px]"
@@ -372,7 +374,7 @@ function SubjectExplorer() {
           <div className="flex flex-col">
             <p className="kicker">
               <span className="kicker-dot" aria-hidden />
-              {topicCount.toLocaleString()} topics
+              {formatCount(topicCount)} topics
               {areaTutors > 0 &&
                 ` · ${areaTutors} ${areaTutors === 1 ? "tutor" : "tutors"}`}
             </p>
@@ -389,7 +391,7 @@ function SubjectExplorer() {
               hideLabel
               compact
               area={area.slug}
-              placeholder={`Search ${topicCount.toLocaleString()} topics in ${area.label}…`}
+              placeholder={`Search ${formatCount(topicCount)} topics in ${area.label}…`}
               className="mt-7 max-w-xl"
             />
 
@@ -471,7 +473,7 @@ export function SubjectTiles() {
           <span className="font-semibold text-ink">
             Can&rsquo;t find your subject?
           </span>{" "}
-          We cover {catalog.total.toLocaleString()} topics in {catalog.categories.length}{" "}
+          We cover {formatCount(catalog.total)} topics in {catalog.categories.length}{" "}
           subjects.
         </p>
         <ArrowLink href="/concierge">Help me find a tutor</ArrowLink>
@@ -596,7 +598,7 @@ export function HowItWorks() {
                 <h3
                   className={cn(
                     "mt-2 font-heading text-[26px] font-bold leading-tight tracking-[-0.025em] transition-colors duration-300 sm:text-[30px]",
-                    on ? "text-ink" : "text-ink lg:text-ink/40",
+                    on ? "text-ink" : "text-ink lg:text-ink/60",
                   )}
                 >
                   {s.title}
@@ -604,7 +606,7 @@ export function HowItWorks() {
                 <p
                   className={cn(
                     "mt-3 max-w-lg text-[16px] leading-relaxed transition-colors duration-300",
-                    on ? "text-ink-2" : "text-ink-2 lg:text-ink-2/50",
+                    on ? "text-ink-2" : "text-ink-2 lg:text-ink-2/75",
                   )}
                 >
                   {s.body}
@@ -615,7 +617,7 @@ export function HowItWorks() {
                       key={p}
                       className={cn(
                         "flex items-start gap-2.5 text-[14.5px] transition-opacity duration-300",
-                        on ? "opacity-100" : "lg:opacity-50",
+                        on ? "opacity-100" : "lg:opacity-70",
                       )}
                     >
                       <Check
@@ -796,7 +798,7 @@ export function GetMatched() {
     >
       {/* An old library behind: arched wooden shelves, kept dark and warm so the words stay readable */}
       <div className="absolute inset-0 -z-20" aria-hidden>
-        <Image src="/images/old-library.jpg" alt="" fill sizes="100vw" className="object-cover object-[50%_45%] [animation:hero-drift_50s_ease-in-out_infinite_alternate]" />
+        <Image src="/images/old-library.jpg" alt="" fill sizes="100vw" className="object-cover object-[50%_45%] lg:[animation:hero-drift_50s_ease-in-out_infinite_alternate]" />
       </div>
       <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-night via-night/72 to-night/20" aria-hidden />
       <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-night/30 via-transparent to-night/60" aria-hidden />
@@ -904,7 +906,7 @@ export function GetMatched() {
             <p className="mt-5 flex items-start gap-2.5 text-[13.5px] leading-snug text-muted">
               <Info className="mt-px size-4 shrink-0" aria-hidden />
               Matches are ranked on {Object.keys(DEFAULT_WEIGHTS).length} clear
-              factors across {catalog.total.toLocaleString()} topics.
+              factors across {formatCount(catalog.total)} topics.
             </p>
           </form>
         </Reveal>
@@ -1054,7 +1056,7 @@ function Story({ t, index, featured }: { t: TestimonialItem; index: number; feat
 
 export function Stories() {
   // Only real stories the customer agreed to share — the section hides when there are none.
-  const all = useApp((s) => s.testimonials);
+  const all = useTestimonials();
   const stories = React.useMemo(() => all.filter((t) => t.published && t.consentConfirmed), [all]);
   if (stories.length === 0) return null;
   const [first, ...rest] = stories;
@@ -1158,7 +1160,7 @@ export function BecomeTutor() {
 /* ═══ 10 · FAQ ══════════════════════════════════════════════════════════════════ */
 
 export function HomeFaq() {
-  const all = useApp((s) => s.faqs);
+  const all = useFaqs();
   const faqs = React.useMemo(() => all.filter((f) => f.published && f.audience !== "tutors").slice(0, 7), [all]);
   return (
     <Section>
@@ -1190,7 +1192,8 @@ export function HomeFaq() {
                 <AccordionTrigger className="py-5 text-left text-[16.5px] font-medium sm:text-[17.5px]">
                   {f.q}
                 </AccordionTrigger>
-                <AccordionContent className="text-[16px] leading-relaxed text-ink-2">
+                {/* Kept in the page while closed, so search and answer engines read every answer. */}
+                <AccordionContent forceMount className="text-[16px] leading-relaxed text-ink-2">
                   {f.a}
                 </AccordionContent>
               </AccordionItem>

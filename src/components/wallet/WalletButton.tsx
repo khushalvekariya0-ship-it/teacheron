@@ -4,7 +4,8 @@ import * as React from "react";
 import { Wallet } from "lucide-react";
 import { useSession, useViewerCurrency, useWalletBalance } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils";
-import { WalletDrawer, formatCredits } from "./WalletDrawer";
+import { formatCredits } from "./format";
+import { WalletDrawer } from "./LazyWalletDrawer";
 
 /** Navbar pill with the Study Credits balance; opens the wallet drawer. Only students and parents have a wallet. */
 export function WalletButton({ className }: { className?: string }) {

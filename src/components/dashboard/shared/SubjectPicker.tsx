@@ -54,7 +54,7 @@ export function SubjectPicker({
             invalid && "border-danger",
           )}
         >
-          <span className={value.length ? "text-ink" : "text-subtle"}>{value.length ? `${value.length} selected` : "Choose subjects"}</span>
+          <span className={value.length ? "text-ink" : "text-muted"}>{value.length ? `${value.length} selected` : "Choose subjects"}</span>
           <ChevronDown className={cn("size-4 text-muted transition-transform", open && "rotate-180")} aria-hidden />
         </PopoverTrigger>
         <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0" align="start">
@@ -74,7 +74,7 @@ export function SubjectPicker({
             {groups.length === 0 && !loading && <p className="px-3 py-6 text-center text-sm text-muted">{query.length >= 2 ? `No subjects match “${q}”.` : "Type at least 2 letters to find a subject."}</p>}
             {groups.map((g) => (
               <div key={g.slug} className="py-1">
-                <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-subtle">{g.name}</p>
+                <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted">{g.name}</p>
                 {g.subjects.map((s) => {
                   const selected = value.includes(s.slug);
                   const disabled = !selected && full;

@@ -35,6 +35,8 @@ function highlight(text: string, q: string): React.ReactNode {
 
 export function FaqView({ faqs }: { faqs: Faq[] }) {
   const [group, setGroup] = React.useState<Group>("all");
+  // The list fades in when the topic changes, but not on the first paint: it's in the server HTML, visible.
+  const [switched, setSwitched] = React.useState(false);
   const [query, setQuery] = React.useState("");
   // Browsing: everything starts closed. Searching: matches start open so answers are visible.
   const [openBrowse, setOpenBrowse] = React.useState<string[]>([]);
@@ -77,7 +79,7 @@ export function FaqView({ faqs }: { faqs: Faq[] }) {
         }
       />
     ) : (
-      <motion.div key={group} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="space-y-14">
+      <motion.div key={group} initial={switched ? { opacity: 0, y: 6 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="space-y-14">
         {sections.map((s) => {
           const ids = s.items.map((f) => f.q);
           const value = q ? ids.filter((id) => !closedSearch.includes(id)) : openBrowse.filter((id) => ids.includes(id));
@@ -97,7 +99,7 @@ export function FaqView({ faqs }: { faqs: Faq[] }) {
                 {s.items.map((f) => (
                   <AccordionItem key={f.q} value={f.q}>
                     <AccordionTrigger>{highlight(f.q, q)}</AccordionTrigger>
-                    <AccordionContent>{highlight(f.a, q)}</AccordionContent>
+                    <AccordionContent forceMount>{highlight(f.a, q)}</AccordionContent>
                   </AccordionItem>
                 ))}
               </Accordion>
@@ -108,7 +110,13 @@ export function FaqView({ faqs }: { faqs: Faq[] }) {
     );
 
   return (
-    <Tabs value={group} onValueChange={(v) => setGroup(v as Group)}>
+    <Tabs
+      value={group}
+      onValueChange={(v) => {
+        setSwitched(true);
+        setGroup(v as Group);
+      }}
+    >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <TabsList aria-label="Filter questions by topic" className="min-w-0">
           <TabsTrigger value="all" count={countFor("all")}>All</TabsTrigger>

@@ -669,7 +669,7 @@ function ApplicationCard({
                         <span className="min-w-0">
                           <span className="flex items-center gap-1.5 font-medium text-ink">
                             {f.label}
-                            <span className="font-normal text-subtle">· weight {f.weight}</span>
+                            <span className="font-normal text-muted">· weight {f.weight}</span>
                           </span>
                           <span className="block text-muted">
                             <span className="sr-only">{FACTOR_STATUS_LABEL[f.status]}: </span>

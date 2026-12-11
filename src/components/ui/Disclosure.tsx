@@ -33,7 +33,21 @@ export function AccordionTrigger({ className, children, ...props }: React.Compon
   );
 }
 
-export function AccordionContent({ className, children, ...props }: React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Content>) {
+export function AccordionContent({ className, children, forceMount, ...props }: React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Content>) {
+  /*
+   * forceMount keeps a closed panel's text in the page, so search and answer engines read every FAQ answer.
+   * Radix doesn't hide a force-mounted panel itself (hence data-[state=closed]:hidden), and doesn't measure
+   * one before it opens, so it opens by growing its grid row instead of animating to a measured height.
+   */
+  if (forceMount) {
+    return (
+      <AccordionPrimitive.Content forceMount className="grid data-[state=closed]:hidden data-[state=open]:animate-accordion-open" {...props}>
+        <div className="min-h-0 overflow-hidden">
+          <div className={cn("pb-5 pr-12 text-[15px] leading-relaxed text-ink-2", className)}>{children}</div>
+        </div>
+      </AccordionPrimitive.Content>
+    );
+  }
   return (
     <AccordionPrimitive.Content className="overflow-hidden data-[state=open]:animate-accordion-down data-[state=closed]:animate-accordion-up" {...props}>
       <div className={cn("pb-5 pr-12 text-[15px] leading-relaxed text-ink-2", className)}>{children}</div>
@@ -66,5 +80,5 @@ export function TabsTrigger({ className, children, count, ...props }: React.Comp
 }
 
 export function TabsContent({ className, ...props }: React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className={cn("pt-6 outline-none data-[state=active]:animate-[overlay-in_240ms_ease-out]", className)} {...props} />;
+  return <TabsPrimitive.Content className={cn("pt-6 data-[state=active]:animate-[overlay-in_240ms_ease-out]", className)} {...props} />;
 }

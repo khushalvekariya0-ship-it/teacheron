@@ -70,7 +70,7 @@ export function AvailabilitySection({ tutor, onBook }: { tutor: Tutor; onBook: (
                   {data.blocks.map((t) => (
                     <th key={t.value} scope="col" className="px-1.5 py-2.5 text-center font-medium sm:px-2">
                       <span className="block text-ink-2">{t.label}</span>
-                      <span className="hidden font-normal text-subtle sm:block">{t.range}</span>
+                      <span className="hidden font-normal text-muted sm:block">{t.range}</span>
                     </th>
                   ))}
                   <th scope="col" className="hidden px-4 py-2.5 text-left font-medium md:table-cell">
@@ -102,7 +102,7 @@ export function AvailabilitySection({ tutor, onBook }: { tutor: Tutor; onBook: (
                                 "flex h-7 items-center justify-center rounded-md text-[11px] font-medium",
                                 level === 2 && "bg-navy text-on-ink",
                                 level === 1 && "bg-navy-100 text-navy",
-                                level === 0 && "bg-sunken text-subtle",
+                                level === 0 && "bg-sunken text-muted",
                               )}
                             >
                               <span className="sr-only">

@@ -17,6 +17,7 @@ import { Sheet, SheetContent } from "@/components/ui/Overlay";
 import { toast } from "@/components/ui/Toast";
 import { WalletDrawer } from "@/components/wallet/WalletDrawer";
 import { useIsDesktop } from "./useMediaQuery";
+import { SLOT_ERROR, type BookingRequest } from "./booking-request";
 import { ConsentGate, FlowLoading, RoleGate, SignInGate } from "./BookingGates";
 import { DetailsStep, NOTES_MAX, ReviewStep, SuccessStep, TimeStep, freeWeeksInARow, lessonMinutes, lessonPrice, useWeeklyPlan, type Draft } from "./BookingSteps";
 
@@ -28,16 +29,6 @@ const STEPS: { key: Exclude<Step, "success">; label: string; long: string }[] = 
   { key: "review", label: "Confirm", long: "Review and confirm" },
 ];
 
-/** Errors from createBooking that mean the chosen time no longer works. */
-export const SLOT_ERROR = /just booked|notice|days ahead|start times|valid time/i;
-
-export interface BookingRequest {
-  /** Increments every time a booking button is pressed, so the flow can reset or resume. */
-  id: number;
-  type: BookingType;
-  /** A time already picked on the profile calendar: the drawer opens straight on "Confirm". */
-  preset?: { startUtc: string; duration: number; subject: string };
-}
 
 function StepIndicator({ step }: { step: Step }) {
   const idx = STEPS.findIndex((s) => s.key === step);
@@ -144,7 +135,8 @@ export function BookingFlow({ tutor, open, onOpenChange, request }: { tutor: Tut
               : null;
 
   // A new press of a booking button: resume an unfinished flow of the same type, otherwise start over.
-  const [prevRequest, setPrevRequest] = React.useState(request.id);
+  // From 0 (no press yet): the flow is mounted on its first opening, so that press counts as new too.
+  const [prevRequest, setPrevRequest] = React.useState(0);
   if (prevRequest !== request.id) {
     setPrevRequest(request.id);
     const resume = step !== "success" && draft.type === wantedType(request.type) && (me?.role !== "parent" || !!draft.childId);
@@ -452,7 +444,6 @@ export function BookingFlow({ tutor, open, onOpenChange, request }: { tutor: Tut
           footer={footer ?? undefined}
           className={isDesktop ? "w-[min(100vw,32rem)]" : "max-h-[92dvh]"}
           onInteractOutside={(e) => (submitting || walletOpen) && e.preventDefault()}
-          data-lenis-prevent
         >
           {body}
         </SheetContent>

@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { db, nowIso, transaction, type Tx } from "./db";
 import { deleteCascade } from "./cascade";
 import { env } from "./env";
+import { SESSION_COOKIE } from "./session-cookie";
 
 /*
  * Sign-in, kept in MongoDB (it replaces Supabase Auth). The shape of the API follows the Supabase client
@@ -22,7 +23,7 @@ import { env } from "./env";
  * The account row in `users` is created and kept in step here (it was a database trigger before).
  */
 
-export const SESSION_COOKIE = "tl_session";
+export { SESSION_COOKIE };
 const SESSION_DAYS = 30;
 
 /* ─── Types (the fields the site reads, named as Supabase names them) ───────── */

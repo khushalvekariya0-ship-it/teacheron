@@ -76,7 +76,7 @@ export function TidySubjectsPanel() {
           ) : (
             <>
               <p className="text-[14.5px] font-semibold text-ink">{preview.total.toLocaleString()} sub-categories would move:</p>
-              <ul className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1" data-lenis-prevent>
+              <ul className="mt-3 max-h-[420px] space-y-2 overflow-y-auto pr-1">
                 {preview.groups.map((g) => (
                   <li key={`${g.from}>${g.to}`} className="rounded-lg bg-canvas px-3 py-2 text-[13.5px]">
                     <span className="inline-flex items-center gap-1.5 font-medium text-ink">

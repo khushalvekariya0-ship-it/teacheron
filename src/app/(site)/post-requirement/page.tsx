@@ -1,30 +1,28 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { cookies } from "next/headers";
 import { Panel } from "@/components/marketing/Section";
 import { RequirementWizard } from "@/components/requirements/RequirementWizard";
+import { SESSION_COOKIE } from "@/server/session-cookie";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Post a requirement",
   description: "Tell tutors what you need — subject, goals, schedule and budget — and let qualified tutors apply. Free for families; only your city and ZIP are shown.",
   alternates: { canonical: "/post-requirement" },
+  openGraph: pageOpenGraph({ url: "/post-requirement" }),
 };
 
-function Fallback() {
-  return (
-    <div className="container-page pb-24 pt-8 sm:pt-12" role="status" aria-label="Loading">
-      <div className="skeleton h-3.5 w-32" />
-      <div className="skeleton mt-4 h-9 w-80 max-w-full" />
-      <div className="skeleton mt-10 h-[460px] rounded-2xl" />
-    </div>
-  );
-}
-
-export default function PostRequirementPage() {
+export default async function PostRequirementPage() {
+  /*
+   * Rendered per request: a visitor without a session (and every search engine) gets the introduction in
+   * the HTML, a signed-in family the wizard's loading frame. The browser's store has the final say.
+   * No Suspense boundary: per request, the wizard's search params are known on the server, and React sends
+   * a large boundary's fallback first with the content in a hidden copy (two headings in the HTML).
+   */
+  const signedIn = (await cookies()).has(SESSION_COOKIE);
   return (
     <Panel as="div">
-      <Suspense fallback={<Fallback />}>
-        <RequirementWizard />
-      </Suspense>
+      <RequirementWizard signedIn={signedIn} />
     </Panel>
   );
 }

@@ -38,12 +38,19 @@ export interface BlogPost {
   body: { h?: string; p: string }[];
 }
 
-export const BLOG_POSTS: BlogPost[] = [
+/** Reading time at about 220 words a minute, never under a minute: from the text itself, so it can't drift. */
+export function readMinutesOf(body: { h?: string; p: string }[]): number {
+  const words = body.reduce((n, b) => n + `${b.h ?? ""} ${b.p}`.split(/\s+/).filter(Boolean).length, 0);
+  return Math.max(1, Math.round(words / 220));
+}
+
+export const BLOG_POSTS: BlogPost[] = (
+  [
   {
     slug: "how-to-choose-a-tutor",
     title: "How to choose a tutor: a practical checklist for parents",
     excerpt: "Qualifications matter, but fit matters more. Here's how to evaluate tutors before and after a trial lesson.",
-    category: "Parents", author: "TutorLink Editorial", date: "2026-09-10", readMinutes: 6,
+    category: "Parents", author: "TutorLink Editorial", date: "2026-09-10", readMinutes: 1,
     body: [
       { p: "Most families start by comparing credentials and price. Those matter — but the best predictor of progress is whether your child feels understood and challenged in the first few sessions." },
       { h: "Before you book", p: "Write down one specific goal (for example, 'raise the algebra grade from C to B by the end of the semester'). Share it in your first message. A good tutor will respond with questions, not just availability." },
@@ -55,7 +62,7 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "digital-sat-study-plan",
     title: "A 10-week Digital SAT study plan that actually fits a school schedule",
     excerpt: "A realistic week-by-week plan with full-length practice, error logs and targeted review.",
-    category: "Test prep", author: "TutorLink Editorial", date: "2026-08-22", readMinutes: 8,
+    category: "Test prep", author: "TutorLink Editorial", date: "2026-08-22", readMinutes: 1,
     body: [
       { p: "Ten weeks is enough time to make meaningful gains on the Digital SAT if the plan is consistent and focused on your specific errors." },
       { h: "Weeks 1–2: Baseline", p: "Take one full-length adaptive practice test under real conditions. Log every missed question by type, not just by section." },
@@ -67,7 +74,7 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "online-vs-in-person-tutoring",
     title: "Online or in-person tutoring? How to decide",
     excerpt: "Both work well. The right choice depends on the learner, the subject and your schedule.",
-    category: "Parents", author: "TutorLink Editorial", date: "2026-07-30", readMinutes: 5,
+    category: "Parents", author: "TutorLink Editorial", date: "2026-07-30", readMinutes: 1,
     body: [
       { p: "Online tutoring widens your choice of tutors dramatically and removes travel time. In-person tutoring can help younger children and hands-on subjects." },
       { h: "When online works best", p: "Older students, test prep, writing, languages and programming all translate well to online sessions with a shared whiteboard or document." },
@@ -78,7 +85,7 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "building-a-tutoring-business",
     title: "Building a sustainable tutoring practice: pricing, scheduling and retention",
     excerpt: "Advice for tutors on setting rates, protecting your calendar and keeping families for the long term.",
-    category: "Tutors", author: "TutorLink Editorial", date: "2026-07-12", readMinutes: 7,
+    category: "Tutors", author: "TutorLink Editorial", date: "2026-07-12", readMinutes: 1,
     body: [
       { p: "Tutors who build sustainable practices treat their calendar, communication and pricing as seriously as their teaching." },
       { h: "Set rates with intention", p: "Research rates for your subject and area, then price for the value of your specialty. Offer a trial to reduce risk for families rather than discounting your regular rate." },
@@ -89,11 +96,12 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: "executive-function-at-home",
     title: "Five executive function habits you can practice at home",
     excerpt: "Small routines that help students plan, start and finish their work.",
-    category: "Students", author: "TutorLink Editorial", date: "2026-06-18", readMinutes: 4,
+    category: "Students", author: "TutorLink Editorial", date: "2026-06-18", readMinutes: 1,
     body: [
       { p: "Executive function skills — planning, prioritizing, starting and finishing — can be taught and practiced like any other skill." },
       { h: "A weekly review", p: "Fifteen minutes every Sunday: look at the week ahead, list every assignment and pick when each will be done." },
       { h: "A start-up routine", p: "The same three steps before every homework session: clear the desk, open the planner, choose the first small task." },
     ],
   },
-];
+  ] satisfies BlogPost[]
+).map((p) => ({ ...p, readMinutes: readMinutesOf(p.body) }));

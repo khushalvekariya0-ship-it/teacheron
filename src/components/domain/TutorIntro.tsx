@@ -7,7 +7,7 @@ import { subjectName } from "@/lib/data/catalog";
 import { useHydrated, useNow } from "@/lib/store/hooks";
 import { zonedParts } from "@/lib/time";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
-import { usePlayableVideoUrl } from "./IntroVideoPlayer";
+import { usePlayableVideoUrl } from "./playable-video";
 
 /** How long an intro plays on a card before it starts again. */
 export const INTRO_SECONDS = 15;

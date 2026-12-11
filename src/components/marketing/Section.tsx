@@ -155,12 +155,13 @@ export function PageHero({
   const center = align === "center" && !image;
   const text = (
     <div className={cn("max-w-3xl", center && "mx-auto flex flex-col items-center")}>
+      {/* The hero rises in with CSS (globals.css), so it paints with the HTML instead of after the scripts. */}
       {eyebrow && (
-        <Reveal>
+        <div className="hero-rise">
           <Eyebrow className={compact ? "mb-5" : "mb-6"} center={center}>
             {eyebrow}
           </Eyebrow>
-        </Reveal>
+        </div>
       )}
       <WordReveal
         text={title}
@@ -173,14 +174,14 @@ export function PageHero({
         )}
       />
       {description && (
-        <Reveal delay={0.2}>
+        <div className="hero-rise" style={{ animationDelay: "0.2s" }}>
           <p className={cn("max-w-2xl leading-relaxed text-muted", compact ? "mt-4 text-[17px]" : "mt-5 text-[18px]")}>{description}</p>
-        </Reveal>
+        </div>
       )}
       {actions && (
-        <Reveal delay={0.3} className={cn("mt-8 flex flex-wrap gap-3", center && "justify-center")}>
+        <div className={cn("hero-rise mt-8 flex flex-wrap gap-3", center && "justify-center")} style={{ animationDelay: "0.3s" }}>
           {actions}
-        </Reveal>
+        </div>
       )}
     </div>
   );
@@ -197,11 +198,11 @@ export function PageHero({
         {image ? (
           <div className="grid items-center gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
             {text}
-            <Reveal delay={0.15}>
+            <div className="hero-rise" style={{ animationDelay: "0.15s" }}>
               <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-line shadow-xl">
                 <Image src={image.src} alt={image.alt} fill preload sizes="(min-width: 1024px) 520px, 100vw" className="object-cover" />
               </div>
-            </Reveal>
+            </div>
           </div>
         ) : (
           text

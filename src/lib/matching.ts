@@ -213,7 +213,7 @@ export function scoreTutor(tutor: Tutor, c: MatchCriteria, weights = DEFAULT_WEI
 export function rankTutors(tutors: Tutor[], c: MatchCriteria, weights = DEFAULT_WEIGHTS): MatchResult[] {
   return tutors
     .map((t) => scoreTutor(t, c, weights))
-    .sort((a, b) => Number(a.disqualified) - Number(b.disqualified) || b.percent - a.percent || b.tutor.lessonsCompleted - a.tutor.lessonsCompleted || a.tutor.lastName.localeCompare(b.tutor.lastName));
+    .sort((a, b) => Number(a.disqualified) - Number(b.disqualified) || b.percent - a.percent || b.tutor.lessonsCompleted - a.tutor.lessonsCompleted || a.tutor.lastName.localeCompare(b.tutor.lastName, "en"));
 }
 
 /** Money symbols and words a budget can be typed with ("₹800", "rs 800", "800 rupees", "£40"…). */

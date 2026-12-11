@@ -7,6 +7,7 @@ import { ArrowLink, CtaBand, Panel, Section, SectionHeading } from "@/components
 import { PostCard, PostCover, PostMeta } from "@/components/content/Blog";
 import type { BlogPost } from "@/lib/data/content";
 import { SITE } from "@/lib/site";
+import { breadcrumbList, jsonLdHtml, LOGO, ORGANIZATION_ID, pageOpenGraph, SHARE_IMAGE } from "@/lib/seo";
 import { publishedPosts } from "@/server/public";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
@@ -31,14 +32,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: post.excerpt,
     alternates: { canonical: `/blog/${post.slug}` },
     authors: [{ name: post.author }],
-    openGraph: { type: "article", title: post.title, description: post.excerpt, publishedTime: post.date, authors: [post.author], siteName: SITE.name, locale: "en_US" },
+    openGraph: pageOpenGraph({ type: "article", title: post.title, description: post.excerpt, url: `/blog/${post.slug}`, publishedTime: post.date, authors: [post.author], section: post.category }),
   };
 }
 
 const CTA: Record<BlogPost["category"], { title: string; description: string; primary: { href: string; label: string }; secondary: { href: string; label: string } }> = {
   Parents: { title: "Ready to find a tutor?", description: "Search is free. Every recommendation explains why it matches.", primary: { href: "/concierge", label: "Help me find a tutor" }, secondary: { href: "/for-parents", label: "Parent accounts" } },
   Students: { title: "Want help staying on track?", description: "Find a tutor who teaches exactly what you're studying.", primary: { href: "/tutors", label: "Find a tutor" }, secondary: { href: "/subjects/study-skills", label: "Study skills tutors" } },
-  "Test prep": { title: "Build your plan with a tutor.", description: "Test prep specialists can turn a practice score into a week-by-week plan.", primary: { href: "/tutors?subject=sat", label: "SAT tutors" }, secondary: { href: "/subjects/act", label: "ACT tutors" } },
+  "Test prep": { title: "Build your plan with a tutor.", description: "Test prep specialists can turn a practice score into a week-by-week plan.", primary: { href: "/subjects/sat", label: "SAT tutors" }, secondary: { href: "/subjects/act", label: "ACT tutors" } },
   Tutors: { title: "Teach on your terms.", description: "Set your rates and schedule, and get paid to your bank account.", primary: { href: "/become-a-tutor", label: "Become a tutor" }, secondary: { href: "/pricing#tutors", label: "Plans & commission" } },
 };
 
@@ -50,24 +51,31 @@ export default async function BlogPostPage({ params }: Props) {
   const all = await publishedPosts();
   const related = [...all.filter((p) => p.slug !== post.slug && p.category === post.category), ...all.filter((p) => p.slug !== post.slug && p.category !== post.category)].slice(0, 3);
   const url = `${SITE.url}/blog/${post.slug}`;
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: post.title,
-    description: post.excerpt,
-    datePublished: post.date,
-    dateModified: post.date,
-    author: { "@type": "Organization", name: post.author },
-    publisher: { "@type": "Organization", name: SITE.name, url: SITE.url },
-    mainEntityOfPage: { "@type": "WebPage", "@id": url },
-    articleSection: post.category,
-    url,
-  };
+  const jsonLd = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: post.title,
+      description: post.excerpt,
+      image: `${SITE.url}${SHARE_IMAGE.url}`,
+      datePublished: post.date,
+      dateModified: post.date,
+      author: { "@type": "Organization", name: post.author, url: SITE.url },
+      publisher: { "@type": "Organization", "@id": ORGANIZATION_ID, name: SITE.name, url: SITE.url, logo: LOGO },
+      mainEntityOfPage: { "@type": "WebPage", "@id": url },
+      articleSection: post.category,
+      url,
+    },
+    breadcrumbList([
+      { name: "Blog", path: "/blog" },
+      { name: post.title, path: `/blog/${post.slug}` },
+    ]),
+  ];
   const [lead, ...body] = post.body;
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdHtml(jsonLd)} />
       <article>
         <header className="bg-brand-soft">
           <div className="container-page pb-14 pt-10 sm:pb-16 sm:pt-12 lg:pb-20 lg:pt-14">

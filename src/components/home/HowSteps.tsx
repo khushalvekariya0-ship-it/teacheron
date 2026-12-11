@@ -45,7 +45,7 @@ function usePool(): Tutor[] {
             Number(b.featured) - Number(a.featured) ||
             (b.rating ?? 0) - (a.rating ?? 0) ||
             b.reviewCount - a.reviewCount ||
-            a.lastName.localeCompare(b.lastName),
+            a.lastName.localeCompare(b.lastName, "en"),
         )
         .slice(0, 4),
     [tutors],

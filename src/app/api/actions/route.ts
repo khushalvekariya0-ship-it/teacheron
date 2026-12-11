@@ -12,6 +12,8 @@ import { prepareArgs } from "@/server/prepare";
 import { ACTION_ARGS, parseArgs } from "@/server/schemas";
 import { accountById, authState } from "@/server/session";
 import { buildState } from "@/server/snapshot";
+import { forgetListedTutors } from "@/server/public";
+import { forgetVisitorState } from "@/server/state-cache";
 import { authAdmin, authForRequest } from "@/server/auth-client";
 import { db } from "@/server/db";
 import { emailNotifications } from "@/server/notify-email";
@@ -32,10 +34,12 @@ export const maxDuration = 60;
 /**
  * Actions that change what public, server-rendered pages show (tutor profiles, subjects, jobs,
  * reviews, the blog and FAQs, platform settings). Those pages are cached for a minute; after one of
- * these succeeds they are rebuilt on their next visit instead.
+ * these succeeds they are rebuilt on their next visit instead, and that visit waits for the rebuild.
+ * So frequent edits that public pages barely show (a tutor's calendar, a family's unpublished draft)
+ * are left to the minute's refresh, rather than making every page's next visitor wait.
  */
 const PUBLIC_CHANGES = new Set<ActionName>([
-  "submitOnboarding", "updateTutorProfile", "setAvailability", "setExceptions", "setBookingRules", "setTrial", "deleteMyAccount",
+  "submitOnboarding", "updateTutorProfile", "setTrial", "deleteMyAccount",
   "publishRequirement", "setRequirementStatus", "deleteRequirement", "saveRequirementDraft", "submitReview", "respondToReview",
   "reviewVerification", "setUserStatus", "moderateReview", "setFlag", "updatePolicy", "setPlatformFee", "setTutorListing", "takeDownRequirement", "deleteAccount",
   "savePlan", "deletePlan", "movePlan", "saveCreditPack", "deleteCreditPack",
@@ -44,8 +48,32 @@ const PUBLIC_CHANGES = new Set<ActionName>([
 ]);
 
 function refreshPublicPages() {
+  forgetListedTutors();
   revalidatePath("/", "layout");
   revalidatePath("/sitemap.xml");
+}
+
+/** A draft save changes a public page only when it edits a job that is live. */
+function changesPublicPages(action: ActionName, data: unknown): boolean {
+  if (!PUBLIC_CHANGES.has(action)) return false;
+  if (action === "saveRequirementDraft") return (data as { status?: string } | undefined)?.status === "published";
+  return true;
+}
+
+/**
+ * Frequent actions that only change the person's own records, never what visitors are sent. Every other
+ * action (bookings and calendars too: visitors' time pickers show busy times) clears the visitor answer
+ * this server keeps (src/server/state-cache.ts).
+ */
+const PRIVATE_ONLY = new Set<ActionName>([
+  "sendMessage", "markConversationRead", "markNotificationRead", "markAllNotificationsRead", "markSectionRead", "startConversation", "contactLearner",
+  "toggleFavorite", "toggleSavedJob", "saveSearch", "updateSavedSearch", "deleteSavedSearch", "setNotificationPref", "saveStudentProfile", "saveOnboarding",
+  "addProgressNote", "setTopicStatus", "addGoal", "assignHomework", "submitHomework", "reviewHomework", "validateCoupon", "logConversationAccess",
+]);
+
+function changesVisitorState(action: ActionName, data: unknown): boolean {
+  if (action === "saveRequirementDraft") return changesPublicPages(action, data);
+  return !PRIVATE_ONLY.has(action);
 }
 
 export async function POST(request: Request) {
@@ -83,7 +111,8 @@ export async function POST(request: Request) {
     const origin = siteOrigin(request);
     // Email copies go out after the response, so a slow mail service never delays the page.
     const result = await runAction(action, prepared.args, { userId: me.id }, (created) => after(() => emailNotifications(created, origin)));
-    if (result.ok && PUBLIC_CHANGES.has(action)) refreshPublicPages();
+    if (result.ok && changesVisitorState(action, result.data)) forgetVisitorState();
+    if (result.ok && changesPublicPages(action, result.data)) refreshPublicPages();
     // A message file refused for its name was never attached: it's removed from storage (the person attaches it
     // again, renamed). Homework isn't included: its path can be an earlier submission's file that is still in use.
     if (!result.ok && action === "sendMessage" && /^The file name looks like/.test(result.error)) {

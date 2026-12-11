@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { PageHero, Section } from "@/components/marketing/Section";
 import { EnglishLevelTest } from "@/components/content/EnglishLevelTest";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Free English level test",
-  description: "Check your English level in about 10 minutes: 24 questions from beginner (A1) to proficient (C2), your estimated level, and English tutors for your next step. Free, no sign-up.",
+  description: "Check your English level in 10 minutes: 24 questions from A1 (beginner) to C2 (proficient), your estimated level and tutors to help next. Free, no sign-up.",
   alternates: { canonical: "/english-level-test" },
+  openGraph: pageOpenGraph({ url: "/english-level-test" }),
 };
 
 export default function EnglishLevelTestPage() {

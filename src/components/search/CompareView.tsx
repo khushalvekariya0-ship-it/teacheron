@@ -112,7 +112,7 @@ function AvailabilityCell({ tutor }: { tutor: Tutor }) {
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1" aria-label={days.length ? `Available ${days.map((d) => DAY_SHORT[d]).join(", ")}` : "No regular weekly hours"}>
         {WEEK.map((d) => (
-          <span key={d} aria-hidden className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", days.includes(d) ? "bg-navy-50 text-navy" : "bg-sunken text-subtle line-through decoration-subtle/60")}>
+          <span key={d} aria-hidden className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", days.includes(d) ? "bg-navy-50 text-navy" : "bg-sunken text-muted line-through decoration-subtle")}>
             {DAY_SHORT[d].slice(0, 2)}
           </span>
         ))}

@@ -10,8 +10,8 @@ import { paymentProviderName } from "@/lib/checkout";
 import { useHydrated, useSession, useViewerCurrency, useWalletBalances } from "@/lib/store/hooks";
 import { STUDY_CREDIT_PACKS, studyPackAmount } from "@/lib/data/platform";
 import { formatDate } from "@/lib/format";
-import { formatMoney, type Currency } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { formatCredits } from "./format";
 import { Button } from "@/components/ui/Button";
 import { RadioCards } from "@/components/ui/Controls";
 import { Sheet, SheetContent } from "@/components/ui/Overlay";
@@ -21,9 +21,7 @@ import { toast } from "@/components/ui/Toast";
 type TopUpMethod = Exclude<PayMethod, "wallet">;
 
 /** Whole amounts read as "₹500" / "$50"; anything else keeps its paise / cents. US dollars when no currency is given. */
-export function formatCredits(cents: number, currency?: Currency): string {
-  return formatMoney(cents, currency);
-}
+export { formatCredits };
 
 /**
  * The learner's Study Credits: balance, a top-up in two taps, and recent activity.
@@ -32,7 +30,7 @@ export function formatCredits(cents: number, currency?: Currency): string {
 export function WalletDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" title="Study wallet" description="Prepaid credits. Pay for a lesson in one tap." data-lenis-prevent>
+      <SheetContent side="right" title="Study wallet" description="Prepaid credits. Pay for a lesson in one tap.">
         {/* Mounted only while open, so the form starts fresh every time. */}
         <WalletBody onClose={() => onOpenChange(false)} />
       </SheetContent>

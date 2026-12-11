@@ -56,7 +56,7 @@ export function ResultCard({ result, rank, criteria }: { result: MatchResult; ra
             <span className="inline-flex items-center gap-1">
               <MapPin className="size-3.5 text-subtle" aria-hidden />
               {t.city}, {t.state}
-              {result.distanceMiles != null && t.modes.includes("in_person") && <span className="text-subtle">· {Math.max(1, Math.round(result.distanceMiles))} mi</span>}
+              {result.distanceMiles != null && t.modes.includes("in_person") && <span className="text-muted">· {Math.max(1, Math.round(result.distanceMiles))} mi</span>}
             </span>
             <span>{modes}</span>
           </div>

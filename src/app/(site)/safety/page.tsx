@@ -3,11 +3,13 @@ import { ArrowRight, Check, CircleAlert, GraduationCap, Monitor, Users, UsersRou
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { ArrowLink, CtaBand, PageHero, Section, SectionHeading } from "@/components/marketing/Section";
 import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { pageOpenGraph } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Safety guidelines",
   description: "Practical safety guidelines for families and tutors on TutorLink — online and in-person lessons, protecting minors, avoiding scams, and how to report a concern.",
   alternates: { canonical: "/safety" },
+  openGraph: pageOpenGraph({ url: "/safety" }),
 };
 
 function GuideCard({ icon, title, intro, items }: { icon: React.ReactNode; title: string; intro: string; items: { t: string; b: string }[] }) {

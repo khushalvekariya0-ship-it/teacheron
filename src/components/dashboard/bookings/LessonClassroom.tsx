@@ -7,7 +7,7 @@ import { formatDateTime } from "@/lib/format";
 import { useViewerTimezone } from "@/lib/store/hooks";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
-import { GuestLinkBox } from "@/components/classroom/live/LiveClassroom";
+import { GuestLinkBox } from "@/components/classroom/live/GuestLinkBox";
 import { prefetchSpeechReader } from "@/components/classroom/live/deviceSpeech";
 import { useApp } from "@/lib/store";
 

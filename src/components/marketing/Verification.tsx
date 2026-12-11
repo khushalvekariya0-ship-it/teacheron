@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import { ArrowRight, BadgeCheck, GraduationCap, ScrollText, ShieldCheck } from "lucide-react";
 import type { VerificationKind, VerificationStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { EASE, Stagger, StaggerItem } from "@/components/motion";
+import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { VERIFICATION_LABEL, VerificationStatusBadge } from "@/components/domain/Badges";
 
 export const VERIFICATION_STATES: { status: VerificationStatus; body: string }[] = [
@@ -26,15 +25,9 @@ export const VERIFICATION_CHECKS: { kind: VerificationKind; icon: React.ReactNod
 
 function Node({ status, delay, className }: { status: VerificationStatus; delay: number; className?: string }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.6 }}
-      transition={{ duration: 0.5, ease: EASE, delay }}
-      className={cn("relative z-10 flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-3", className)}
-    >
+    <Reveal y={8} delay={delay} amount={0.6} className={cn("relative z-10 flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-3", className)}>
       <VerificationStatusBadge status={status} />
-    </motion.div>
+    </Reveal>
   );
 }
 
@@ -42,13 +35,15 @@ function Connector({ delay, vertical }: { delay: number; vertical?: boolean }) {
   return (
     <div className={cn("relative flex items-center justify-center", vertical ? "h-6 w-full" : "h-full w-6 sm:w-10")} aria-hidden>
       <div className={cn("bg-line", vertical ? "h-full w-px" : "h-px w-full")}>
-        <motion.div
+        <Reveal
+          y={0}
+          delay={delay}
+          amount={0.6}
+          style={{ "--reveal-scale": vertical ? "1 0" : "0 1" } as React.CSSProperties}
           className={cn("bg-ink", vertical ? "h-full w-px origin-top" : "h-px w-full origin-left")}
-          initial={vertical ? { scaleY: 0 } : { scaleX: 0 }}
-          whileInView={vertical ? { scaleY: 1 } : { scaleX: 1 }}
-          viewport={{ once: true, amount: 0.6 }}
-          transition={{ duration: 0.5, ease: EASE, delay }}
-        />
+        >
+          {null}
+        </Reveal>
       </div>
     </div>
   );

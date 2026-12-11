@@ -6,7 +6,6 @@ import type {
 } from "@/lib/types";
 import { readPricing, type BookingPolicy, type Pricing } from "@/lib/data/platform";
 import { DEFAULT_CONTACT_SAFETY, type ContactSafety } from "@/lib/safety-settings";
-import { maskMatches, scanContact } from "./contact";
 
 /*
  * The application's data, as one plain object. The same shape is used in two places:
@@ -196,15 +195,6 @@ export function emptyData(defaults: Pick<Data, "flags" | "policy" | "platformFee
 
 /* ─── Shared rules and helpers ───────────────────────────────────────────── */
 
-/**
- * Masks phone numbers, emails and other-app handles in text other people read (profiles, job posts,
- * applications, reviews, booking notes), using the same detection as chat (./contact.ts). Returns the
- * safe text and whether anything was masked.
- */
-export function maskContactInfo(body: string): { text: string; masked: boolean } {
-  const found = scanContact(body, "chat");
-  return found.found ? { text: maskMatches(body, found.matches, "[contact details hidden]"), masked: true } : { text: body, masked: false };
-}
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   messages: { in_app: true, email: true, sms: false },

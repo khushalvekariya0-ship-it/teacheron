@@ -24,6 +24,7 @@ import { useApp } from "@/lib/store";
 import { ROLE_LABEL } from "@/lib/data/users";
 import { homeFor } from "@/lib/permissions";
 import { SearchTrigger, openCommandPalette } from "./CommandPalette";
+import { formatCount } from "@/lib/format";
 
 type NavLink = { label: string; href: string; description: string; icon: React.ComponentType<{ className?: string }> };
 type NavGroup = { label: string; href?: string; links?: NavLink[]; feature?: { title: string; body: string; href: string; cta: string }; mega?: "subjects" };
@@ -77,6 +78,23 @@ export function Navbar() {
   const [menu, setMenu] = React.useState(false);
   const [scrolled, setScrolled] = React.useState(false);
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panelId = React.useId();
+  const items = React.useRef(new Map<string, HTMLLIElement>());
+
+  // The dropdowns follow the disclosure pattern (a button that shows a list of links), not a menu.
+  // Escape closes the open one wherever focus is, since hovering can open it too, and puts focus
+  // back on its button if focus was inside, so the next Tab carries on from there.
+  React.useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      const li = items.current.get(open);
+      setOpen(null);
+      if (li && li.contains(document.activeElement)) li.querySelector<HTMLElement>("button[aria-expanded]")?.focus({ preventScroll: true });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const { scrollY } = useScroll();
   useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 8));
@@ -105,7 +123,6 @@ export function Navbar() {
 
   return (
     <header
-      onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
       className={cn(
         "sticky top-0 z-40 border-b transition-[background-color,border-color,box-shadow] duration-200",
         scrolled ? "glass border-line" : "border-line/60 bg-page",
@@ -116,8 +133,23 @@ export function Navbar() {
 
         <nav aria-label="Main" className="hidden xl:block">
           <ul className="flex items-center gap-0.5">
-            {NAV.map((g) => (
-              <li key={g.label} className="relative" onMouseEnter={() => (g.links || g.mega) && openMenu(g.label)} onMouseLeave={() => (g.links || g.mega) && scheduleClose()}>
+            {NAV.map((g, i) => (
+              <li
+                key={g.label}
+                ref={(el) => {
+                  if (el) items.current.set(g.label, el);
+                  else items.current.delete(g.label);
+                }}
+                className="relative"
+                onMouseEnter={() => (g.links || g.mega) && openMenu(g.label)}
+                onMouseLeave={() => (g.links || g.mega) && scheduleClose()}
+                // Tabbing out of an open dropdown closes it, so it can't cover what gets focus next.
+                // Focus that goes nowhere (a click on blank space) leaves it to the mouse-leave close.
+                onBlur={(e) => {
+                  const to = e.relatedTarget;
+                  if (to && !e.currentTarget.contains(to)) setOpen((o) => (o === g.label ? null : o));
+                }}
+              >
                 {g.href ? (
                   <Link
                     href={g.href}
@@ -134,7 +166,7 @@ export function Navbar() {
                   <button
                     type="button"
                     aria-expanded={open === g.label}
-                    aria-haspopup="true"
+                    aria-controls={open === g.label ? `${panelId}-${i}` : undefined}
                     onClick={() => setOpen((o) => (o === g.label ? null : g.label))}
                     className={cn(
                       "relative inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-full px-3.5 text-[14.5px] font-medium transition-colors",
@@ -148,8 +180,8 @@ export function Navbar() {
                   </button>
                 )}
                 <AnimatePresence>
-                  {g.links && open === g.label && <MegaMenu group={g} pathname={pathname} />}
-                  {g.mega === "subjects" && open === g.label && <SubjectsMenu />}
+                  {g.links && open === g.label && <MegaMenu id={`${panelId}-${i}`} group={g} pathname={pathname} />}
+                  {g.mega === "subjects" && open === g.label && <SubjectsMenu id={`${panelId}-${i}`} />}
                 </AnimatePresence>
               </li>
             ))}
@@ -185,9 +217,10 @@ export function Navbar() {
 }
 
 /** Dropdown panel for a group in the full bar. */
-function MegaMenu({ group: g, pathname }: { group: NavGroup; pathname: string }) {
+function MegaMenu({ id, group: g, pathname }: { id: string; group: NavGroup; pathname: string }) {
   return (
     <motion.div
+      id={id}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 4, transition: { duration: 0.12 } }}
@@ -243,7 +276,7 @@ function MegaMenu({ group: g, pathname }: { group: NavGroup; pathname: string })
 const AREA_PHOTOS = new Set(["math", "science", "english", "test-prep", "languages", "computer-science", "social-studies", "arts", "learning-support"]);
 
 /** Subjects mega menu: hover an area on the left to see its subjects and a picture. */
-function SubjectsMenu() {
+function SubjectsMenu({ id }: { id: string }) {
   // Areas and subjects come from the live catalog (Admin → Catalog).
   const catalog = useCatalog();
   const [area, setArea] = React.useState<string | null>(null);
@@ -251,6 +284,7 @@ function SubjectsMenu() {
   if (!cat)
     return (
       <motion.div
+        id={id}
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 4, transition: { duration: 0.12 } }}
@@ -271,6 +305,7 @@ function SubjectsMenu() {
 
   return (
     <motion.div
+      id={id}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 4, transition: { duration: 0.12 } }}
@@ -305,7 +340,7 @@ function SubjectsMenu() {
           {/* Subjects in the hovered area */}
           <div className="p-6">
             <motion.div key={cat.slug} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand">{count.toLocaleString()} topics</p>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand">{formatCount(count)} topics</p>
               <p className="mt-1 font-heading text-[20px] font-bold tracking-[-0.02em] text-ink">{cat.name}</p>
               <p className="mt-1 text-[13.5px] leading-snug text-muted">{cat.description}</p>
               <SubjectSearch
@@ -313,7 +348,7 @@ function SubjectsMenu() {
                 hideLabel
                 compact
                 area={cat.slug}
-                placeholder={`Search ${count.toLocaleString()} topics…`}
+                placeholder={`Search ${formatCount(count)} topics…`}
                 className="mt-4"
               />
               <Link href={`/subjects#${cat.slug}`} className="group mt-4 inline-flex items-center gap-1.5 px-2 text-[14px] font-semibold text-brand">
@@ -422,7 +457,6 @@ function MenuSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: bo
                 exit={{ x: "100%" }}
                 transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                 className="fixed inset-y-0 right-0 z-[80] flex w-full flex-col bg-surface sm:w-[440px] sm:border-l sm:border-line sm:shadow-xl"
-                data-lenis-prevent
               >
                 <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
                 <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-5">
@@ -518,10 +552,10 @@ function AccountArea() {
     return (
       <>
         <Button asChild variant="secondary" size="sm">
-          <Link href="/login">Log in</Link>
+          <Link href="/login" prefetch={false}>Log in</Link>
         </Button>
         <Button asChild variant="cta" size="sm">
-          <Link href="/register">Get started</Link>
+          <Link href="/register" prefetch={false}>Get started</Link>
         </Button>
       </>
     );
@@ -579,8 +613,8 @@ function MobileAccount() {
   if (!me) {
     return (
       <div className="grid grid-cols-2 gap-2">
-        <Button asChild variant="secondary" size="lg"><Link href="/login">Log in</Link></Button>
-        <Button asChild size="lg"><Link href="/register">Sign up</Link></Button>
+        <Button asChild variant="secondary" size="lg"><Link href="/login" prefetch={false}>Log in</Link></Button>
+        <Button asChild size="lg"><Link href="/register" prefetch={false}>Sign up</Link></Button>
       </div>
     );
   }

@@ -63,6 +63,9 @@ export function SubjectSearch({
   const { hits } = useSubjectSearch(q, { area, limit: 7 });
   const options = React.useMemo(() => match(q, hits, all), [q, hits, all]);
   const showList = open && options.length > 0;
+  // A box for one area (on /subjects there is one per area) is named after it, and is not a search
+  // landmark of its own: only the site-wide box is.
+  const areaName = area ? (catalog.categoryBySlug[area]?.name ?? "these") : undefined;
 
   const go = (option?: Option) => {
     setOpen(false);
@@ -90,7 +93,7 @@ export function SubjectSearch({
 
   return (
     <form
-      role="search"
+      role={area ? undefined : "search"}
       className={cn("relative", className)}
       onSubmit={(e) => {
         e.preventDefault();
@@ -98,7 +101,7 @@ export function SubjectSearch({
       }}
     >
       <label htmlFor={`${id}-input`} className={cn("mb-2.5 block text-left text-[15px] font-semibold text-ink", hideLabel && "sr-only")}>
-        What do you want to learn?
+        {areaName ? `Search ${areaName} topics` : "What do you want to learn?"}
       </label>
       <div className={cn("flex items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 shadow-[0_1px_2px_rgb(9_9_11/0.05),0_12px_32px_-14px_rgb(9_9_11/0.18)] transition-[border-color,box-shadow] focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10", compact && "p-1")}>
         <Search className="ml-3.5 size-5 shrink-0 text-muted" aria-hidden />
@@ -126,6 +129,7 @@ export function SubjectSearch({
         />
         <Button type="submit" variant="brand" size={compact ? "sm" : "lg"} className={cn("shrink-0", compact ? "h-9 px-3.5" : "h-11 px-4 sm:h-12 sm:px-6")}>
           Search
+          {areaName && <span className="sr-only"> {areaName} topics</span>}
           <ArrowRight className="hidden sm:block" />
         </Button>
       </div>

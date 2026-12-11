@@ -104,7 +104,7 @@ export function TagInput({
           onBlur?.();
         }}
         placeholder={full ? `Up to ${max}` : value.length ? "Add another…" : placeholder}
-        className="h-7 min-w-32 flex-1 bg-transparent px-1 text-[15px] text-ink outline-none placeholder:text-subtle disabled:cursor-not-allowed"
+        className="h-7 min-w-32 flex-1 bg-transparent px-1 text-[15px] text-ink outline-none placeholder:text-muted disabled:cursor-not-allowed"
       />
     </div>
   );

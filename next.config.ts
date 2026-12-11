@@ -20,6 +20,11 @@ const SECURITY_HEADERS = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
 ];
 
+// Canonical links, the sitemap and robots.txt are built from this address (src/lib/site.ts).
+if (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_SITE_URL && !process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL) {
+  console.warn("[seo] NEXT_PUBLIC_SITE_URL is not set: canonical links, the sitemap and robots.txt will point to http://localhost:3000.");
+}
+
 const nextConfig: NextConfig = {
   // The file check (src/server/scan.ts) runs OCR in a worker thread and reads PDFs; these load from node_modules as they are.
   // nodemailer sends the site's own email over SMTP.

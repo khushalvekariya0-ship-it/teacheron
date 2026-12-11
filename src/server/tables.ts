@@ -1,7 +1,8 @@
 import "server-only";
 import type { Booking, Tutor } from "@/lib/types";
-import type { Collection, Data } from "@/lib/domain/data";
+import type { BlogPostItem, Collection, Data } from "@/lib/domain/data";
 import { resolveTutor } from "@/lib/domain/data";
+import { readMinutesOf } from "@/lib/data/content";
 
 /*
  * How each collection of the domain data maps to a table. A spec lists the domain fields and their
@@ -378,7 +379,14 @@ export const SPECS: TableSpec[] = [
     collection: "contactSafety", table: "platform_settings", key: ["key"], cols: {}, order: "key",
     rowsOf: (d) => [{ key: "contact_safety", value: d.contactSafety }],
   },
-  arraySpec("blogPosts", "blog_posts", BLOG, "published_on desc", { key: ["slug"] }),
+  {
+    ...arraySpec("blogPosts", "blog_posts", BLOG, "published_on desc", { key: ["slug"] }),
+    // The reading time shown is worked out from the text, whatever an older save stored.
+    fromRow: (row) => {
+      const post = fromRowWith<BlogPostItem>(BLOG, row);
+      return { ...post, readMinutes: readMinutesOf(post.body ?? []) };
+    },
+  },
   arraySpec("faqs", "faqs", FAQ, "position", { extraCols: (_x, _d, i) => ({ position: i }) }),
   {
     collection: "testimonials", table: "testimonials", key: ["id"], cols: {}, order: "position",

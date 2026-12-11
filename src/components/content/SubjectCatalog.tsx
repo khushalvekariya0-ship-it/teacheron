@@ -1,6 +1,8 @@
 "use client";
 
+import * as React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { BookOpen, LayoutGrid, Monitor } from "lucide-react";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Section } from "@/components/marketing/Section";
@@ -10,6 +12,7 @@ import { AreaNav } from "@/components/content/AreaNav";
 import { CategoryIcon } from "@/components/content/icons";
 import { useCatalog, useListedTutors } from "@/lib/store/hooks";
 import type { SubjectCategory } from "@/lib/types";
+import { formatCount } from "@/lib/format";
 
 /*
  * The live parts of /subjects: counts, the photo mosaic, the area bar and every area with its subjects.
@@ -25,7 +28,7 @@ export function CatalogFacts() {
   const { total, categories } = useCatalog();
   if (total === 0) return null;
   const facts = [
-    { icon: BookOpen, label: `${total.toLocaleString()} ${total === 1 ? "topic" : "topics"}` },
+    { icon: BookOpen, label: `${formatCount(total)} ${total === 1 ? "topic" : "topics"}` },
     { icon: LayoutGrid, label: `${categories.length} ${categories.length === 1 ? "area" : "areas"}` },
     { icon: Monitor, label: "Online & in person" },
   ];
@@ -55,7 +58,7 @@ export function AreaMosaic() {
               <span className="inline-flex items-center gap-2 text-[15px] font-semibold text-white">
                 <CategoryIcon slug={c.slug} className="size-4" /> {c.name}
               </span>
-              <span className="mt-0.5 block text-[12.5px] text-white/75">{(catalog.counts[c.slug] ?? 0).toLocaleString()} topics</span>
+              <span className="mt-0.5 block text-[12.5px] text-white/75">{formatCount(catalog.counts[c.slug] ?? 0)} topics</span>
             </span>
           </a>
         </li>
@@ -64,9 +67,19 @@ export function AreaMosaic() {
   );
 }
 
-export function SubjectAreas() {
+/** `popular`: each area's most-taught subjects, chosen on the server, shown as links under its search. */
+export function SubjectAreas({ popular }: { popular?: Record<string, { slug: string; name: string }[]> }) {
   const catalog = useCatalog();
   const tutors = useListedTutors();
+  // Tutors teaching anything in each area, counted once per area: worked out once, not per area on every render.
+  const tutorsByArea = React.useMemo(() => {
+    const areaOf = new Map(catalog.subjects.map((s) => [s.slug, s.category]));
+    const counts = new Map<string, number>();
+    for (const t of tutors) {
+      for (const area of new Set(t.subjects.map((s) => areaOf.get(s)))) if (area) counts.set(area, (counts.get(area) ?? 0) + 1);
+    }
+    return counts;
+  }, [catalog, tutors]);
   if (catalog.categories.length === 0)
     return (
       <Section>
@@ -86,8 +99,7 @@ export function SubjectAreas() {
         <div className="space-y-16 lg:space-y-20">
           {catalog.categories.map((c, i) => {
             const count = catalog.counts[c.slug] ?? 0;
-            const slugs = new Set(catalog.subjects.filter((s) => s.category === c.slug).map((s) => s.slug));
-            const tutorCount = tutors.filter((t) => t.subjects.some((s) => slugs.has(s))).length;
+            const tutorCount = tutorsByArea.get(c.slug) ?? 0;
             return (
               <section key={c.slug} id={c.slug} aria-labelledby={`${c.slug}-title`} className="grid scroll-mt-40 gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:gap-10">
                 {/* Area card */}
@@ -116,7 +128,7 @@ export function SubjectAreas() {
                       </div>
                       {c.description && <p className="mt-3 text-[15px] leading-relaxed text-ink-2">{c.description}</p>}
                       <p className="mt-4 border-t border-line pt-4 text-[13.5px] tabular-nums text-muted">
-                        <span className="font-semibold text-ink">{count.toLocaleString()}</span> topics
+                        <span className="font-semibold text-ink">{formatCount(count)}</span> topics
                         {tutorCount > 0 && (
                           <>
                             {" · "}
@@ -134,9 +146,26 @@ export function SubjectAreas() {
                     <SubjectSearch
                       hideLabel
                       area={c.slug}
-                      placeholder={`Search ${count.toLocaleString()} topics in ${c.name}…`}
+                      placeholder={`Search ${formatCount(count)} topics in ${c.name}…`}
                     />
                     <p className="mt-3 px-2 text-[13.5px] text-muted">Type a topic to see the tutors who teach it.</p>
+                    {popular?.[c.slug]?.length ? (
+                      <div className="mt-6 px-2">
+                        <h3 className="mono-label text-muted">Most taught in {c.name}</h3>
+                        <ul className="mt-3 flex flex-wrap gap-2">
+                          {popular[c.slug].map((s) => (
+                            <li key={s.slug}>
+                              <Link
+                                href={`/subjects/${s.slug}`}
+                                className="inline-flex rounded-full border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-ink-2 transition-colors hover:border-brand/40 hover:bg-brand-50 hover:text-brand"
+                              >
+                                {s.name}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <p className="self-start rounded-xl border border-dashed border-line-strong p-6 text-[14.5px] text-muted">Subjects for this area are coming soon.</p>
@@ -171,5 +200,5 @@ export function SubjectTileGrid({ slugs, className }: { slugs: string[]; classNa
 /** Live count of shown subjects or areas, for figures on server-rendered pages. */
 export function CatalogCount({ of }: { of: "subjects" | "areas" }) {
   const { total, categories } = useCatalog();
-  return <>{of === "subjects" ? total.toLocaleString() : categories.length}</>;
+  return <>{of === "subjects" ? formatCount(total) : categories.length}</>;
 }

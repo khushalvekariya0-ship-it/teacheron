@@ -18,6 +18,11 @@ import { useMediaQuery } from "@/components/booking/useMediaQuery";
  * Pauses while the tab is hidden. Honours prefers-reduced-motion: the wall
  * stops, the light stops roaming and parks in the centre, and the pointer
  * still moves it one frame per move.
+ *
+ * Costs nothing until it matters: WebGL starts only when the wall comes near
+ * the viewport (it sits at the very bottom of every page), the loop stops while
+ * the wall is off screen, and the roaming light draws at about 30 frames a
+ * second (the pointer gets every frame).
  */
 
 export type FlashlightTextRevealProps = {
@@ -458,6 +463,16 @@ export default function FlashlightTextReveal({
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [generation, setGeneration] = React.useState(0);
   const [failed, setFailed] = React.useState(false);
+  // WebGL is set up only once the wall is about to scroll into view.
+  const sectionRef = React.useRef<HTMLElement>(null);
+  const [near, setNear] = React.useState(false);
+  React.useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || near) return;
+    const io = new IntersectionObserver(([entry]) => entry?.isIntersecting && setNear(true), { rootMargin: "300px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
 
   const palette = colors.length ? colors.slice(0, 8) : ["#101010"];
 
@@ -474,7 +489,7 @@ export default function FlashlightTextReveal({
 
   React.useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !near) return;
 
     const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
     if (!gl) {
@@ -517,6 +532,8 @@ export default function FlashlightTextReveal({
     let roam = 0;
     let last = 0;
     let raf = 0;
+    // Only drawn while (nearly) on screen.
+    let onScreen = true;
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -530,6 +547,12 @@ export default function FlashlightTextReveal({
 
     const draw = (now: number) => {
       raf = 0;
+      if (!onScreen || document.hidden) return;
+      // Left alone the wall drifts slowly: ~30 frames a second is plenty and halves the work.
+      if (!pointer.inside && last && now - last < 30) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
       const dt = last ? Math.min((now - last) / 1000, 0.05) : 0.016;
       last = now;
       resize();
@@ -580,17 +603,32 @@ export default function FlashlightTextReveal({
     };
 
     const kick = () => {
-      if (!raf && !document.hidden) raf = requestAnimationFrame(draw);
+      if (!raf && onScreen && !document.hidden) raf = requestAnimationFrame(draw);
     };
     kick();
     kickRef.current = kick;
 
     const observer = new ResizeObserver(kick);
     observer.observe(canvas);
+    const visibility = new IntersectionObserver(
+      ([entry]) => {
+        onScreen = !!entry?.isIntersecting;
+        if (onScreen) {
+          last = 0;
+          kick();
+        } else {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      },
+      { rootMargin: "100px 0px" },
+    );
+    visibility.observe(canvas);
 
     // The writing and any children sit above the canvas and would swallow its
     // pointer events, so track the pointer on the window and map it in.
     const onMove = (e: PointerEvent) => {
+      if (!onScreen) return;
       const r = canvas.getBoundingClientRect();
       pointer.inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
@@ -629,6 +667,7 @@ export default function FlashlightTextReveal({
       kickRef.current = () => {};
       cancelAnimationFrame(raf);
       observer.disconnect();
+      visibility.disconnect();
       window.removeEventListener("pointermove", onMove);
       document.documentElement.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -637,7 +676,7 @@ export default function FlashlightTextReveal({
       gl.deleteBuffer(triangleBuffer);
       gl.deleteProgram(program);
     };
-  }, [reduced, generation]);
+  }, [reduced, generation, near]);
 
   // Before the loop paints its first mask the writing is a ghost. Without
   // WebGL it stays lit by the fallback's fixed centre light.
@@ -645,7 +684,7 @@ export default function FlashlightTextReveal({
   const initialMask = failed ? "radial-gradient(circle at 50% 50%, #000 0%, " + ghostAlpha + " 45%)" : "linear-gradient(" + ghostAlpha + ", " + ghostAlpha + ")";
 
   return (
-    <section className={"relative w-full overflow-hidden " + className} style={{ height, background: palette[0] }}>
+    <section ref={sectionRef} className={"relative w-full overflow-hidden " + className} style={{ height, background: palette[0] }}>
       {failed ? (
         // No WebGL: the wall as a gradient, with a fixed light in the middle.
         <div

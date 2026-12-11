@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { MotionProvider } from "@/components/motion";
-import { SmoothScroll } from "@/components/motion/Scroll";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { TooltipProvider } from "@/components/ui/Overlay";
 import { Toaster } from "@/components/ui/Toast";
@@ -52,45 +51,11 @@ function StoreHydrator() {
   return null;
 }
 
-/**
- * One passive pointer listener drives the hover spotlight on every `[data-spotlight]` card:
- * it writes the pointer position into CSS variables that globals.css turns into a soft glow + border light.
- */
-function SpotlightTracker() {
-  React.useEffect(() => {
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    let frame = 0;
-    let last: PointerEvent | null = null;
-    const apply = () => {
-      frame = 0;
-      const e = last;
-      if (!e) return;
-      const el = (e.target as Element | null)?.closest?.("[data-spotlight]") as HTMLElement | null;
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty("--spot-x", `${e.clientX - r.left}px`);
-      el.style.setProperty("--spot-y", `${e.clientY - r.top}px`);
-    };
-    const onMove = (e: PointerEvent) => {
-      last = e;
-      if (!frame) frame = requestAnimationFrame(apply);
-    };
-    document.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
-      document.removeEventListener("pointermove", onMove);
-      cancelAnimationFrame(frame);
-    };
-  }, []);
-  return null;
-}
-
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <MotionProvider>
       <TooltipProvider delayDuration={200}>
         <StoreHydrator />
-        <SpotlightTracker />
-        <SmoothScroll />
         {children}
         <CommandPalette />
         <BackToTop />

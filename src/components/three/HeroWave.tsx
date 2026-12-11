@@ -15,7 +15,7 @@ const MASK = {
 };
 
 /**
- * Hero backdrop for inner pages: soft drifting color fields (GSAP) with the three.js aurora dot
+ * Hero backdrop for inner pages: soft drifting color fields (Aurora) with the three.js aurora dot
  * field along the bottom. Place it first inside a `relative overflow-hidden` hero section.
  */
 export function HeroWave({ className, align = "left", compact }: { className?: string; align?: "left" | "center"; compact?: boolean }) {

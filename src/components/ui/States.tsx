@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import { Lock, ShieldAlert, CircleAlert, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./Button";
@@ -15,6 +14,7 @@ export function EmptyState({
   action,
   className,
   compact,
+  headingLevel = 3,
 }: {
   icon?: React.ReactNode;
   title: string;
@@ -22,21 +22,19 @@ export function EmptyState({
   action?: React.ReactNode;
   className?: string;
   compact?: boolean;
+  /** 2 where the state stands in for a whole section under the page's h1. Looks the same either way. */
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      className={cn("flex flex-col items-center justify-center text-center", compact ? "px-4 py-10" : "px-6 py-16", className)}
-    >
+    <div className={cn("flex animate-rise-in flex-col items-center justify-center text-center motion-reduce:animate-none", compact ? "px-4 py-10" : "px-6 py-16", className)}>
       {icon && (
         <div className="mb-4 grid size-12 place-items-center rounded-xl bg-brand-soft text-ink [&_svg]:size-6">{icon}</div>
       )}
-      <h3 className="font-heading text-[17px] font-bold text-ink">{title}</h3>
+      <Heading className="font-heading text-[17px] font-bold leading-[1.2] text-ink">{title}</Heading>
       {description && <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted">{description}</p>}
       {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
-    </motion.div>
+    </div>
   );
 }
 

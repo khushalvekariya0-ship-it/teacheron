@@ -4,14 +4,34 @@ import { CtaBand } from "@/components/marketing/Section";
 import { AreaMosaic, CatalogFacts, SubjectAreas } from "@/components/content/SubjectCatalog";
 import { SubjectSearch } from "@/components/home/SubjectSearch";
 import { DEFAULT_SUBJECTS } from "@/lib/data/catalog";
+import { listedTutors, publicCatalog } from "@/server/public";
+import { pageOpenGraph } from "@/lib/seo";
+
+export const revalidate = 60;
+
+/** Links per area to its most-taught subjects; search finds the rest. */
+const POPULAR_PER_AREA = 12;
 
 export const metadata: Metadata = {
   title: "Browse subjects",
-  description: `Tutors for ${DEFAULT_SUBJECTS.length} subjects across math, science, English, test prep, world languages, computer science, history, music and learning support — online and in person.`,
+  description: `Tutors for ${DEFAULT_SUBJECTS.length} subjects in math, science, English, test prep, world languages, computer science, history, music and learning support, online and in person.`,
   alternates: { canonical: "/subjects" },
+  openGraph: pageOpenGraph({ url: "/subjects" }),
 };
 
-export default function SubjectsPage() {
+export default async function SubjectsPage() {
+  const [catalog, tutors] = await Promise.all([publicCatalog(), listedTutors()]);
+  /*
+   * Plain links to each area's most-taught subjects (the subject pages the sitemap lists), so they can be
+   * reached from here without typing a search: search engines follow links, not search boxes.
+   */
+  const counts: Record<string, number> = {};
+  for (const t of tutors) for (const s of t.subjects) counts[s] = (counts[s] ?? 0) + 1;
+  const popular: Record<string, { slug: string; name: string }[]> = {};
+  for (const s of catalog.subjects) if (counts[s.slug]) (popular[s.category] ??= []).push({ slug: s.slug, name: s.name });
+  for (const area of Object.keys(popular)) {
+    popular[area] = popular[area].sort((a, b) => counts[b.slug] - counts[a.slug] || a.name.localeCompare(b.name)).slice(0, POPULAR_PER_AREA);
+  }
   return (
     <>
       <section className="relative isolate border-b border-line bg-page">
@@ -50,7 +70,7 @@ export default function SubjectsPage() {
         </div>
       </section>
 
-      <SubjectAreas />
+      <SubjectAreas popular={popular} />
 
       <CtaBand
         title="Don't see your subject?"

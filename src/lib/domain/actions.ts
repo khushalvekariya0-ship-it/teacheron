@@ -22,14 +22,15 @@ import { checkPasscode, parseRecordingLink, parseVideoLink, VIDEO_PROVIDER_LABEL
 import { actorFor, hasPermission } from "@/lib/permissions";
 import { STARTER_SUBJECTS, STARTER_SUBJECT_CATEGORIES, slugify, subjectName } from "@/lib/data/catalog";
 import { ALL_PERMISSIONS } from "@/lib/data/users";
+import { readMinutesOf } from "@/lib/data/content";
 import { parseIntroVideo } from "@/lib/video";
 import { isPostalCode, postalError, postalLabel, postalRequired } from "@/lib/postal";
 import { isCountryCode } from "@/lib/location";
 import { DAY_MS, payoutBalances } from "@/lib/earnings";
-import { setContactRules, blockedMessage, contactIn, contactRules, fileNameContact, maskMatches, NAME_RULE, numberPiece, redactedExcerpt, scanContact, scanSplitMessages, splitAcrossReplies, type ContactKind } from "./contact";
+import { setContactRules, blockedMessage, contactIn, contactRules, fileNameContact, maskContactInfo, maskMatches, NAME_RULE, numberPiece, redactedExcerpt, scanContact, scanSplitMessages, splitAcrossReplies, type ContactKind } from "./contact";
 import { ABUSE_MESSAGE, abusiveIn } from "./respect";
 import {
-  DEFAULT_NOTIFICATION_PREFS, emptyStudentProfile, fail, maskContactInfo, ok, resolveTutor,
+  DEFAULT_NOTIFICATION_PREFS, emptyStudentProfile, fail, ok, resolveTutor,
   type BlogPostItem, type CreateBookingInput, type Data, type FaqItem, type Result, type TestimonialItem,
 } from "./data";
 
@@ -2818,12 +2819,11 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return fail("Choose the publish date.");
       const body = input.body.map((b) => ({ ...(b.h?.trim() ? { h: b.h.trim() } : {}), p: b.p.trim() })).filter((b) => b.p || b.h);
       if (!body.length) return fail("Write the post before saving it.");
-      const words = body.reduce((n, b) => n + `${b.h ?? ""} ${b.p}`.split(/\s+/).filter(Boolean).length, 0);
       const existing = input.slug ? get().blogPosts.find((p) => p.slug === input.slug) : undefined;
       if (input.slug && !existing) return fail("That post no longer exists.");
       const slug = existing?.slug ?? uniqueSlug(slugify(title), get().blogPosts.map((p) => p.slug));
       if (!slug) return fail("Use letters or numbers in the title.");
-      const post: BlogPostItem = { ...input, slug, title, excerpt: input.excerpt.trim(), author: input.author.trim(), body, readMinutes: Math.max(1, Math.round(words / 220)) };
+      const post: BlogPostItem = { ...input, slug, title, excerpt: input.excerpt.trim(), author: input.author.trim(), body, readMinutes: readMinutesOf(body) };
       set((s) => ({ blogPosts: existing ? s.blogPosts.map((p) => (p.slug === slug ? post : p)) : [post, ...s.blogPosts] }));
       audit(existing ? "content.blog.update" : "content.blog.create", "blog_post", slug, { status: post.status });
       return ok(post);

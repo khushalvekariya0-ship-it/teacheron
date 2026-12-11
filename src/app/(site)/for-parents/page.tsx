@@ -12,6 +12,7 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
 import { publishedPosts } from "@/server/public";
 import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { pageOpenGraph } from "@/lib/seo";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -19,8 +20,9 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "Tutoring for parents",
   description:
-    "Manage every child's tutoring from one parent account: child profiles, visibility into messages about your child, attendance, homework and progress notes, and notification controls.",
+    "Manage every child's tutoring from one parent account: child profiles, messages about your child, attendance, homework, progress notes and notifications.",
   alternates: { canonical: "/for-parents" },
+  openGraph: pageOpenGraph({ url: "/for-parents" }),
 };
 
 export default async function ForParentsPage() {

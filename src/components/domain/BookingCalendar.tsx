@@ -261,7 +261,7 @@ export function BookingCalendar({
               )}
             </div>
           ) : (
-            <div role="radiogroup" aria-label="Start time" data-lenis-prevent className="mt-2 max-h-[16rem] space-y-3 overflow-y-auto pr-0.5">
+            <div role="radiogroup" aria-label="Start time" className="mt-2 max-h-[16rem] space-y-3 overflow-y-auto pr-0.5">
               {parts.map((p) => (
                 <div key={p.part}>
                   <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-wide text-muted">

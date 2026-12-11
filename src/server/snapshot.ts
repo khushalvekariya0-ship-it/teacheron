@@ -4,8 +4,7 @@ import type { Data, LoginEvent } from "@/lib/domain/data";
 import { hasPermission } from "@/lib/permissions";
 import { isFlagOn } from "@/lib/flags";
 import { publicContactSafety } from "@/lib/safety-settings";
-import { maskContactInfo } from "@/lib/domain/data";
-import { fileNameContact, maskMatches } from "@/lib/domain/contact";
+import { fileNameContact, maskContactInfo, maskMatches } from "@/lib/domain/contact";
 import { db, nowIso, type Q, type Tx } from "./db";
 import { Loader } from "./load";
 import { env } from "./env";
@@ -80,7 +79,8 @@ export async function buildState(userId: string | null): Promise<ClientState> {
     await Promise.all([
       L.globals(),
       // Tutors whose account is active are listed publicly.
-      L.db.distinct("users", "tutor_id", { status: "active", tutor_id: { $ne: null } }).then((ids) => L.load("tutors", { hidden: { $ne: true }, id: { $in: ids } })),
+      // tutor_id as a string: the partial index on users.tutor_id serves that (`$ne: null` scanned every user).
+      L.db.distinct("users", "tutor_id", { status: "active", tutor_id: { $type: "string" } }).then((ids) => L.load("tutors", { hidden: { $ne: true }, id: { $in: ids } })),
       L.load("reviews", { status: "published" }),
       L.load("requirements", { status: "published" }, 1000),
       L.load("blog_posts", { status: "published" }),

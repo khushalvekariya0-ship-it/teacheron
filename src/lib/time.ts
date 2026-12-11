@@ -92,7 +92,7 @@ export function overlaps(aStart: number, aEnd: number, bStart: number, bEnd: num
  */
 export function generateSlots(
   tutor: Pick<Tutor, "availability" | "exceptions" | "timezone" | "rules" | "id">,
-  opts: { durationMin: number; viewerTz: string; bookings: Booking[]; now?: number; days?: number; stepMin?: number },
+  opts: { durationMin: number; viewerTz: string; bookings: Booking[]; now?: number; days?: number; stepMin?: number; limit?: number },
 ): Slot[] {
   const now = opts.now ?? Date.now();
   const step = opts.stepMin ?? 30;
@@ -123,6 +123,8 @@ export function generateSlots(
         if (s < earliest || s > latest) continue;
         if (busy.some(([bs, be]) => overlaps(s, e, bs, be))) continue;
         out.push({ startUtc: new Date(s).toISOString(), endUtc: new Date(e).toISOString(), day: dateKey(new Date(s), opts.viewerTz) });
+        // Enough found (the first opening, say): the rest of the fortnight isn't worked out.
+        if (opts.limit && out.length >= opts.limit) return out;
       }
     }
   }
@@ -138,7 +140,7 @@ export function groupSlotsByDay(slots: Slot[]): { day: string; slots: Slot[] }[]
 /** First bookable slot in the next two weeks, or null. */
 export function nextOpening(tutor: Pick<Tutor, "availability" | "exceptions" | "timezone" | "rules" | "id">, bookings: Booking[], viewerTz: string, now = Date.now()): Slot | null {
   const duration = Math.min(...tutor.rules.sessionLengths);
-  const slots = generateSlots(tutor, { durationMin: duration, viewerTz, bookings, now, days: 14, stepMin: 60 });
+  const slots = generateSlots(tutor, { durationMin: duration, viewerTz, bookings, now, days: 14, stepMin: 60, limit: 1 });
   return slots[0] ?? null;
 }
 

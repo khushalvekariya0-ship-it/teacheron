@@ -46,7 +46,8 @@ export function CompareTray() {
                       type="button"
                       onClick={() => toggle(t.id)}
                       aria-label={`Remove ${t.firstName} from comparison`}
-                      className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-ink text-on-ink opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                      // A 16px dot with a 24px hit area (the ::after), always shown where there is no hover.
+                      className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-ink text-on-ink opacity-0 transition-opacity after:absolute after:-inset-1 after:content-[''] group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100"
                     >
                       <X className="size-2.5" />
                     </button>
@@ -61,11 +62,16 @@ export function CompareTray() {
             <button type="button" onClick={clear} className="px-2 text-[13px] text-muted hover:text-ink">
               Clear
             </button>
-            <Button asChild size="sm" disabled={selected.length < 2}>
-              <Link href="/compare" aria-disabled={selected.length < 2} className={selected.length < 2 ? "pointer-events-none opacity-50" : undefined}>
+            {/* Under two tutors there is nothing to compare: a disabled button, not a link Enter still follows. */}
+            {selected.length < 2 ? (
+              <Button size="sm" disabled>
                 Compare
-              </Link>
-            </Button>
+              </Button>
+            ) : (
+              <Button asChild size="sm">
+                <Link href="/compare">Compare</Link>
+              </Button>
+            )}
           </div>
         </motion.div>
       )}

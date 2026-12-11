@@ -87,10 +87,14 @@ export function Footer() {
           </div>
         </div>
 
-        {/* Link columns */}
-        <div className="grid grid-cols-2 gap-x-6 gap-y-10 border-b border-line py-12 sm:grid-cols-3 lg:grid-cols-6">
+        {/* Link columns: one landmark, and a hidden h2 so the column headings don't read as part of
+            whatever section of the page came last. */}
+        <nav aria-labelledby="footer-links" className="grid grid-cols-2 gap-x-6 gap-y-10 border-b border-line py-12 sm:grid-cols-3 lg:grid-cols-6">
+          <h2 id="footer-links" className="sr-only">
+            Site links
+          </h2>
           {COLUMNS.map((col) => (
-            <nav key={col.heading} aria-label={col.heading}>
+            <div key={col.heading}>
               <ColumnHeading>{col.heading}</ColumnHeading>
               <ul className="mt-4 space-y-2.5">
                 {col.links.map((l) => (
@@ -99,13 +103,13 @@ export function Footer() {
                   </li>
                 ))}
               </ul>
-            </nav>
+            </div>
           ))}
-          <nav aria-label="Popular subjects">
+          <div>
             <ColumnHeading>Popular subjects</ColumnHeading>
             <FooterSubjects />
-          </nav>
-          <nav aria-label="Tutors near you">
+          </div>
+          <div>
             <ColumnHeading>Tutors near you</ColumnHeading>
             <ul className="mt-4 space-y-2.5">
               {CITIES.slice(0, 6).map((m) => (
@@ -113,9 +117,12 @@ export function Footer() {
                   <FooterLink href={`/locations/${m.slug}`}>{metroLabel(m)}</FooterLink>
                 </li>
               ))}
+              <li>
+                <FooterLink href="/locations">All cities</FooterLink>
+              </li>
             </ul>
-          </nav>
-        </div>
+          </div>
+        </nav>
 
         {/* Legal row */}
         <div className="flex flex-col gap-4 py-6 text-[13px] text-muted sm:flex-row sm:items-center sm:justify-between">

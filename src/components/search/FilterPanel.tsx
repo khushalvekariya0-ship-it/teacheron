@@ -17,6 +17,7 @@ import { Checkbox, ChipGroup, Segmented } from "@/components/ui/Controls";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Disclosure";
 import { AnimatePresence, motion } from "@/components/motion";
 import { EXPERIENCE_OPTIONS, RATING_OPTIONS, WEEK_ORDER, effectiveSchedule, groupCount, type FilterGroupKey } from "./filters";
+import { formatCount } from "@/lib/format";
 
 type Patch = Partial<TutorSearch>;
 
@@ -308,7 +309,7 @@ export function FilterPanel({
                   key={area}
                   area={area}
                   value={value.subject}
-                  placeholder={`Search ${(catalog.counts[area] ?? 0).toLocaleString()} specialties…`}
+                  placeholder={`Search ${formatCount(catalog.counts[area] ?? 0)} specialties…`}
                   onPick={(slug) => set({ subject: value.subject === slug ? undefined : slug })}
                 />
               </Field>

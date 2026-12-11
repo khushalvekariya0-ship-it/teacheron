@@ -7,7 +7,7 @@ import { SearchSelectMenu, SelectMenu, type SelectGroup, type SelectOption } fro
 export type { SelectGroup, SelectOption };
 
 const control =
-  "w-full rounded-lg border border-line-strong bg-surface text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-subtle hover:border-subtle focus:border-brand focus:ring-4 focus:ring-brand/10 disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger";
+  "w-full rounded-lg border border-line-strong bg-surface text-[15px] text-ink outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-muted hover:border-subtle focus:border-brand focus:ring-4 focus:ring-brand/10 disabled:cursor-not-allowed disabled:bg-canvas disabled:text-muted aria-[invalid=true]:border-danger aria-[invalid=true]:focus:ring-danger";
 
 /* ─── Field: label + control + hint/error, wired for screen readers ─────────── */
 
@@ -15,6 +15,8 @@ interface FieldCtx {
   id: string;
   describedBy?: string;
   invalid: boolean;
+  /** Announced as aria-required. The asterisk beside the label is hidden from screen readers. */
+  required: boolean;
 }
 const FieldContext = React.createContext<FieldCtx | null>(null);
 
@@ -41,7 +43,7 @@ export function Field({
   const id = idProp ?? auto;
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
   return (
-    <FieldContext.Provider value={{ id, describedBy, invalid: !!error }}>
+    <FieldContext.Provider value={{ id, describedBy, invalid: !!error, required: !!required }}>
       <div className={cn("space-y-1.5", className)}>
         {label && (
           <label htmlFor={id} className="flex items-baseline justify-between gap-2 text-sm font-medium text-ink">
@@ -67,12 +69,19 @@ export function Field({
   );
 }
 
-function useFieldProps(props: { id?: string; "aria-describedby"?: string; "aria-invalid"?: React.AriaAttributes["aria-invalid"] }) {
+function useFieldProps(props: {
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: React.AriaAttributes["aria-invalid"];
+  "aria-required"?: React.AriaAttributes["aria-required"];
+}) {
   const ctx = React.useContext(FieldContext);
   return {
     id: props.id ?? ctx?.id,
     "aria-describedby": props["aria-describedby"] ?? ctx?.describedBy,
     "aria-invalid": props["aria-invalid"] ?? (ctx?.invalid || undefined),
+    // aria-required, not the native attribute: the form's own validation and messages stay in charge.
+    "aria-required": props["aria-required"] ?? (ctx?.required || undefined),
   };
 }
 
@@ -116,7 +125,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTML
       <div className="relative">
         <textarea ref={ref} maxLength={maxLength} {...props} {...field} className={cn(control, "min-h-24 resize-y px-3 py-2.5 leading-relaxed", className)} />
         {showCount && maxLength && (
-          <span className="pointer-events-none absolute bottom-2 right-3 text-xs tabular-nums text-subtle">
+          <span className="pointer-events-none absolute bottom-2 right-3 text-xs tabular-nums text-muted">
             {len}/{maxLength}
           </span>
         )}
@@ -176,10 +185,11 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(function 
   ref,
 ) {
   const field = useFieldProps(props);
-  const { id: _id, "aria-describedby": _d, "aria-invalid": _i, "aria-label": ariaLabel, "aria-labelledby": ariaLabelledby, ...nativeProps } = props;
+  const { id: _id, "aria-describedby": _d, "aria-invalid": _i, "aria-required": _r, "aria-label": ariaLabel, "aria-labelledby": ariaLabelledby, ...nativeProps } = props;
   void _id;
   void _d;
   void _i;
+  void _r;
 
   const nativeRef = React.useRef<HTMLSelectElement | null>(null);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -229,6 +239,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(function 
           id: field.id,
           "aria-describedby": field["aria-describedby"],
           "aria-invalid": field["aria-invalid"],
+          // Both menus' triggers have role=combobox, where aria-required is allowed.
+          "aria-required": field["aria-required"],
           "aria-label": ariaLabel,
           "aria-labelledby": ariaLabelledby,
           value: current,
