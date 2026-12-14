@@ -21,7 +21,8 @@ import { PasswordInput } from "./PasswordField";
 import { EmailCodeForm } from "./EmailCodeForm";
 import { LinkStep } from "./LinkStep";
 import { SocialSignIn, useEnabledProviders } from "./ProviderSignIn";
-import { setRememberMe } from "@/lib/remember";
+import { sessionShouldEnd, setRememberMe, signedInHint } from "@/lib/remember";
+import { AuthFormSkeleton } from "./AuthSkeleton";
 
 const schema = z.object({
   email: z.string().trim().min(1, "Enter your email address").email("Enter a valid email address"),
@@ -42,6 +43,8 @@ const LINK_ERRORS: Record<string, string> = {
   busy: "Too many sign-in attempts. Please wait a few minutes and try again.",
   suspended: "This account is suspended. If you think this is a mistake, you can appeal.",
 };
+
+const noSubscription = () => () => {};
 
 export function LoginView() {
   const params = useSearchParams();
@@ -95,6 +98,26 @@ export function LoginView() {
     else toast.error(r.error);
   };
 
+  /*
+   * Already signed in (the site was closed and opened again): straight to the account, without asking.
+   * Not after a link or provider sign-in that failed, whose message has to be read first, and not while
+   * someone is signing in on this page (that carries on by itself). After logging out there is no account,
+   * so the form stays.
+   */
+  const notice = !!params.get("error") || params.get("reset") === "done";
+  const signingInHere = React.useRef(false);
+  React.useEffect(() => {
+    if (isSubmitting || redirecting || confirming || mfaRequired || linkRequired) signingInHere.current = true;
+  }, [isSubmitting, redirecting, confirming, mfaRequired, linkRequired]);
+  const myRole = me?.role;
+  const needsRole = !!me?.needsRole;
+  React.useEffect(() => {
+    if (!myRole || notice || signingInHere.current || sessionShouldEnd()) return;
+    const to = destinationFor(myRole, next && !/^\/login(?:[/?#]|$)/.test(next) ? next : null);
+    router.replace(needsRole ? `/welcome${next ? `?next=${encodeURIComponent(next)}` : ""}` : to);
+  }, [myRole, needsRole, notice, next, router]);
+  const wasSignedIn = React.useSyncExternalStore(noSubscription, signedInHint, () => false);
+
   const busy = isSubmitting || redirecting;
   const signupHref = (role: "student" | "tutor") => `/register?role=${role}${next ? `&next=${encodeURIComponent(next)}` : ""}`;
 
@@ -139,6 +162,9 @@ export function LoginView() {
       </motion.div>
     );
   }
+
+  // On the way to the account: no form to fill in by mistake.
+  if (!notice && !busy && (hydrated ? !!me : wasSignedIn)) return <AuthFormSkeleton />;
 
   return (
     <div>

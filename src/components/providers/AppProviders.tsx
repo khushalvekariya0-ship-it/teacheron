@@ -8,7 +8,7 @@ import { TooltipProvider } from "@/components/ui/Overlay";
 import { Toaster } from "@/components/ui/Toast";
 import { BackToTop } from "@/components/layout/BackToTop";
 import { useApp, STORE_KEY } from "@/lib/store";
-import { clearRememberMe, sessionShouldEnd } from "@/lib/remember";
+import { clearRememberMe, sessionShouldEnd, setSignedInHint } from "@/lib/remember";
 
 /**
  * Loads the viewer's data from the server after mount (so server and first client render match) and
@@ -17,6 +17,9 @@ import { clearRememberMe, sessionShouldEnd } from "@/lib/remember";
 function StoreHydrator() {
   React.useEffect(() => {
     void useApp.persist.rehydrate(); // the compare tray
+    const unsubscribe = useApp.subscribe((s, prev) => {
+      if (s.hydrated && (!prev.hydrated || s.sessionUserId !== prev.sessionUserId)) setSignedInHint(!!s.sessionUserId);
+    });
     let last = Date.now();
     const refresh = () => {
       last = Date.now();
@@ -43,6 +46,7 @@ function StoreHydrator() {
     window.addEventListener("focus", onReturn);
     window.addEventListener("storage", onStorage);
     return () => {
+      unsubscribe();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
