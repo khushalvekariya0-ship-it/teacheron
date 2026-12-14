@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/terms" },
 };
 
-const UPDATED = "September 30, 2026";
+const UPDATED = "December 14, 2026";
 
 
 const SECTIONS: DocSection[] = [
@@ -39,7 +39,7 @@ const SECTIONS: DocSection[] = [
           <li>Teens aged 13 to 17 may use the Services only with the consent and supervision of a parent or legal guardian, who agrees to these Terms on their behalf.</li>
           <li>Children under 13 may use the Services only through a child profile created and managed by a parent or guardian.</li>
           <li>You agree to give accurate information, keep it up to date, and keep your password secure. You are responsible for activity on your account and must tell us promptly about any unauthorized use.</li>
-          <li>The Services are offered to users in the United States.</li>
+          <li>The Services are available to users in many countries. You are responsible for following the laws that apply where you live, and you may not use the Services where the law does not allow it. Some features, currencies and payment methods are not available in every country.</li>
         </ul>
       </>
     ),
@@ -72,7 +72,7 @@ const SECTIONS: DocSection[] = [
           <li>Set your own rates, availability and policies within the limits of the Services, and honor bookings you accept.</li>
           <li>Follow our <Link href="/safety">Safety Guidelines</Link>, including the safeguards for lessons with minors.</li>
           <li>You are responsible for your own taxes, insurance, licenses and compliance with laws that apply to your tutoring business.</li>
-          <li>You authorize us to collect lesson payments on your behalf through our payment processor (Stripe), deduct the applicable commission, and pay out the balance to your bank account.</li>
+          <li>You authorize us to collect lesson payments on your behalf through our payment processor (Stripe), deduct the applicable commission, and pay out the balance using the payout details you give us.</li>
         </ul>
       </>
     ),
@@ -114,7 +114,7 @@ const SECTIONS: DocSection[] = [
           <li>Payments are processed by Stripe and are subject to Stripe&rsquo;s terms. We do not store full card numbers. Prices are in the tutor&rsquo;s currency.</li>
           <li>Clients pay the lesson price shown at checkout. There is no subscription for Clients.</li>
           <li>{SITE.name} earns a commission on each paid lesson, deducted from the Tutor&rsquo;s earnings. The rate depends on the Tutor&rsquo;s plan and is shown on our <Link href="/pricing">Pricing</Link> page.</li>
-          <li>Paid Tutor plans are billed monthly in advance and renew automatically until cancelled. Cancellation takes effect at the end of the current billing period.</li>
+          <li>Paid Tutor plans are paid one month at a time, in advance. They do not renew automatically, and we do not charge you again unless you choose to renew.</li>
           <li>Lead credits are used to apply to student requirements ({CREDITS_PER_APPLICATION} credit per application). Credits have no cash value and are non-refundable except where required by law.</li>
           <li>Tutor earnings from a completed lesson become available for payout after the {P.disputeWindowDays}-day dispute window closes.</li>
           <li>Promotional codes are subject to their stated conditions and may be withdrawn at any time.</li>
@@ -173,6 +173,17 @@ const SECTIONS: DocSection[] = [
     ),
   },
   {
+    id: "live-classroom",
+    title: "Live classroom",
+    content: (
+      <ul>
+        <li>To keep people safe and lessons on the platform, speech, whiteboards, shared screens and camera pictures in the live classroom may be checked automatically for contact details. Depending on what is found, we may show a warning, remove a drawing, stop a screen share, turn off a camera, or pause or remove a participant. You can ask for a review of a decision.</li>
+        <li>A Tutor, Client or staff member in a lesson can record it on their own device, and everyone in the class sees who is recording. Use a recording only for learning, do not publish or share it without the consent of everyone in it (a parent or guardian for a minor), and follow the recording laws that apply to you.</li>
+        <li>Our <Link href="/privacy#live-classroom">Privacy Policy</Link> explains what is checked and what is kept.</li>
+      </ul>
+    ),
+  },
+  {
     id: "disputes-users",
     title: "Problems with a lesson",
     content: (
@@ -209,7 +220,7 @@ const SECTIONS: DocSection[] = [
     title: "Limitation of liability",
     content: (
       <p>
-        TO THE FULLEST EXTENT PERMITTED BY LAW, {SITE.name.toUpperCase()} WILL NOT BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR LOST PROFITS OR DATA. OUR TOTAL LIABILITY FOR ANY CLAIM RELATING TO THE SERVICES IS LIMITED TO THE GREATER OF THE AMOUNTS YOU PAID TO {SITE.name.toUpperCase()} IN THE 12 MONTHS BEFORE THE CLAIM AROSE OR $100. SOME STATES DO NOT ALLOW THESE LIMITATIONS, SO THEY MAY NOT APPLY TO YOU.
+        TO THE FULLEST EXTENT PERMITTED BY LAW, {SITE.name.toUpperCase()} WILL NOT BE LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES, OR LOST PROFITS OR DATA. OUR TOTAL LIABILITY FOR ANY CLAIM RELATING TO THE SERVICES IS LIMITED TO THE GREATER OF THE AMOUNTS YOU PAID TO {SITE.name.toUpperCase()} IN THE 12 MONTHS BEFORE THE CLAIM AROSE OR $100. SOME STATES AND COUNTRIES DO NOT ALLOW THESE LIMITATIONS, SO THEY MAY NOT APPLY TO YOU.
       </p>
     ),
   },
@@ -227,7 +238,7 @@ const SECTIONS: DocSection[] = [
           Before filing a claim, you agree to contact us at <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a> and try to resolve the dispute informally for at least 30 days.
         </p>
         <p>
-          [Arbitration agreement, class-action waiver, opt-out procedure and small-claims exception to be finalized by counsel.] These Terms are governed by the laws of [State], without regard to conflict-of-laws rules, except where the law of your state of residence requires otherwise.
+          [Arbitration agreement, class-action waiver, opt-out procedure and small-claims exception to be finalized by counsel.] These Terms are governed by the laws of [State], without regard to conflict-of-laws rules, except where the law of the place you live requires otherwise. Nothing in these Terms takes away consumer rights you have under the laws of your country or state that cannot be waived.
         </p>
       </>
     ),

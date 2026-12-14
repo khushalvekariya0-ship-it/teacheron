@@ -6,11 +6,11 @@ import { SITE } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: `How ${SITE.name} collects, uses, shares and protects personal information — including children's privacy (COPPA), payments through Stripe, cookies, retention and your rights under U.S. state privacy laws such as the CCPA.`,
+  description: `How ${SITE.name} collects, uses, shares and protects personal information — including children's privacy (COPPA), payments through Stripe, cookies, retention and your privacy rights, wherever you live.`,
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "September 30, 2026";
+const UPDATED = "December 14, 2026";
 
 const mail = (
   <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>
@@ -23,7 +23,7 @@ const SECTIONS: DocSection[] = [
     content: (
       <>
         <p>
-          {SITE.legalName} (&ldquo;{SITE.name},&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) operates an online marketplace that connects students and families in the United States with independent tutors for online and in-person lessons. This Privacy Policy explains how we handle personal information when you use our websites, apps and related services (the &ldquo;Services&rdquo;).
+          {SITE.legalName} (&ldquo;{SITE.name},&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) operates an online marketplace that connects students and families around the world with independent tutors for online and in-person lessons. This Privacy Policy explains how we handle personal information when you use our websites, apps and related services (the &ldquo;Services&rdquo;).
         </p>
         <p>
           It applies to everyone who uses the Services: parents and guardians, students, tutors and visitors. It does not cover third-party sites or services we link to, which have their own policies.
@@ -38,10 +38,11 @@ const SECTIONS: DocSection[] = [
       <>
         <h3>Information you give us</h3>
         <ul>
-          <li><strong>Account information:</strong> name, email address, password, phone number (optional), ZIP code, time zone and account type.</li>
+          <li><strong>Account information:</strong> name, email address, password, phone number (optional), country, city, postal code, time zone and account type.</li>
           <li><strong>Child profiles:</strong> for parent accounts, a child&rsquo;s first name, grade level, subjects, learning goals and any learning-support needs the parent chooses to share.</li>
-          <li><strong>Tutor profiles:</strong> photo, headline, biography, subjects, experience, education, certifications, rates, availability and approximate service area.</li>
+          <li><strong>Tutor profiles:</strong> photo, headline, biography, subjects, experience, education, certifications, rates, availability, approximate service area and payout details.</li>
           <li><strong>Verification information:</strong> for tutors, government ID images, education and certification documents, and — where applicable and with consent — information needed for a background screening.</li>
+          <li><strong>Live classroom content:</strong> what you say, show and write in an online lesson, as described in <a href="#live-classroom">Live classroom</a> below.</li>
           <li><strong>Requirements and messages:</strong> tutoring requirements you post, messages you send through the Services, attachments, reviews and reports.</li>
           <li><strong>Lesson records:</strong> bookings, attendance, lesson notes, homework and progress information created by tutors and learners.</li>
           <li><strong>Support requests:</strong> what you tell us when you contact support.</li>
@@ -49,13 +50,14 @@ const SECTIONS: DocSection[] = [
         <h3>Information collected automatically</h3>
         <ul>
           <li><strong>Device and usage data:</strong> IP address, browser type, device identifiers, pages viewed, search filters used, and the date and time of activity.</li>
-          <li><strong>Approximate location:</strong> derived from the ZIP code you enter or your IP address. We do not collect precise GPS location.</li>
+          <li><strong>Approximate location:</strong> derived from the city or postal code you enter or your IP address. If you press &ldquo;Use my location&rdquo; and your browser allows it, your device&rsquo;s location is used to find your town and nearby tutors for that search; we do not save it to your account.</li>
           <li><strong>Cookies and similar technologies:</strong> see <a href="#cookies">Cookies</a> below.</li>
         </ul>
         <h3>Information from others</h3>
         <ul>
           <li><strong>Payment processor:</strong> Stripe tells us whether a payment succeeded and gives us limited details of how you paid (such as the card brand and last four digits, or that you used Apple Pay or Google Pay).</li>
-          <li><strong>Verification providers:</strong> results of identity checks and background screenings we request with a tutor&rsquo;s consent.</li>
+          <li><strong>Sign-in providers:</strong> if you sign in with Google, Facebook or Apple, they give us your name, email address and an account identifier.</li>
+          <li><strong>Verification sources:</strong> results of checks, including any background screening, made with a tutor&rsquo;s consent.</li>
           <li><strong>Other users:</strong> for example, a tutor&rsquo;s lesson notes about a student, or a review a family leaves about a tutor.</li>
         </ul>
       </>
@@ -69,7 +71,7 @@ const SECTIONS: DocSection[] = [
         <ul>
           <li>To provide the Services: create accounts, show tutor profiles, run search and matching, and handle messages, bookings, lessons and payments.</li>
           <li>To verify tutors and display badges only for checks that have been completed.</li>
-          <li>To keep people safe: mask contact details in messages, detect fraud and abuse, review reports, and enforce our Terms.</li>
+          <li>To keep people safe: check messages, files and live lessons for contact details, detect fraud and abuse, review reports, and enforce our Terms.</li>
           <li>To send service messages, such as booking confirmations, lesson reminders and security notices, according to your notification settings.</li>
           <li>To provide support and respond to your requests.</li>
           <li>To understand and improve the Services, using aggregated or de-identified data where possible.</li>
@@ -78,6 +80,21 @@ const SECTIONS: DocSection[] = [
         <p>
           Matching is rules-based and transparent: the factors and weights used to rank tutors are shown to you. We do not use personal information about children for targeted advertising, and we do not make decisions with legal or similarly significant effects based solely on automated processing.
         </p>
+      </>
+    ),
+  },
+  {
+    id: "live-classroom",
+    title: "Live classroom",
+    content: (
+      <>
+        <p>Online lessons run in our live classroom. To keep people safe, the classroom checks for contact details such as phone numbers, emails and social media usernames:</p>
+        <ul>
+          <li><strong>Speech:</strong> is normally turned into text on each person&rsquo;s own device. Where that is switched off or cannot run, the browser&rsquo;s own speech recognition may be used, and the browser maker (such as Google or Microsoft) may process the audio. If contact details are heard, only a masked excerpt is sent to us.</li>
+          <li><strong>Whiteboard, shared screen and camera:</strong> pictures are read automatically from time to time to find text and QR codes. If we switch on an outside text-reading service (Google Gemini), these pictures may be sent to it for that purpose. We do not use them to recognize faces.</li>
+          <li><strong>What we keep:</strong> attendance, a masked note of contact details that were found, any warnings or restrictions and your requests for review, plus captions (with contact details masked) and whiteboard pictures saved to the lesson. If we switch on AI lesson recaps, the masked captions may be sent to Google Gemini to write a summary.</li>
+          <li><strong>Recordings:</strong> a participant with an account can record the lesson. The recording is saved on that person&rsquo;s own device, not on our servers, and everyone in the class sees who is recording. We log when a recording starts and stops.</li>
+        </ul>
       </>
     ),
   },
@@ -115,7 +132,8 @@ const SECTIONS: DocSection[] = [
         <p>We share personal information only as described here:</p>
         <ul>
           <li><strong>Between families and tutors:</strong> the information needed to arrange and deliver lessons — for example, a family sees a tutor&rsquo;s public profile, and a booked tutor sees the student&rsquo;s first name, grade and goals. Tutors&rsquo; home addresses are never shown; in-person tutors display an approximate service area.</li>
-          <li><strong>Service providers:</strong> companies that help us operate, such as payment processing (Stripe), identity verification and background screening providers, cloud hosting, email delivery, customer support tools and analytics. They may use the information only to provide services to us.</li>
+          <li><strong>Service providers:</strong> companies that help us operate, such as payment processing (Stripe), website hosting (Vercel), database hosting (MongoDB Atlas), live video and audio (LiveKit) and email delivery.</li>
+          <li><strong>Place lookups:</strong> when you search for a place or use your location, the place name, postal code, address or coordinates are sent to map and postal-code services (such as Photon, based on OpenStreetMap) without your name or account.</li>
           <li><strong>Legal and safety:</strong> when we believe in good faith that disclosure is required by law, or necessary to protect the safety of any person — including reports to law enforcement or child-protection authorities.</li>
           <li><strong>Business transfers:</strong> in connection with a merger, acquisition or sale of assets, subject to this Policy.</li>
           <li><strong>With your consent</strong> or at your direction.</li>
@@ -147,11 +165,10 @@ const SECTIONS: DocSection[] = [
       <>
         <ul>
           <li><strong>Essential:</strong> keep you signed in, protect against fraud, and remember security settings. These are always on.</li>
-          <li><strong>Preferences:</strong> remember choices such as your time zone, saved tutors and comparison list.</li>
-          <li><strong>Analytics:</strong> help us understand how the Services are used so we can improve them. Where required, we ask for your consent first.</li>
+          <li><strong>Preferences:</strong> remember choices on your device, such as your comparison list, display settings and classroom camera and microphone choices.</li>
         </ul>
         <p>
-          You can control cookies through your browser settings; blocking essential cookies may stop parts of the Services from working. We treat a Global Privacy Control (GPC) signal as a request to opt out of any sale or sharing of personal information for your browser.
+          You can control cookies through your browser settings; blocking essential cookies may stop parts of the Services from working. We do not use advertising or third-party analytics cookies. If that changes, we will update this Policy first and ask for your consent where the law requires it.
         </p>
       </>
     ),
@@ -166,6 +183,7 @@ const SECTIONS: DocSection[] = [
           <li><strong>Account and profile information:</strong> while your account is active. When you delete your account, we delete or de-identify it within a reasonable period, except as described below.</li>
           <li><strong>Verification documents:</strong> kept only as long as needed to complete and audit the check. We keep a record of the outcome (for example, &ldquo;Identity verified&rdquo; and the date) for as long as the badge is shown and for a limited period after.</li>
           <li><strong>Messages and lesson records:</strong> kept while the account is active and for a limited period afterward so we can investigate safety reports and disputes.</li>
+          <li><strong>Classroom and chat safety records:</strong> reviewed catches, ended restrictions and decided appeals are normally deleted after about 180 days.</li>
           <li><strong>Payment records:</strong> kept for as long as tax, accounting and anti-fraud laws require.</li>
           <li><strong>Legal holds:</strong> information relevant to an investigation, dispute or legal claim may be kept until it is resolved.</li>
         </ul>
@@ -213,7 +231,7 @@ const SECTIONS: DocSection[] = [
           <li>not be discriminated against for exercising these rights.</li>
         </ul>
         <p>
-          In the past 12 months we have collected the categories described in <a href="#collect">Information we collect</a>: identifiers, customer records, characteristics such as age range, commercial information, internet activity, approximate geolocation, professional and education information (tutors), and sensitive information limited to government ID and background-check results for tutors. We disclose these categories for business purposes only to the recipients described in <a href="#sharing">How we share information</a>.
+          In the past 12 months we have collected the categories described in <a href="#collect">Information we collect</a>: identifiers, customer records, characteristics such as age range, commercial information, internet activity, approximate geolocation, professional and education information (tutors), and sensitive information limited to government ID and any background-check results for tutors. We disclose these categories for business purposes only to the recipients described in <a href="#sharing">How we share information</a>.
         </p>
         <p>
           Residents of other states with comprehensive privacy laws — including Virginia, Colorado, Connecticut, Utah, Texas and Oregon — have similar rights, including the right to appeal a decision about a request. You may use an authorized agent to make a request on your behalf; we may ask the agent for proof of authorization. Email {mail} with the subject &ldquo;Privacy request.&rdquo;
@@ -223,8 +241,17 @@ const SECTIONS: DocSection[] = [
   },
   {
     id: "international",
-    title: "Where information is processed",
-    content: <p>The Services are intended for users in the United States. Information is stored and processed in the United States by us and our service providers.</p>,
+    title: "International users and where information is processed",
+    content: (
+      <>
+        <p>
+          People in many countries use the Services. We and our service providers may store and process information in the United States and in other countries, whose privacy laws may differ from those where you live. Where the law requires it, we use appropriate safeguards for these transfers.
+        </p>
+        <p>
+          Depending on where you live, including India, the United Kingdom and the European Economic Area, you may have rights to access, correct, delete or receive a copy of your information, to object to or restrict its use, to withdraw consent, and to complain to your local data protection authority. Email {mail} to use these rights.
+        </p>
+      </>
+    ),
   },
   {
     id: "changes",
