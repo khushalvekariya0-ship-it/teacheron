@@ -59,7 +59,8 @@ npm run db:migrate
 It checks that MongoDB is a replica set, creates every collection with its indexes (the unique ones
 keep rules such as "one trial per tutor and student" and "no two bookings at the same time"), and adds
 the starting content: the subjects and subject areas, the FAQs, the blog articles and the feature flags.
-Running it again only adds what's missing. `npm run db:status` shows what exists without changing anything.
+Running it again only adds what's missing, which includes starting content you deleted in the admin: on a live
+site run `node scripts/db-setup.mjs --indexes` instead (collections and indexes only). `npm run db:status` shows what exists without changing anything.
 
 ## 4. Make yourself the administrator
 

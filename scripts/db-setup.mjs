@@ -7,6 +7,8 @@
  *
  *   npm run db:migrate            create collections and indexes, add starting content
  *   npm run db:migrate -- --check show what exists, change nothing
+ *   node scripts/db-setup.mjs --indexes  only collections and indexes: for a live site, where starting
+ *                                        content deleted in the admin must not come back
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,6 +25,7 @@ if (!uri) {
   process.exit(1);
 }
 const checkOnly = process.argv.includes("--check");
+const indexesOnly = process.argv.includes("--indexes");
 
 const TRIAL_COUNTS = ["pending", "confirmed", "in_progress", "completed", "no_show_student", "no_show_tutor", "payment_failed", "disputed", "refunded"];
 const APPLICATION_ACTIVE = ["applied", "viewed", "shortlisted", "contacted", "trial_requested", "hired", "rejected", "closed"];
@@ -180,6 +183,11 @@ try {
   // Most queries look rows up by their `id` field (which equals `_id`): index it wherever it exists.
   for (const name of ID_COLLECTIONS) await db.collection(name).createIndex({ id: 1 }, { name: `${name}_id`, unique: true, partialFilterExpression: { id: str } });
   console.log(`Indexes ready on ${Object.keys(INDEXES).length} collections.`);
+
+  if (indexesOnly) {
+    console.log("Only indexes were asked for: no content was added or changed.");
+    process.exit(process.exitCode ?? 0);
+  }
 
   const seed = JSON.parse(readFileSync(join(root, "scripts", "seed.json"), "utf8"));
   for (const [table, rows] of Object.entries(seed)) {
