@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import type { Permission, User } from "@/lib/types";
 import type { Data, LoginEvent } from "@/lib/domain/data";
 import { hasPermission } from "@/lib/permissions";
@@ -110,7 +111,8 @@ export async function buildState(userId: string | null, started?: Promise<Loader
   const listed = new Set(d.registeredTutors.map((t) => t.id));
   d.reviews = d.reviews.filter((r) => listed.has(r.tutorId));
   // Job posters appear only as "student" or "parent".
-  const publicOwners = uniq(d.requirements.map((r) => r.ownerId));
+  const publicOwners = L.users(uniq(d.requirements.map((r) => r.ownerId)));
+  publicOwners.catch(() => {}); // awaited below
 
   let me: User | null = null;
   if (own) {
@@ -169,16 +171,20 @@ export async function buildState(userId: string | null, started?: Promise<Loader
       if (can("settings.manage")) loads.push(L.load("coupons"));
       if (can("content.manage")) loads.push(L.load("blog_posts"), L.load("faqs"), L.load("testimonials"));
       await Promise.all(loads);
-      // Names for everyone the staff queues mention.
-      await L.users([
-        ...d.bookings.map((b) => b.bookerId), ...d.disputes.map((x) => x.openedBy), ...d.reports.map((x) => x.reporterId), ...d.payments.map((p) => p.userId),
-        ...d.conversations.map((c) => c.userId), ...d.auditLogs.map((a) => a.actorId), ...d.contactFlags.flatMap((f) => [f.userId, f.recipientId]),
-        ...d.classRestrictions.map((r) => r.userId), ...d.safetyAppeals.map((a) => a.userId),
-      ]);
-      await L.usersByTutor(d.registeredTutors.map((t) => t.id));
+      // Names for everyone the staff queues mention (staff who may see all accounts have them already).
+      if (!can("users.read")) {
+        await Promise.all([
+          L.users([
+            ...d.bookings.map((b) => b.bookerId), ...d.disputes.map((x) => x.openedBy), ...d.reports.map((x) => x.reporterId), ...d.payments.map((p) => p.userId),
+            ...d.conversations.map((c) => c.userId), ...d.auditLogs.map((a) => a.actorId), ...d.contactFlags.flatMap((f) => [f.userId, f.recipientId]),
+            ...d.classRestrictions.map((r) => r.userId), ...d.safetyAppeals.map((a) => a.userId),
+          ]),
+          L.usersByTutor(d.registeredTutors.map((t) => t.id)),
+        ]);
+      }
     }
   }
-  await L.users(publicOwners);
+  await publicOwners;
 
   /* ─── Redaction ─────────────────────────────────────────── */
   const myId = me?.id;
@@ -224,11 +230,21 @@ export async function buildState(userId: string | null, started?: Promise<Loader
   }
   // Rating and review count from the published reviews, as on the public profile (src/server/public.ts):
   // nothing keeps the tutors' own rating / review_count fields up to date.
-  if (d.registeredTutors.length) {
-    const stats = await L.db.aggregate<{ _id: string; avg: number; n: number }>("reviews", [
-      { $match: { status: "published", tutor_id: { $in: d.registeredTutors.map((t) => t.id) } } },
-      { $group: { _id: "$tutor_id", avg: { $avg: "$rating" }, n: { $sum: 1 } } },
-    ]);
+  const tutorIds = d.registeredTutors.map((t) => t.id);
+  const [stats, busy] = tutorIds.length
+    ? await Promise.all([
+        L.db.aggregate<{ _id: string; avg: number; n: number }>("reviews", [
+          { $match: { status: "published", tutor_id: { $in: tutorIds } } },
+          { $group: { _id: "$tutor_id", avg: { $avg: "$rating" }, n: { $sum: 1 } } },
+        ]),
+        L.db.find(
+          "bookings",
+          { tutor_id: { $in: tutorIds }, status: { $in: ["pending", "confirmed", "in_progress"] }, end_utc: { $gt: nowIso() } },
+          { sort: { start_utc: 1 }, limit: 5000, projection: { id: 1, tutor_id: 1, start_utc: 1, duration_min: 1 } },
+        ),
+      ])
+    : [[], []];
+  if (tutorIds.length) {
     const byTutor = new Map(stats.map((s) => [s._id, s]));
     d.registeredTutors = d.registeredTutors.map((t) => {
       const s = byTutor.get(t.id);
@@ -241,18 +257,9 @@ export async function buildState(userId: string | null, started?: Promise<Loader
   // Other people's upcoming lessons with these tutors, as busy times only (no names, ids or details),
   // so time pickers don't offer a time someone else has already requested or booked.
   const visibleBookings = new Set(d.bookings.map((b) => b.id));
-  const tutorIds = d.registeredTutors.map((t) => t.id).join(",");
-  d.tutorBusy = tutorIds
-    ? (
-        await L.db.find(
-          "bookings",
-          { tutor_id: { $in: tutorIds.split(",") }, status: { $in: ["pending", "confirmed", "in_progress"] }, end_utc: { $gt: nowIso() } },
-          { sort: { start_utc: 1 }, limit: 5000, projection: { id: 1, tutor_id: 1, start_utc: 1, duration_min: 1 } },
-        )
-      )
-        .filter((r) => !visibleBookings.has(String(r.id)))
-        .map((r) => ({ tutorId: String(r.tutor_id), startUtc: new Date(r.start_utc as string).toISOString(), durationMin: Number(r.duration_min) }))
-    : [];
+  d.tutorBusy = busy
+    .filter((r) => !visibleBookings.has(String(r.id)))
+    .map((r) => ({ tutorId: String(r.tutor_id), startUtc: new Date(r.start_utc as string).toISOString(), durationMin: Number(r.duration_min) }));
   // Personal records (learning profile, drafts, preferences, favorites, saved items) are only ever the viewer's own.
   for (const key of ["studentProfiles", "notificationPrefs", "onboarding", "favorites", "savedJobs"] as const) {
     const own = (d[key] as Record<string, unknown>)[myId ?? ""];
@@ -287,7 +294,12 @@ export async function buildState(userId: string | null, started?: Promise<Loader
  * the site then doesn't wait for the database. For 30 seconds it's simply reused; after that the kept answer
  * is still sent at once while a new one is read; older than 5 minutes it's read again first. Changes made
  * through this server clear it (forgetVisitorState). Signed-in accounts never get a kept answer.
+ *
+ * A server that has just started has nothing in memory, and reading it all takes seconds. It answers with the
+ * copy all servers share (Next's data cache), however old, marked `stale` when it isn't recent: the page then
+ * asks once more a moment later. Saves that change public pages drop the shared copy (VISITOR_TAG).
  */
+export const VISITOR_TAG = "visitor-state";
 const VISITOR_FRESH_MS = 30_000;
 const VISITOR_KEEP_MS = 5 * 60_000;
 let visitor: { at: number; state: ClientState } | null = null;
@@ -310,14 +322,29 @@ function readVisitorState(): Promise<ClientState> {
   return p;
 }
 
+/** One copy per release and database, so a new release never reads an answer in an older shape. */
+const sharedVisitorState = unstable_cache(async () => ({ at: Date.now(), state: await buildState(null) }), [VISITOR_TAG, process.env.VERCEL_DEPLOYMENT_ID ?? "", env.mongoDb], {
+  tags: [VISITOR_TAG],
+  revalidate: VISITOR_FRESH_MS / 1000,
+});
+
 /** The state for someone who isn't signed in. `later` runs work after the answer is sent. */
-export async function visitorState(later: (work: () => Promise<unknown>) => void): Promise<ClientState> {
+export async function visitorState(later: (work: () => Promise<unknown>) => void): Promise<{ state: ClientState; stale?: boolean }> {
   const age = visitor ? Date.now() - visitor.at : Infinity;
   if (visitor && age < VISITOR_KEEP_MS) {
     if (age > VISITOR_FRESH_MS) later(() => readVisitorState().catch((e) => console.error("[state] visitors", (e as Error).message)));
-    return visitor.state;
+    return { state: visitor.state };
   }
-  return readVisitorState();
+  // After a save on this server, only a new read is sure to include it.
+  if (process.env.NODE_ENV === "production" && visitorRound === 0) {
+    const shared = await sharedVisitorState();
+    if (Date.now() - shared.at < VISITOR_KEEP_MS) {
+      visitor ??= shared;
+      return { state: shared.state };
+    }
+    return { state: shared.state, stale: true };
+  }
+  return { state: await readVisitorState() };
 }
 
 export function forgetVisitorState(): void {

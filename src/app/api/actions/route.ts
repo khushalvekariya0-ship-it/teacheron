@@ -1,4 +1,4 @@
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { after } from "next/server";
 import type { ActionName } from "@/lib/domain/actions";
 import { fail } from "@/lib/domain/data";
@@ -11,7 +11,7 @@ import { clientConfig } from "@/server/offline";
 import { prepareArgs } from "@/server/prepare";
 import { ACTION_ARGS, parseArgs } from "@/server/schemas";
 import { accountById, authState } from "@/server/session";
-import { buildState, forgetVisitorState } from "@/server/snapshot";
+import { buildState, forgetVisitorState, VISITOR_TAG } from "@/server/snapshot";
 import { authAdmin, authForRequest } from "@/server/auth-client";
 import { db } from "@/server/db";
 import { emailNotifications } from "@/server/notify-email";
@@ -46,6 +46,8 @@ const PUBLIC_CHANGES = new Set<ActionName>([
 function refreshPublicPages() {
   revalidatePath("/", "layout");
   revalidatePath("/sitemap.xml");
+  // The answer a new server gives visitors first.
+  revalidateTag(VISITOR_TAG, { expire: 0 });
 }
 
 export async function POST(request: Request) {
@@ -116,9 +118,9 @@ export async function POST(request: Request) {
         if (row?.tutor_id) await placeTutor(String(row.tutor_id)).catch(() => false);
       });
     }
-    // A suspended or deleted account sees the public view.
-    const still = await accountById(me.id);
-    return json({ result, state: await buildState(still && still.status !== "suspended" ? me.id : null) });
+    // A suspended or deleted account sees the public view. Both are read side by side: nearly always the account is fine.
+    const [still, state] = await Promise.all([accountById(me.id), buildState(me.id)]);
+    return json({ result, state: still && still.status !== "suspended" ? state : await buildState(null) });
   } catch (e) {
     return serverError(e, `actions:${action}`);
   }

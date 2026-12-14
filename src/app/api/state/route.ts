@@ -22,11 +22,11 @@ export async function GET() {
     // Someone with a sign-in cookie: what everyone sees is read while the sign-in is being checked.
     const started = (await hasSessionCookie()) ? startPublicPart() : undefined;
     const { session, mfaPending, linkPending } = await authState();
-    const state = session ? await buildState(session.user.id, started) : await visitorState((work) => after(work));
+    const { state, stale } = session ? { state: await buildState(session.user.id, started), stale: undefined } : await visitorState((work) => after(work));
     const built = Date.now() - t0;
     after(maybeRunScheduler);
     const t1 = Date.now();
-    const body = JSON.stringify({ state, config: clientConfig(), mfaRequired: mfaPending, linkRequired: linkPending });
+    const body = JSON.stringify({ state, stale, config: clientConfig(), mfaRequired: mfaPending, linkRequired: linkPending });
     const timing = [`build;dur=${built}`, `json;dur=${Date.now() - t1}`, ...readTimings.slice(0, 30)].join(", ");
     return new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store", "Server-Timing": timing } });
   } catch (e) {

@@ -20,7 +20,7 @@ const cache = globalThis as unknown as { __tutorlinkMongo?: Promise<MongoClient>
 
 async function client(): Promise<MongoClient> {
   if (!env.mongoUri) throw new NotConfiguredError("The database");
-  cache.__tutorlinkMongo ??= MongoClient.connect(env.mongoUri, { maxPoolSize: env.dbPoolMax * 5, serverSelectionTimeoutMS: 10_000, appName: "tutorlink-web" }).catch((e) => {
+  cache.__tutorlinkMongo ??= MongoClient.connect(env.mongoUri, { maxPoolSize: env.dbPoolMax * 10, serverSelectionTimeoutMS: 10_000, appName: "tutorlink-web" }).catch((e) => {
     cache.__tutorlinkMongo = undefined;
     throw e;
   });
@@ -55,6 +55,14 @@ export function sortOf(order: string): Sort {
   return out;
 }
 
+type FindOpts = { sort?: Sort; limit?: number; projection?: Document; skip?: number };
+type Wanted = { table: string; filter: Q; opts: FindOpts; resolve: (rows: Document[]) => void; reject: (e: unknown) => void };
+
+/** Switched off for this server if the database can't answer grouped reads (see Tx.find). */
+let groupingWorks = true;
+/** The answer didn't fit in one document (16 MB): only that transaction reads one by one. */
+const TOO_LARGE = new Set([4568, 10334, 17419, 17420]);
+
 /**
  * A database handle bound to one transaction (or to none). Every call passes the session, so code written
  * against a Tx runs inside the transaction without having to remember `{ session }`.
@@ -63,13 +71,21 @@ export class Tx {
   /** Operations inside one transaction must not overlap, so they wait for each other here. */
   private queue: Promise<unknown> = Promise.resolve();
 
+  /** Reads asked for while the transaction is busy, sent together (see find). */
+  private group: Wanted[] | null = null;
+  /** A grouped read was refused: the transaction is run again without grouping. */
+  groupError: unknown = null;
+
   constructor(
     readonly db: Db,
     readonly session?: ClientSession,
+    private readonly grouping = false,
   ) {}
 
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     if (!this.session) return fn();
+    // Reads asked for after this must also run after it.
+    this.group = null;
     const run = this.queue.then(fn, fn);
     this.queue = run.catch(() => {});
     return run;
@@ -79,16 +95,68 @@ export class Tx {
     return this.db.collection<T>(name);
   }
 
-  /** Rows (without `_id`). */
-  async find<T extends Document = Document>(table: string, filter: Q = {}, opts: { sort?: Sort; limit?: number; projection?: Document; skip?: number } = {}): Promise<T[]> {
-    return this.serial(async () => {
-      const o: FindOptions = { session: this.session, projection: opts.projection ? { _id: 0, ...opts.projection } : { _id: 0 } };
-      let cur = this.db.collection(table).find(filter as Filter<Document>, o);
-      if (opts.sort) cur = cur.sort(opts.sort);
-      if (opts.skip) cur = cur.skip(opts.skip);
-      if (opts.limit) cur = cur.limit(Math.floor(opts.limit));
-      return (await cur.toArray()) as unknown as T[];
+  /**
+   * Rows (without `_id`). A transaction can't run reads side by side, and each one is a trip to the database:
+   * reads asked for together (Promise.all) are sent as one, with a `$lookup` for each.
+   */
+  async find<T extends Document = Document>(table: string, filter: Q = {}, opts: FindOpts = {}): Promise<T[]> {
+    if (!this.session || !this.grouping) return this.findAlone<T>(table, filter, opts);
+    return new Promise<T[]>((resolve, reject) => {
+      const wanted: Wanted = { table, filter, opts, resolve: resolve as (rows: Document[]) => void, reject };
+      if (this.group) {
+        this.group.push(wanted);
+        return;
+      }
+      const group = [wanted];
+      void this.serial(async () => {
+        // Whatever else is about to ask joins in.
+        await new Promise((r) => setImmediate(r));
+        if (this.group === group) this.group = null;
+        await this.readGroup(group);
+      });
+      this.group = group;
     });
+  }
+
+  private async readGroup(group: Wanted[]): Promise<void> {
+    try {
+      if (group.length === 1) {
+        const [w] = group;
+        w.resolve(await this.read(w.table, w.filter, w.opts));
+        return;
+      }
+      const lookups = group.map((w, i) => ({
+        $lookup: {
+          from: w.table,
+          pipeline: [
+            { $match: w.filter },
+            ...(w.opts.sort && Object.keys(w.opts.sort).length ? [{ $sort: w.opts.sort }] : []),
+            ...(w.opts.skip ? [{ $skip: w.opts.skip }] : []),
+            ...(w.opts.limit ? [{ $limit: Math.floor(w.opts.limit) }] : []),
+            { $project: { _id: 0, ...w.opts.projection } },
+          ],
+          as: `r${i}`,
+        },
+      }));
+      const [doc] = await this.db.aggregate<Record<string, Document[]>>([{ $documents: [{}] }, ...lookups], { session: this.session }).toArray();
+      group.forEach((w, i) => w.resolve(doc[`r${i}`]));
+    } catch (e) {
+      if (group.length > 1 && !transient(e)) this.groupError = e;
+      for (const w of group) w.reject(e);
+    }
+  }
+
+  private findAlone<T extends Document>(table: string, filter: Q, opts: FindOpts): Promise<T[]> {
+    return this.serial(() => this.read<T>(table, filter, opts));
+  }
+
+  private async read<T extends Document>(table: string, filter: Q, opts: FindOpts): Promise<T[]> {
+    const o: FindOptions = { session: this.session, projection: opts.projection ? { _id: 0, ...opts.projection } : { _id: 0 } };
+    let cur = this.db.collection(table).find(filter as Filter<Document>, o);
+    if (opts.sort) cur = cur.sort(opts.sort);
+    if (opts.skip) cur = cur.skip(opts.skip);
+    if (opts.limit) cur = cur.limit(Math.floor(opts.limit));
+    return (await cur.toArray()) as unknown as T[];
   }
 
   async findOne<T extends Document = Document>(table: string, filter: Q, opts: { sort?: Sort; projection?: Document } = {}): Promise<T | null> {
@@ -190,9 +258,8 @@ export class Tx {
   async lock(keys: string[]): Promise<void> {
     // Outside a transaction (read-only page loads) there is nothing to take turns with.
     if (!this.session) return;
-    for (const k of [...new Set(keys)].sort()) {
-      await this.serial(() => this.db.collection<{ _id: string; n: number }>("locks").updateOne({ _id: k }, { $inc: { n: 1 } }, { upsert: true, session: this.session }));
-    }
+    const ordered = [...new Set(keys)].sort();
+    await this.bulkUpdate("locks", ordered.map((k) => ({ filter: { _id: k }, update: { $inc: { n: 1 } }, upsert: true })));
   }
 }
 
@@ -211,15 +278,24 @@ const transient = (e: unknown) => e instanceof MongoServerError && (e.hasErrorLa
 export async function transaction<T>(fn: (tx: Tx) => Promise<T>, attempts = 8): Promise<T> {
   const c = await client();
   const database = c.db(env.mongoDb);
+  let grouping = groupingWorks;
   for (let i = 1; ; i++) {
     const session = c.startSession();
+    const tx = new Tx(database, session, grouping);
     try {
       session.startTransaction({ readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } });
-      const result = await fn(new Tx(database, session));
+      const result = await fn(tx);
       await commitWithRetry(session);
       return result;
     } catch (e) {
       if (session.inTransaction()) await session.abortTransaction().catch(() => {});
+      if (tx.groupError && grouping) {
+        grouping = false;
+        const code = tx.groupError instanceof MongoServerError ? Number(tx.groupError.code) : 0;
+        if (code && !TOO_LARGE.has(code)) groupingWorks = false;
+        console.error("[db] grouped reads were refused; reading one by one", code, (tx.groupError as Error)?.message?.slice(0, 200));
+        continue;
+      }
       if (transient(e) && i < attempts) {
         await new Promise((r) => setTimeout(r, 15 * i + Math.random() * 40));
         continue;

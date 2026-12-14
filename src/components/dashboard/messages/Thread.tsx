@@ -41,11 +41,26 @@ export function Thread({ view, now, tz, onBack }: { view: ConversationView; now:
     if (view.unread > 0) void markRead(c.id);
   }, [c.id, view.unread, markRead]);
 
-  // While a conversation is open, check for new messages every few seconds.
+  // While a conversation is open, ask every few seconds whether it changed, and load everything only then.
   React.useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void useApp.getState().refresh();
-    }, 5_000);
+    let asking = false;
+    const check = async () => {
+      if (asking || document.visibilityState !== "visible") return;
+      asking = true;
+      try {
+        const res = await fetch(`/api/chat?id=${encodeURIComponent(c.id)}`, { cache: "no-store", credentials: "same-origin" });
+        const now = (await res.json().catch(() => null)) as { lastId?: string | null; lastRead?: boolean; blockedBy?: string | null } | null;
+        const s = useApp.getState();
+        const shown = s.messages.filter((m) => m.conversationId === c.id).at(-1);
+        const blockedBy = s.conversations.find((x) => x.id === c.id)?.blockedBy ?? null;
+        if (!res.ok || !now || now.lastId !== (shown?.id ?? null) || now.lastRead !== !!shown?.readAt || now.blockedBy !== blockedBy) await s.refresh();
+      } catch {
+        /* offline: try again next time */
+      } finally {
+        asking = false;
+      }
+    };
+    const timer = window.setInterval(() => void check(), 5_000);
     return () => window.clearInterval(timer);
   }, [c.id]);
 

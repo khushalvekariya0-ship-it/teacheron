@@ -196,6 +196,7 @@ export const useApp = create<AppState>()(
       let applied = 0;
       let lastSave = 0;
       let saving = 0;
+      let askedAgain = false;
       const apply = (seq: number, body: Record<string, unknown> | null, isSave = false) => {
         if (body?.config) set({ config: body.config as ClientConfig });
         if (body && "mfaRequired" in body) set({ mfaRequired: body.mfaRequired === true });
@@ -299,7 +300,13 @@ export const useApp = create<AppState>()(
           const seq = ++requested;
           try {
             const res = await fetch("/api/state", { cache: "no-store", credentials: "same-origin" });
-            apply(seq, (await res.json().catch(() => null)) as Record<string, unknown> | null);
+            const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+            apply(seq, body);
+            // A server that just started answered with a kept copy while it reads a new one: ask once more.
+            if (body?.stale === true && !askedAgain) {
+              askedAgain = true;
+              setTimeout(() => void get().refresh(), 4000);
+            }
           } catch {
             /* offline: keep what's shown */
           }

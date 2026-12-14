@@ -93,9 +93,9 @@ async function persist(tx: Tx, before: Snapshot, data: Data, withCatalog: boolea
       }
       return { filter: { _id: k }, update: { ...(Object.keys(set).length ? { $set: set } : {}), $setOnInsert: onInsert }, upsert: true };
     });
-    // Thousands of rows (a whole list of sub-categories) go in a few round trips; a handful one by one, as always.
-    if (ops.length > 50) for (let i = 0; i < ops.length; i += 1000) await tx.bulkUpdate(spec.table, ops.slice(i, i + 1000));
-    else for (const o of ops) await tx.updateOne(spec.table, o.filter, o.update, { upsert: true });
+    // In order, up to 1,000 rows in one trip to the database.
+    if (ops.length > 1) for (let i = 0; i < ops.length; i += 1000) await tx.bulkUpdate(spec.table, ops.slice(i, i + 1000));
+    else await tx.updateOne(spec.table, ops[0].filter, ops[0].update, { upsert: true });
   }
 }
 
@@ -149,8 +149,7 @@ export async function runAction(name: ActionName, args: unknown[], actor: Actor,
     let catalogAfter: { rows: CatalogRows; rev: number } | null = null;
     const { result, created, ops } = await transaction(async (tx) => {
       const L = new Loader(tx);
-      await L.globals({ freshCatalog: editsCatalog });
-      if (actor.userId) await L.users([actor.userId]);
+      await Promise.all([L.globals({ freshCatalog: editsCatalog }), actor.userId ? L.users([actor.userId]) : null]);
       const me = actor.userId ? (L.data.users.find((u) => u.id === actor.userId) ?? null) : null;
       if (actor.userId && !me) return { result: fail("Your account isn't set up yet. Please sign out and sign in again."), created: [], ops: [] as ProviderOp[] };
       await plan(L, me, args);

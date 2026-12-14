@@ -254,11 +254,18 @@ The session cookie is always set HTTP-only, SameSite=Lax, and Secure on https
 
 `src/server/email.ts` sends through an SMTP mailbox (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, e.g. Gmail with an app password) when set, otherwise through Resend's HTTP API (`RESEND_API_KEY`; `RESEND_API_URL` exists only for local testing), from `EMAIL_FROM`. `npm run email:check` tests the login. Without it, new accounts are confirmed straight away and password reset is switched off.
 
+### Contact form
+
+`POST /api/contact` (`src/server/contact.ts`) saves the message in `contact_messages`, then, after the answer, alerts staff and emails `SITE.supportEmail` with the sender as the reply address. If the database can't save it, it is emailed before answering; if that fails too, the form says so. The sender gets a confirmation with the reference only (never what was typed, since anyone can type any address), at most 3 an hour per address. Past 30 messages an hour nothing is emailed, so a flood can't use up the mailbox's daily limit that sign-up codes need; the messages are still saved. Staff with `reports.moderate` read them in Admin → Messages (`/api/admin/messages`) and mark them answered (audited).
+
 ## Speed: what is kept ready
 
 - **Subject catalog** (`src/server/catalog-cache.ts`): about 20,000 rows. Each server keeps them in memory; a new server reads one compressed document (`catalog_copy`, `_id: "rows"`) instead of every row. `catalog_copy` / `rev` goes up in the same transaction as every catalog change (`bumpCatalog`), and a copy made from another number is never used. Code that writes `subjects` or `subject_categories` must call `bumpCatalog`. Rows edited directly in the database show up after the daily check (or after `npm run db:migrate`).
 - **Visitors' `/api/state`** (`visitorState` in `snapshot.ts`): the same for everyone who isn't signed in, so it is reused for 30 seconds, and up to 5 minutes while a new one is read. Saves on that server clear it. Signed-in accounts always get a fresh answer.
-- **Distance to the database** matters most: a save makes dozens of reads one after another (a transaction can't run them side by side), so the Vercel function region should be the one nearest the MongoDB cluster.
+- **A server that has just started** answers visitors with the copy all servers share (Next's data cache, `VISITOR_TAG`), marked `stale` when it's older than 5 minutes; the page then asks once more 4 seconds later. Saves that change public pages drop that copy.
+- **Reads inside a transaction** can't run side by side, so `Tx.find` (`src/server/db.ts`) sends reads asked for together (`Promise.all`) as one query with a `$lookup` each. Awaiting reads one by one loses this. If the database refuses a grouped read (or the answer is over 16 MB), the transaction runs again without grouping.
+- **An open chat** asks `GET /api/chat?id=` every 5 seconds (newest message id, read, blocked) and loads `/api/state` only when that differs from what it shows.
+- **Distance to the database** still matters most: a save makes about 15 trips one after another, so the Vercel function region should be the one nearest the MongoDB cluster.
 
 ## Scheduled work
 
@@ -287,6 +294,7 @@ Staff get notifications of type `staff` for their own sections, only with the ma
 | new booking or request (`createBooking`) | `bookings.manage` | `/admin/bookings?id=<booking>` |
 | contact details stopped (chat, homework, notes, files; in class: speech, whiteboard, screen, board pictures) | `reports.moderate` | `/admin/chat-safety?user=<person>`, one unread alert per person (a repeat refreshes it) |
 | report (`report`; class reports also email) | `reports.moderate` | `/admin/reports?id=<report>` |
+| contact form message | `reports.moderate` | `/admin/messages?id=<message>` |
 | dispute opened | `disputes.manage` | `/admin/disputes/<id>` |
 | verification sent (and the ID at tutor sign-up) | `tutors.verify` | `/admin/verification?id=<request>` |
 | tutor profile finished | `users.read` | `/admin/tutors?id=<tutor>` |
