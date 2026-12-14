@@ -14,7 +14,7 @@ import { toast } from "@/components/ui/Toast";
 import { SITE } from "@/lib/site";
 import { CONTACT_ROLES, CONTACT_TOPICS, MESSAGE_MAX, MESSAGE_MIN, contactSchema, type ContactInput, type ContactResponse } from "./contact-schema";
 
-type Status = { kind: "idle" } | { kind: "success"; ticketId: string; email: string } | { kind: "error"; message: string };
+type Status = { kind: "idle" } | { kind: "success"; ticketId: string; email: string; confirmation: boolean } | { kind: "error"; message: string };
 
 const FIELDS = ["name", "email", "role", "topic", "message"] as const;
 
@@ -43,7 +43,7 @@ export function ContactForm() {
       const res = await fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
       const data = (await res.json().catch(() => null)) as ContactResponse | null;
       if (res.ok && data?.ok) {
-        setStatus({ kind: "success", ticketId: data.ticketId, email: values.email });
+        setStatus({ kind: "success", ticketId: data.ticketId, email: values.email, confirmation: data.confirmation });
         reset();
         return;
       }
@@ -96,6 +96,7 @@ export function ContactForm() {
           <h2 className="mt-5 text-xl font-semibold tracking-tight text-ink">Message received</h2>
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-muted">
             Thanks for reaching out. We&rsquo;ll reply to <span className="font-medium text-ink-2">{status.email}</span>. Mention your reference if you write to us again about this.
+            {status.confirmation && " We're also emailing it to you; check your spam folder if you don't see it."}
           </p>
           <div className="mt-6 inline-flex items-center gap-2 rounded-lg border border-line bg-canvas py-1.5 pl-4 pr-1.5">
             <span className="text-[13px] text-muted">Reference</span>
@@ -135,7 +136,7 @@ export function ContactForm() {
             </Field>
           </div>
           {topic === "safety" && (
-            <InlineAlert tone="warning" title="If someone is in immediate danger, call 911.">
+            <InlineAlert tone="warning" title={`If someone is in immediate danger, call your local emergency number first: ${SITE.emergencyNumbers}.`}>
               For concerns about a lesson or a member, you can also report directly from the conversation or lesson page. Safety reports are reviewed before other messages.
             </InlineAlert>
           )}

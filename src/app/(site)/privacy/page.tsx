@@ -183,6 +183,7 @@ const SECTIONS: DocSection[] = [
           <li><strong>Account and profile information:</strong> while your account is active. When you delete your account, we delete or de-identify it within a reasonable period, except as described below.</li>
           <li><strong>Verification documents:</strong> kept only as long as needed to complete and audit the check. We keep a record of the outcome (for example, &ldquo;Identity verified&rdquo; and the date) for as long as the badge is shown and for a limited period after.</li>
           <li><strong>Messages and lesson records:</strong> kept while the account is active and for a limited period afterward so we can investigate safety reports and disputes.</li>
+          <li><strong>Contact form messages:</strong> your name, email address and what you write are kept for as long as we need them to answer you and follow up.</li>
           <li><strong>Classroom and chat safety records:</strong> reviewed catches, ended restrictions and decided appeals are normally deleted after about 180 days.</li>
           <li><strong>Payment records:</strong> kept for as long as tax, accounting and anti-fraud laws require.</li>
           <li><strong>Legal holds:</strong> information relevant to an investigation, dispute or legal claim may be kept until it is resolved.</li>

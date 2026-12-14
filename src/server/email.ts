@@ -11,7 +11,8 @@ import { env } from "./env";
  * variables only and never reach the browser.
  */
 
-export type EmailMessage = { to: string; subject: string; text: string; html: string };
+/** `replyTo`: where Reply goes, when it isn't the sender address. */
+export type EmailMessage = { to: string; subject: string; text: string; html: string; replyTo?: string };
 
 const smtpReady = () => !!(env.smtpHost && env.emailFrom);
 const resendReady = () => !!(env.resendKey && env.emailFrom);
@@ -73,7 +74,7 @@ export async function sendEmail(message: EmailMessage): Promise<{ ok: true } | {
     // Network hiccups (slow DNS, a dropped connection) are retried a few times.
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        await (await smtp()).sendMail({ from: env.emailFrom, to: message.to, subject: message.subject, text: message.text, html: message.html });
+        await (await smtp()).sendMail({ from: env.emailFrom, to: message.to, replyTo: message.replyTo, subject: message.subject, text: message.text, html: message.html });
         if (attempt > 1) console.info(`[email] sent on attempt ${attempt}`);
         return { ok: true };
       } catch (e) {
@@ -90,7 +91,7 @@ export async function sendEmail(message: EmailMessage): Promise<{ ok: true } | {
     const res = await fetch(`${env.resendUrl}/emails`, {
       method: "POST",
       headers: { Authorization: `Bearer ${env.resendKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: env.emailFrom, to: [message.to], subject: message.subject, text: message.text, html: message.html }),
+      body: JSON.stringify({ from: env.emailFrom, to: [message.to], reply_to: message.replyTo, subject: message.subject, text: message.text, html: message.html }),
     });
     if (!res.ok) {
       console.error("[email] Resend responded", res.status, await res.text().catch(() => ""));
@@ -118,7 +119,7 @@ export async function sendEmails(messages: EmailMessage[]): Promise<number> {
       const res = await fetch(`${env.resendUrl}/emails/batch`, {
         method: "POST",
         headers: { Authorization: `Bearer ${env.resendKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify(chunk.map((m) => ({ from: env.emailFrom, to: [m.to], subject: m.subject, text: m.text, html: m.html }))),
+        body: JSON.stringify(chunk.map((m) => ({ from: env.emailFrom, to: [m.to], reply_to: m.replyTo, subject: m.subject, text: m.text, html: m.html }))),
       });
       if (res.ok) sent += chunk.length;
       else console.error("[email] Resend batch responded", res.status, await res.text().catch(() => ""));

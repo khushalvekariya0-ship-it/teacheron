@@ -27,7 +27,7 @@ export const PERMISSION_META: Record<Permission, { label: string; description: s
   "payments.read": { label: "View payments", description: "Payments, refunds and tutor payouts." },
   "payments.refund": { label: "Refunds & payouts", description: "Resolve disputes with a full or partial refund, and record payouts sent to tutors." },
   "disputes.manage": { label: "Manage disputes", description: "Work the dispute queue, add notes and record decisions." },
-  "reports.moderate": { label: "Moderate reports", description: "Work the report queue, moderate reviews and handle chat safety (warn people, pause messaging)." },
+  "reports.moderate": { label: "Moderate reports", description: "Work the report queue, answer contact form messages, moderate reviews and handle chat safety (warn people, pause messaging)." },
   "conversations.read_flagged": { label: "Read flagged conversations", description: "Open private conversations for a logged reason." },
   "content.manage": { label: "Manage content", description: "Catalog, CMS pages, SEO, blog and FAQs." },
   "settings.manage": { label: "Platform settings", description: "Booking policy, platform fee, plans and coupons." },

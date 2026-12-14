@@ -113,6 +113,12 @@ const INDEXES = {
   coupons: [[{ code: 1 }, { name: "coupons_code_key", unique: true }]],
   reports: [[{ status: 1, created_at: -1 }, { name: "reports_open" }], [{ reporter_id: 1 }, { name: "reports_reporter" }]],
   audit_logs: [[{ created_at: -1 }, { name: "audit_logs_created" }]],
+  contact_messages: [
+    [{ status: 1, created_at: -1 }, { name: "contact_messages_status" }],
+    [{ created_at: -1 }, { name: "contact_messages_created" }],
+    [{ email: 1, created_at: -1 }, { name: "contact_messages_email" }],
+    [{ user_id: 1 }, { name: "contact_messages_user" }],
+  ],
   contact_flags: [
     [{ user_id: 1, created_at: -1 }, { name: "contact_flags_user" }],
     [{ status: 1, created_at: -1 }, { name: "contact_flags_open" }],
@@ -135,7 +141,7 @@ const INDEXES = {
 const ID_COLLECTIONS = [
   "users", "tutors", "children", "requirements", "applications", "bookings", "reviews", "disputes", "conversations", "messages", "notifications",
   "learning_goals", "progress_notes", "homework", "payments", "payment_orders", "payouts", "lead_transactions", "wallet_transactions", "reports",
-  "contact_flags", "class_restrictions", "safety_appeals", "verification_requests", "audit_logs", "coupons", "saved_searches", "faqs", "testimonials",
+  "contact_messages", "contact_flags", "class_restrictions", "safety_appeals", "verification_requests", "audit_logs", "coupons", "saved_searches", "faqs", "testimonials",
   "login_events", "password_resets", "email_codes", "mfa_recovery_codes", "class_guests", "class_boards", "board_pushes", "parental_consent_tokens",
   "auth_identities", "auth_sessions", "mfa_factors",
 ];

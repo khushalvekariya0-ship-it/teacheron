@@ -46,6 +46,22 @@ export const contactSchema = z.object({
 
 export type ContactInput = z.infer<typeof contactSchema>;
 
+export type ContactStatus = "open" | "answered";
+
+/** A saved message, as Admin → Messages shows it. */
+export interface ContactMessage extends Omit<ContactInput, "website"> {
+  id: string;
+  ticket: string;
+  status: ContactStatus;
+  /** A copy reached the support mailbox. */
+  emailed: boolean;
+  createdAt: string;
+  /** The account that was signed in when it was sent. */
+  userId?: string;
+  handledAt?: string;
+  handledBy?: string;
+}
+
 export type ContactResponse =
-  | { ok: true; ticketId: string }
+  | { ok: true; ticketId: string; /** A confirmation goes to the sender's email. */ confirmation: boolean }
   | { ok: false; error: string; fieldErrors?: Partial<Record<keyof ContactInput, string[]>> };

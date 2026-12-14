@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE } from "@/lib/site";
 import Link from "next/link";
 import {
   ArrowRight, Baby, BadgeCheck, Ban, BookOpenCheck, CalendarCheck2, CirclePause, ClipboardList, Eye, FileSearch, Flag, Gavel, HeartHandshake, KeyRound,
@@ -236,7 +237,7 @@ export default function TrustSafetyPage() {
           <Reveal delay={0.1} className="space-y-4">
             <div className="rounded-2xl border border-danger-200 bg-danger-50 p-6">
               <h3 className="text-[16px] font-bold text-ink">If someone is in immediate danger</h3>
-              <p className="mt-2 text-sm leading-relaxed text-ink-2">Call your local emergency number first: 112 in India, 911 in the US. Then report it to us so we can act on the account.</p>
+              <p className="mt-2 text-sm leading-relaxed text-ink-2">Call your local emergency number first: {SITE.emergencyNumbers}. Then report it to us so we can act on the account.</p>
             </div>
             <div className="rounded-2xl border border-line bg-surface p-6">
               <h3 className="text-[16px] font-bold text-ink">Suspected exploitation of a child</h3>

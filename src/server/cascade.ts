@@ -36,6 +36,7 @@ const RULES: Record<string, { key: string; children: Rule[] }> = {
       { table: "auth_identities", column: "user_id", action: "cascade" },
       { table: "auth_sessions", column: "user_id", action: "cascade" },
       { table: "mfa_factors", column: "user_id", action: "cascade" },
+      { table: "contact_messages", column: "user_id", action: "null" },
       { table: "payouts", column: "recorded_by", action: "null" },
       { table: "class_attendance", column: "user_id", action: "null" },
     ],

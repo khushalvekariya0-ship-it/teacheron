@@ -43,6 +43,8 @@ export function auditTargetHref(type: string, id: string): string | null {
       return `/admin/bookings?id=${q}`;
     case "report":
       return `/admin/reports?id=${q}`;
+    case "contact_message":
+      return `/admin/messages?id=${q}`;
     case "review":
       return `/admin/reviews?id=${q}`;
     case "flag":
@@ -109,6 +111,8 @@ export function describeAudit(a: AuditLog): string {
       return `Booking ${humanize(s("from")).toLowerCase()} → ${humanize(s("to")).toLowerCase()}`;
     case "report.status":
       return m.status === "open" ? "Report reopened" : m.status === "reviewing" ? "Report marked reviewing" : m.status === "actioned" ? "Report closed — action taken" : m.status === "dismissed" ? "Report dismissed" : "Report updated";
+    case "contact_message.status":
+      return `Message ${s("reference")} ${m.status === "answered" ? "marked answered" : "moved back to waiting"}`;
     case "review.moderate":
       return m.status === "published" ? "Review restored" : m.status === "flagged" ? "Review flagged" : m.status === "removed" ? "Review removed" : "Review moderated";
     case "flag.update":

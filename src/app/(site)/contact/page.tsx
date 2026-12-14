@@ -51,7 +51,7 @@ export default function ContactPage() {
               <h2 className="flex items-center gap-2 text-[16px] font-bold text-ink">
                 <Phone className="size-4 text-danger" aria-hidden /> In an emergency
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-ink-2">If someone is in immediate danger, call 911 first. Then let us know so we can act on the account.</p>
+              <p className="mt-2 text-sm leading-relaxed text-ink-2">If someone is in immediate danger, call your local emergency number first: {SITE.emergencyNumbers}. Then let us know so we can act on the account.</p>
             </div>
 
             <nav aria-label="Self-service help" className="rounded-2xl border border-line bg-surface p-2">

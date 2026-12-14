@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE } from "@/lib/site";
 import { ArrowRight, Check, CircleAlert, GraduationCap, Monitor, Users, UsersRound } from "lucide-react";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { ArrowLink, CtaBand, PageHero, Section, SectionHeading } from "@/components/marketing/Section";
@@ -150,7 +151,7 @@ export default function SafetyPage() {
         <SectionHeading eyebrow="How to report" title="If something isn't right, tell us." description="Every report is reviewed by a person on our trust & safety team. You don't need proof to report a concern." />
         <Stagger as="ol" className="grid gap-4 md:grid-cols-3" stagger={0.08}>
           {[
-            { t: "In the moment", b: "End the lesson if you need to. If anyone is in immediate danger, call 911." },
+            { t: "In the moment", b: `End the lesson if you need to. If anyone is in immediate danger, call your local emergency number: ${SITE.emergencyNumbers}.` },
             { t: "Report it on TutorLink", b: `Use Report on the conversation, profile or review, or open a dispute from the lesson page within ${DEFAULT_POLICY.disputeWindowDays} days.` },
             { t: "We follow up", b: "We may restrict the account while we investigate, and we'll let you know when the report is resolved." },
           ].map((s, i) => (

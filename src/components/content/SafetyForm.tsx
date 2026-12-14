@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CheckCircle2, Mail, Send } from "lucide-react";
+import { SITE } from "@/lib/site";
 import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Controls";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
@@ -122,7 +123,7 @@ export function SafetyForm() {
             </Field>
             {category === "child" && (
               <InlineAlert tone="warning" title="If a child is in danger right now">
-                Call 112 (India) or your local emergency number first, then tell us here.
+                Call your local emergency number first ({SITE.emergencyNumbers}), then tell us here.
               </InlineAlert>
             )}
             <Field label="Who is it about?" optional error={errors.who} hint="A name, or a link to their TutorLink profile, if you have one.">
