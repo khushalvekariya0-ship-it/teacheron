@@ -13,7 +13,9 @@ import {
   CalendarDays,
   ChartNoAxesColumnIncreasing,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   CreditCard,
   Info,
   ShieldCheck,
@@ -58,6 +60,7 @@ import {
 import { CategoryIcon } from "@/components/content/icons";
 import { QuickMatch } from "./QuickMatch";
 import { SubjectSearch } from "./SubjectSearch";
+import { centerInStrip, useColumnPages, useDrift } from "./areaListScroll";
 import { BookStep, CompareStep, HowStepsProvider, LearnStep } from "./HowSteps";
 import { HeroSearch } from "@/components/search/HeroSearch";
 import { toQueryString } from "@/lib/search";
@@ -243,6 +246,14 @@ function SubjectExplorer() {
   // Areas and their subjects come from the live catalog (Admin → Catalog), in the admin's order.
   const areas = React.useMemo(() => catalog.categories.map((c) => ({ slug: c.slug, label: c.name, body: c.description })), [catalog]);
   const [active, setActive] = React.useState<string | null>(null);
+  const listRef = React.useRef<HTMLDivElement>(null);
+  // Phones: the strip drifts until a subject is chosen. Wide screens: 8 at a time, with buttons for the rest.
+  useDrift(listRef, active !== null);
+  const pages = useColumnPages(listRef, areas.length);
+  const choose = (slug: string) => {
+    setActive(slug);
+    centerInStrip(listRef.current, areas.findIndex((a) => a.slug === slug));
+  };
 
   // Real counts only: tutors per subject and per area.
   const counts = React.useMemo(() => {
@@ -274,75 +285,95 @@ function SubjectExplorer() {
   return (
     <TabsPrimitive.Root
       value={area.slug}
-      onValueChange={setActive}
+      onValueChange={choose}
       orientation="vertical"
-      className="grid overflow-clip rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-32px_rgb(15_23_42/0.35)] lg:grid-cols-[290px_minmax(0,1fr)]"
+      className="grid grid-cols-[minmax(0,1fr)] overflow-clip rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-32px_rgb(15_23_42/0.35)] lg:grid-cols-[290px_minmax(0,1fr)]"
     >
-      <TabsPrimitive.List
-        aria-label="Subject areas"
-        className="scrollbar-none flex gap-1 overflow-x-auto border-b border-line p-2 lg:flex-col lg:overflow-visible lg:border-b-0 lg:border-r lg:p-3"
-      >
-        {areas.map((a) => {
-          const on = a.slug === active;
-          return (
-            <TabsPrimitive.Trigger
-              key={a.slug}
-              value={a.slug}
-              onMouseEnter={() => setActive(a.slug)}
-              className={cn(
-                "group relative flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 lg:py-3",
-                on ? "bg-brand-soft" : "hover:bg-canvas",
-              )}
-            >
-              {on && (
-                <motion.span
-                  layoutId="explorer-bar"
-                  className="absolute inset-y-2 left-0 hidden w-[3px] rounded-full bg-brand-gradient lg:block"
-                  transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
-                />
-              )}
-              <span
+      <div className="min-w-0 border-b border-line lg:border-b-0 lg:border-r">
+        <TabsPrimitive.List
+          ref={listRef}
+          aria-label="Subject areas"
+          // 8 rows of 62px with 4px between them, and the padding.
+          className="scrollbar-none flex gap-1 overflow-x-auto p-2 lg:max-h-[548px] lg:flex-col lg:overflow-y-auto lg:overflow-x-hidden lg:p-3"
+        >
+          {areas.map((a) => {
+            const on = a.slug === active;
+            return (
+              <TabsPrimitive.Trigger
+                key={a.slug}
+                value={a.slug}
+                onMouseEnter={() => setActive(a.slug)}
+                // The first subject's panel is open from the start, so tapping it isn't a change of tab.
+                onClick={() => choose(a.slug)}
                 className={cn(
-                  "grid size-9 shrink-0 place-items-center rounded-lg border transition-colors",
-                  on
-                    ? "border-transparent bg-brand-gradient text-on-brand"
-                    : "border-line text-ink-2 group-hover:text-ink",
+                  "group relative flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/40 lg:h-[62px] lg:py-0",
+                  on ? "bg-brand-soft" : "hover:bg-canvas",
                 )}
               >
-                <CategoryIcon slug={a.slug} className="size-[18px]" />
-              </span>
-              <span className="min-w-0 flex-1">
+                {on && (
+                  <motion.span
+                    layoutId="explorer-bar"
+                    className="absolute inset-y-2 left-0 hidden w-[3px] rounded-full bg-brand-gradient lg:block"
+                    transition={{ type: "spring", bounce: 0.15, duration: 0.4 }}
+                  />
+                )}
                 <span
                   className={cn(
-                    "block whitespace-nowrap text-[15px] font-semibold",
-                    on ? "text-ink" : "text-ink-2",
+                    "grid size-9 shrink-0 place-items-center rounded-lg border transition-colors",
+                    on
+                      ? "border-transparent bg-brand-gradient text-on-brand"
+                      : "border-line text-ink-2 group-hover:text-ink",
                   )}
                 >
-                  {a.label}
+                  <CategoryIcon slug={a.slug} className="size-[18px]" />
                 </span>
-                <span className="hidden text-[12.5px] tabular-nums text-muted lg:block">
-                  {summary(a.slug)}
+                <span className="min-w-0 flex-1">
+                  <span
+                    className={cn(
+                      "block whitespace-nowrap text-[15px] font-semibold",
+                      on ? "text-ink" : "text-ink-2",
+                    )}
+                  >
+                    {a.label}
+                  </span>
+                  <span className="hidden text-[12.5px] tabular-nums text-muted lg:block">
+                    {summary(a.slug)}
+                  </span>
                 </span>
-              </span>
-              <ChevronRight
-                className={cn(
-                  "hidden size-4 shrink-0 transition-[opacity,transform] lg:block",
-                  on
-                    ? "translate-x-0 text-brand opacity-100"
-                    : "-translate-x-1 text-muted opacity-0",
-                )}
-                aria-hidden
-              />
-            </TabsPrimitive.Trigger>
-          );
-        })}
-      </TabsPrimitive.List>
+                <ChevronRight
+                  className={cn(
+                    "hidden size-4 shrink-0 transition-[opacity,transform] lg:block",
+                    on
+                      ? "translate-x-0 text-brand opacity-100"
+                      : "-translate-x-1 text-muted opacity-0",
+                  )}
+                  aria-hidden
+                />
+              </TabsPrimitive.Trigger>
+            );
+          })}
+        </TabsPrimitive.List>
+        {(pages.canUp || pages.canDown) && (
+          <div className="hidden items-center justify-between gap-3 border-t border-line px-4 py-3 lg:flex">
+            <p className="text-[12.5px] tabular-nums text-muted" aria-live="polite">
+              {pages.from}–{pages.to} of {areas.length}
+            </p>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="icon-sm" aria-label="Previous subjects" disabled={!pages.canUp} onClick={() => pages.move(-1)}>
+                <ChevronUp />
+              </Button>
+              <Button variant="secondary" size="icon-sm" aria-label="More subjects" disabled={!pages.canDown} onClick={() => pages.move(1)}>
+                <ChevronDown />
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
 
       <TabsPrimitive.Content
         value={area.slug}
         forceMount
-        // Sticky beside the long list of subjects: picking one near the bottom still shows its panel.
-        className="outline-none lg:sticky lg:top-24 lg:self-start"
+        className="outline-none"
       >
         {/* Keyed so each area fades in fresh; no exit animation, so the panel is never empty. */}
         <motion.div
@@ -350,7 +381,7 @@ function SubjectExplorer() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="grid gap-8 p-5 sm:p-7 lg:min-h-[460px] lg:grid-cols-[minmax(0,1fr)_260px] lg:p-8 xl:grid-cols-[minmax(0,1fr)_300px]"
+          className="grid grid-cols-[minmax(0,1fr)] gap-8 p-5 sm:p-7 lg:h-full lg:min-h-[460px] lg:grid-cols-[minmax(0,1fr)_260px] lg:p-8 xl:grid-cols-[minmax(0,1fr)_300px]"
         >
           {/* Phones and tablets: a short photo strip */}
           <div className="relative aspect-[16/7] overflow-hidden rounded-xl bg-canvas lg:hidden">
