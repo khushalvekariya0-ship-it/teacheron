@@ -254,6 +254,12 @@ The session cookie is always set HTTP-only, SameSite=Lax, and Secure on https
 
 `src/server/email.ts` sends through an SMTP mailbox (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, e.g. Gmail with an app password) when set, otherwise through Resend's HTTP API (`RESEND_API_KEY`; `RESEND_API_URL` exists only for local testing), from `EMAIL_FROM`. `npm run email:check` tests the login. Without it, new accounts are confirmed straight away and password reset is switched off.
 
+## Speed: what is kept ready
+
+- **Subject catalog** (`src/server/catalog-cache.ts`): about 20,000 rows. Each server keeps them in memory; a new server reads one compressed document (`catalog_copy`, `_id: "rows"`) instead of every row. `catalog_copy` / `rev` goes up in the same transaction as every catalog change (`bumpCatalog`), and a copy made from another number is never used. Code that writes `subjects` or `subject_categories` must call `bumpCatalog`. Rows edited directly in the database show up after the daily check (or after `npm run db:migrate`).
+- **Visitors' `/api/state`** (`visitorState` in `snapshot.ts`): the same for everyone who isn't signed in, so it is reused for 30 seconds, and up to 5 minutes while a new one is read. Saves on that server clear it. Signed-in accounts always get a fresh answer.
+- **Distance to the database** matters most: a save makes dozens of reads one after another (a transaction can't run them side by side), so the Vercel function region should be the one nearest the MongoDB cluster.
+
 ## Scheduled work
 
 `runScheduledJobs` runs from `GET /api/cron` (with `Authorization: Bearer $CRON_SECRET`), from a timer inside the server every 10 minutes (`src/instrumentation.ts`; `SCHEDULER=off` switches it off) and, as a fallback, at most every 5 minutes after a page load (`src/server/scheduler.ts`). It:

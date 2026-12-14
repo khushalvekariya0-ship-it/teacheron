@@ -4,11 +4,11 @@ import { fail, type Data, type Result } from "@/lib/domain/data";
 import type { AppNotification } from "@/lib/types";
 import { buildCatalog, setLiveCatalog } from "@/lib/data/catalog";
 import { cascadeFrom } from "./cascade";
-import { duplicateIndex, transaction, type Tx } from "./db";
+import { db, duplicateIndex, transaction, type Tx } from "./db";
 import { env } from "./env";
 import { Loader } from "./load";
 import { PLANS } from "./plan";
-import { rememberCatalog } from "./catalog-cache";
+import { bumpCatalog, rememberCatalog, type CatalogRows } from "./catalog-cache";
 import { performProviderOps } from "./payment-ops";
 import { SPECS, WRITE_ORDER, keyOf, type Row, type TableSpec } from "./tables";
 
@@ -29,10 +29,12 @@ export interface Actor {
 
 type Snapshot = Map<TableSpec, Map<string, string>>;
 
-function snapshot(data: Data): { rows: Map<TableSpec, Map<string, Row>>; json: Snapshot } {
+/** Every row as it is now. The catalog (20,000 rows) is left out unless the action can change it. */
+function snapshot(data: Data, withCatalog: boolean): { rows: Map<TableSpec, Map<string, Row>>; json: Snapshot } {
   const rows = new Map<TableSpec, Map<string, Row>>();
   const json: Snapshot = new Map();
   for (const spec of SPECS) {
+    if (spec.collection === "catalog" && !withCatalog) continue;
     const byKey = new Map<string, Row>();
     const j = new Map<string, string>();
     for (const row of spec.rowsOf(data)) {
@@ -61,9 +63,9 @@ class RuleBroken extends Error {
   }
 }
 
-async function persist(tx: Tx, before: Snapshot, data: Data) {
-  const after = snapshot(data);
-  const specs = [...SPECS].sort((a, b) => tableRank(a.table) - tableRank(b.table));
+async function persist(tx: Tx, before: Snapshot, data: Data, withCatalog: boolean) {
+  const after = snapshot(data, withCatalog);
+  const specs = SPECS.filter((s) => after.rows.has(s)).sort((a, b) => tableRank(a.table) - tableRank(b.table));
   // Deletes children-first, then inserts/updates parents-first (the order the old foreign keys needed).
   for (const spec of [...specs].reverse()) {
     const gone = [...before.get(spec)!.keys()].filter((k) => !after.rows.get(spec)!.has(k));
@@ -136,26 +138,27 @@ export interface ActionContext {
  */
 const specOf = (table: string) => SPECS.find((s) => s.table === table)!;
 
-/** Actions that change the subject catalog: they read it fresh, and clear the remembered copy once saved. */
+/** Actions that change the subject catalog: they read it fresh, and replace the remembered copy once saved. Only these save catalog rows. */
 const CATALOG_ACTIONS = new Set<string>(["saveSubjectArea", "deleteSubjectArea", "saveSubject", "deleteSubject", "moveCatalogItem", "loadStarterCatalog", "addListSubjects"]);
 
 export async function runAction(name: ActionName, args: unknown[], actor: Actor, onNotified?: (list: AppNotification[]) => void, ctx: ActionContext = {}): Promise<Result<unknown>> {
   const plan = PLANS[name];
   if (!plan) return fail("Unknown action.");
   try {
-    let catalogAfter: { categories: Row[]; subjects: Row[] } | null = null;
+    const editsCatalog = CATALOG_ACTIONS.has(name);
+    let catalogAfter: { rows: CatalogRows; rev: number } | null = null;
     const { result, created, ops } = await transaction(async (tx) => {
       const L = new Loader(tx);
-      await L.globals({ freshCatalog: CATALOG_ACTIONS.has(name) });
+      await L.globals({ freshCatalog: editsCatalog });
       if (actor.userId) await L.users([actor.userId]);
       const me = actor.userId ? (L.data.users.find((u) => u.id === actor.userId) ?? null) : null;
       if (actor.userId && !me) return { result: fail("Your account isn't set up yet. Please sign out and sign in again."), created: [], ops: [] as ProviderOp[] };
       await plan(L, me, args);
       const data = L.data;
       data.sessionUserId = me?.id ?? null;
-      setLiveCatalog(buildCatalog(data.catalog.categories, data.catalog.subjects));
+      setLiveCatalog(L.builtCatalog ?? buildCatalog(data.catalog.categories, data.catalog.subjects));
 
-      const before = snapshot(data).json;
+      const before = snapshot(data, editsCatalog).json;
       const known = new Set(data.notifications.map((n) => n.id));
       const state = data as DomainState;
       const set = (partial: Partial<Data> | ((s: DomainState) => Partial<Data>)) => {
@@ -167,11 +170,14 @@ export async function runAction(name: ActionName, args: unknown[], actor: Actor,
       Object.assign(state, actions);
       const run = actions[name] as (...a: unknown[]) => Result<unknown>;
       const result = run(...args);
-      await persist(tx, before, data);
-      catalogAfter = CATALOG_ACTIONS.has(name) && result.ok ? { categories: specOf("subject_categories").rowsOf(data), subjects: specOf("subjects").rowsOf(data) } : null;
+      await persist(tx, before, data, editsCatalog);
+      catalogAfter = editsCatalog && result.ok ? { rev: await bumpCatalog(tx), rows: { categories: specOf("subject_categories").rowsOf(data), subjects: specOf("subjects").rowsOf(data) } } : null;
       return { result, created: result.ok ? data.notifications.filter((n) => !known.has(n.id)) : [], ops: result.ok ? providerOps : [] };
     });
-    if (catalogAfter) rememberCatalog(catalogAfter);
+    if (catalogAfter) {
+      const { rows, rev } = catalogAfter as { rows: CatalogRows; rev: number };
+      await rememberCatalog(await db(), rows, rev);
+    }
     if (created.length) onNotified?.(created);
     if (ops.length) {
       const { failedCaptures } = await performProviderOps(ops);

@@ -2,8 +2,7 @@ import "server-only";
 import type { User } from "@/lib/types";
 import { db } from "./db";
 import { env } from "./env";
-import { authForRequest } from "./auth-client";
-import type { AuthUser } from "./local-auth";
+import { loadAuthUser, requestSession, type AuthUser } from "./local-auth";
 import { fromRowWith } from "./tables";
 import { SPECS } from "./tables";
 
@@ -49,15 +48,15 @@ export interface AuthState {
 export async function authState(): Promise<AuthState> {
   const out: AuthState = { session: null, mfaPending: false, linkPending: null };
   if (!env.mongoUri) return out;
-  const auth = (await authForRequest()).auth;
-  const { data, error } = await auth.getUser();
-  if (error || !data.user) return out;
-  const lock = await (await db()).findOne("users", { id: data.user.id }, { projection: { pending_link: 1, email: 1 } });
-  const pending = lock?.pending_link as { provider?: string } | null;
-  if (pending) return { ...out, linkPending: { provider: String(pending.provider ?? ""), email: String(lock?.email ?? "").replace(/^(.{1,2})[^@]*@/, "$1***@") } };
-  if (hasVerifiedFactor(data.user) && (await auth.aal()) !== "aal2") return { ...out, mfaPending: true };
-  const user = await accountById(data.user.id);
-  return { ...out, session: user ? { authUser: data.user, user } : null };
+  const signedIn = await requestSession();
+  if (!signedIn) return out;
+  // The sign-in and the account, side by side: every page load and save waits for this.
+  const [authUser, row] = await Promise.all([loadAuthUser(signedIn.user_id), (await db()).findOne("users", { id: signedIn.user_id })]);
+  if (!authUser) return out;
+  const pending = row?.pending_link as { provider?: string } | null;
+  if (pending) return { ...out, linkPending: { provider: String(pending.provider ?? ""), email: String(row?.email ?? "").replace(/^(.{1,2})[^@]*@/, "$1***@") } };
+  if (hasVerifiedFactor(authUser) && signedIn.aal !== "aal2") return { ...out, mfaPending: true };
+  return { ...out, session: row ? { authUser, user: fromRowWith<User>(USER_COLS, row) } : null };
 }
 
 /**

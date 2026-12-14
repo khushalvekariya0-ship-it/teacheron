@@ -11,7 +11,7 @@ import { clientConfig } from "@/server/offline";
 import { prepareArgs } from "@/server/prepare";
 import { ACTION_ARGS, parseArgs } from "@/server/schemas";
 import { accountById, authState } from "@/server/session";
-import { buildState } from "@/server/snapshot";
+import { buildState, forgetVisitorState } from "@/server/snapshot";
 import { authAdmin, authForRequest } from "@/server/auth-client";
 import { db } from "@/server/db";
 import { emailNotifications } from "@/server/notify-email";
@@ -83,6 +83,7 @@ export async function POST(request: Request) {
     const origin = siteOrigin(request);
     // Email copies go out after the response, so a slow mail service never delays the page.
     const result = await runAction(action, prepared.args, { userId: me.id }, (created) => after(() => emailNotifications(created, origin)));
+    if (result.ok) forgetVisitorState();
     if (result.ok && PUBLIC_CHANGES.has(action)) refreshPublicPages();
     // A message file refused for its name was never attached: it's removed from storage (the person attaches it
     // again, renamed). Homework isn't included: its path can be an earlier submission's file that is still in use.

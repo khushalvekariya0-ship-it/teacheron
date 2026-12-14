@@ -1,5 +1,6 @@
 import "server-only";
 import { closeFinishedClassrooms, forgetOldSafetyRecords, liftExpiredRestrictions } from "./classroom";
+import { checkCatalogCopy } from "./catalog-cache";
 import { placeTutor } from "./geocode";
 import { ago, db, nowIso } from "./db";
 import { runAction } from "./engine";
@@ -34,6 +35,8 @@ export async function runScheduler(): Promise<number> {
   const forgotten = await forgetOldSafetyRecords().catch((e) => (console.error("[scheduler] retention", e), 0));
   // Lessons completed and response time on tutor profiles (and the Top tutor badge).
   const stats = await refreshTutorStats().catch((e) => (console.error("[scheduler] tutor stats", e), 0));
+  // The quick copy of the subject catalog, made again once a day.
+  await db().then(checkCatalogCopy).catch((e) => console.error("[scheduler] catalog copy", e));
   return (r.ok ? (r.data as number) : 0) + closed + refunds + lifted + forgotten + stats;
 }
 

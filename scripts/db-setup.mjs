@@ -141,7 +141,7 @@ const ID_COLLECTIONS = [
 ];
 
 const OTHER = [
-  "student_profiles", "notification_prefs", "onboarding_drafts", "subscriptions", "payout_accounts", "feature_flags", "platform_settings",
+  "student_profiles", "notification_prefs", "onboarding_drafts", "subscriptions", "payout_accounts", "feature_flags", "platform_settings", "catalog_copy",
   "blog_posts", "faqs", "testimonials", "class_sessions", "locks", "schema_info",
 ];
 
@@ -185,6 +185,8 @@ try {
     const res = await db.collection(table).bulkWrite(ops, { ordered: false });
     console.log(`${table}: ${res.upsertedCount} added, ${rows.length - res.upsertedCount} already there`);
   }
+  // Subjects may have been added: the site's compressed copy of the catalog (src/server/catalog-cache.ts) is made again.
+  await db.collection("catalog_copy").updateOne({ _id: "rev" }, { $inc: { n: 1 }, $set: { key: "rev" } }, { upsert: true });
   await db.collection("schema_info").updateOne({ _id: "setup" }, { $set: { at: new Date().toISOString(), version: 1 } }, { upsert: true });
   console.log("Database ready.");
 } catch (e) {

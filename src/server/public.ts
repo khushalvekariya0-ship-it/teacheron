@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type { Requirement, Subject, SubjectCategory, Tutor } from "@/lib/types";
-import { DEFAULT_CATALOG, buildCatalog } from "@/lib/data/catalog";
+import { DEFAULT_CATALOG, buildCatalog, type Catalog } from "@/lib/data/catalog";
 import type { BlogPostItem, FaqItem, TestimonialItem } from "@/lib/domain/data";
 import { BLOG_POSTS, FAQS } from "@/lib/data/content";
 import { readPricing } from "@/lib/data/platform";
@@ -87,10 +87,18 @@ export const publishedTestimonials = cache(() =>
   ),
 );
 
+/** Built once per copy of the rows: pages are rebuilt often, the catalog rarely changes. */
+const builtCatalogs = new WeakMap<object, Catalog>();
+
 /** The subject catalog as edited in Admin → Subjects (the built-in list before a database is connected). */
 export const publicCatalog = cache(() =>
   safe(DEFAULT_CATALOG, async () => {
-    const { categories: cats, subjects: subs } = await catalogRows(await db());
-    return buildCatalog(cats.map((r) => spec("subject_categories").fromRow!(r) as SubjectCategory), subs.map((r) => spec("subjects").fromRow!(r) as Subject));
+    const rows = await catalogRows(await db());
+    const known = builtCatalogs.get(rows);
+    if (known) return known;
+    const { categories: cats, subjects: subs } = rows;
+    const built = buildCatalog(cats.map((r) => spec("subject_categories").fromRow!(r) as SubjectCategory), subs.map((r) => spec("subjects").fromRow!(r) as Subject));
+    builtCatalogs.set(rows, built);
+    return built;
   }),
 );

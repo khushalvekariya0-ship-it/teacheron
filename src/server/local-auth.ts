@@ -147,12 +147,12 @@ async function syncUserEmail(tx: Tx, userId: string) {
 
 export async function loadAuthUser(userId: string, tx?: Tx): Promise<AuthUser | null> {
   const t = tx ?? (await db());
-  const acc = await t.findOne("auth_accounts", { user_id: userId });
-  if (!acc) return null;
-  const [factors, identities] = await Promise.all([
+  const [acc, factors, identities] = await Promise.all([
+    t.findOne("auth_accounts", { user_id: userId }),
     t.find("mfa_factors", { user_id: userId }, { sort: { created_at: 1 } }),
     t.find("auth_identities", { user_id: userId }, { sort: { created_at: 1 } }),
   ]);
+  if (!acc) return null;
   const ids: AuthIdentity[] = identities.map((i) => ({
     id: String(i.id), identity_id: String(i.id), user_id: userId, provider: String(i.provider),
     identity_data: (i.identity_data as AuthIdentity["identity_data"]) ?? {}, created_at: i.created_at as string, last_sign_in_at: i.last_sign_in_at as string, updated_at: i.updated_at as string,
@@ -207,6 +207,11 @@ async function startSession(userId: string, aal: "aal1" | "aal2" = "aal1"): Prom
   });
   await setSessionCookie(t);
   return { access_token: t };
+}
+
+/** Whether this browser sent a sign-in cookie at all (it may still be out of date: see requestSession). */
+export async function hasSessionCookie(): Promise<boolean> {
+  return !!(await cookieStore()).get(SESSION_COOKIE)?.value;
 }
 
 /** This request's session, or null. */

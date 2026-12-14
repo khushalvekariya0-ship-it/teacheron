@@ -4,7 +4,8 @@ import { json, serverError } from "@/server/http";
 import { clientConfig, offlineState } from "@/server/offline";
 import { maybeRunScheduler } from "@/server/scheduler";
 import { authState } from "@/server/session";
-import { buildState } from "@/server/snapshot";
+import { hasSessionCookie } from "@/server/local-auth";
+import { buildState, startPublicPart, visitorState } from "@/server/snapshot";
 import { readTimings } from "@/server/timings";
 
 /*
@@ -16,10 +17,12 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   if (!backendStatus().database) return json({ state: offlineState(), config: clientConfig() });
   try {
-    const { session, mfaPending, linkPending } = await authState();
     readTimings.length = 0;
     const t0 = Date.now();
-    const state = await buildState(session?.user.id ?? null);
+    // Someone with a sign-in cookie: what everyone sees is read while the sign-in is being checked.
+    const started = (await hasSessionCookie()) ? startPublicPart() : undefined;
+    const { session, mfaPending, linkPending } = await authState();
+    const state = session ? await buildState(session.user.id, started) : await visitorState((work) => after(work));
     const built = Date.now() - t0;
     after(maybeRunScheduler);
     const t1 = Date.now();

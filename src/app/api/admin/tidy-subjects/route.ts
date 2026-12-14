@@ -2,7 +2,7 @@ import { backendStatus } from "@/server/env";
 import { json, sameOrigin, serverError } from "@/server/http";
 import { authState } from "@/server/session";
 import { db } from "@/server/db";
-import { catalogRows, rememberCatalog } from "@/server/catalog-cache";
+import { bumpCatalog, catalogRows, rememberCatalog } from "@/server/catalog-cache";
 import { hasPermission } from "@/lib/permissions";
 import { defaultSummary } from "@/lib/data/catalog";
 import { SUBJECT_LIST } from "@/lib/data/subject-list";
@@ -86,10 +86,16 @@ export async function POST(request: Request) {
     if (!(await admin())) return json({ error: "Only admins can do this." }, { status: 403 });
     const moves = await findMoves();
     const tx = await db();
-    for (let i = 0; i < moves.length; i += 1000)
-      await tx.bulkUpdate("subjects", moves.slice(i, i + 1000).map((m) => ({ filter: { slug: m.slug }, update: { $set: { category: m.to } } })));
+    let rev = 0;
+    try {
+      for (let i = 0; i < moves.length; i += 1000)
+        await tx.bulkUpdate("subjects", moves.slice(i, i + 1000).map((m) => ({ filter: { slug: m.slug }, update: { $set: { category: m.to } } })));
+    } finally {
+      // Even when only some were moved: copies made before this are out of date.
+      rev = await bumpCatalog(tx);
+    }
     // This server answers with the new places at once; others pick them up within the cache's few minutes.
-    rememberCatalog(await catalogRows(tx, true));
+    await rememberCatalog(tx, await catalogRows(tx, true), rev);
     return json({ moved: moves.length });
   } catch (e) {
     return serverError(e, "tidy-subjects");

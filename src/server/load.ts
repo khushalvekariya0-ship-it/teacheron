@@ -1,6 +1,6 @@
 import "server-only";
 import type { Subject, User } from "@/lib/types";
-import { defaultSummary } from "@/lib/data/catalog";
+import { buildCatalog, defaultSummary, type Catalog } from "@/lib/data/catalog";
 import { emptyData, type Collection, type Data } from "@/lib/domain/data";
 import { DEFAULT_FLAGS, DEFAULT_POLICY, readPricing } from "@/lib/data/platform";
 import { setContactRules } from "@/lib/domain/contact";
@@ -23,11 +23,20 @@ const ids = (list: Id[]) => [...new Set(list.filter((x): x is string => !!x))];
 const SPEC_BY_TABLE = new Map(SPECS.map((s) => [s.table, s]));
 const spec = (table: string) => SPEC_BY_TABLE.get(table)!;
 
+/** The catalog's rows turned into subjects, once per copy of the rows (they stay the same objects until the catalog changes). */
+type ReadyCatalog = { data: Data["catalog"]; built: Catalog };
+const ready = new WeakMap<object, ReadyCatalog>();
+
 
 export class Loader {
   readonly data: Data;
   private worldUsers = new Set<string>();
   private worldTutors = new Set<string>();
+
+  /** The catalog ready for lookups, when it came from memory (null when read fresh, to be edited). */
+  builtCatalog: Catalog | null = null;
+  /** What was added, in order, so another loader can add the same (see absorb). */
+  private readonly added: [string, Row[]][] = [];
 
   constructor(private readonly tx: Tx) {
     this.data = emptyData({ flags: [], policy: DEFAULT_POLICY, platformFeeBps: SITE.platformFeeBps, catalog: { categories: [], subjects: [] } });
@@ -48,6 +57,7 @@ export class Loader {
 
   /** Adds rows to their collection (merging by key). */
   add(table: string, rows: Row[]) {
+    this.added.push([table, rows]);
     const s = spec(table);
     const d = this.data as unknown as Record<Collection, unknown>;
     if (s.assemble) {
@@ -65,6 +75,13 @@ export class Loader {
     d[s.collection] = mergeByKey(d[s.collection] as never[], rows.map(s.fromRow!) as never[], s, s.collection);
   }
 
+  /** Adds everything another loader read, after what is already here (so two loaders can read side by side). */
+  absorb(other: Loader) {
+    for (const [table, rows] of other.added) this.add(table, rows);
+    other.worldUsers.forEach((x) => this.worldUsers.add(x));
+    other.worldTutors.forEach((x) => this.worldTutors.add(x));
+  }
+
   async load(table: string, filter: Q = {}, limit?: number): Promise<Row[]> {
     const rows = await this.select(table, filter, limit);
     this.add(table, rows);
@@ -78,8 +95,18 @@ export class Loader {
       this.select("platform_settings", { key: { $in: ["booking_policy", "platform_fee_bps", "pricing", "contact_safety"] } }),
       catalogRows(this.tx, opts.freshCatalog),
     ]);
-    this.add("subject_categories", catalog.categories);
-    this.add("subjects", catalog.subjects);
+    const known = opts.freshCatalog ? undefined : ready.get(catalog);
+    if (known) {
+      this.data.catalog = known.data;
+      this.builtCatalog = known.built;
+    } else {
+      this.add("subject_categories", catalog.categories);
+      this.add("subjects", catalog.subjects);
+      if (!opts.freshCatalog) {
+        this.builtCatalog = buildCatalog(this.data.catalog.categories, this.data.catalog.subjects);
+        ready.set(catalog, { data: this.data.catalog, built: this.builtCatalog });
+      }
+    }
     const fromDb = flags.map((r) => spec("feature_flags").fromRow!(r)) as Data["flags"];
     // Flags added in code after the database was seeded show up with their defaults.
     this.data.flags = [...fromDb, ...DEFAULT_FLAGS.filter((f) => !fromDb.some((x) => x.key === f.key))];
