@@ -4,10 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, BellPlus, Briefcase, Coins, Inbox, MapPin, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
-import type { AlertFrequency, ApplicationStatus, Level, Requirement, Role, TeachingMode } from "@/lib/types";
+import type { AlertFrequency, ApplicationStatus, Requirement, Role } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useCreditBalance, useFlag, useHydrated, useNow, useSession, useTutor } from "@/lib/store/hooks";
-import { LEVELS, LEVEL_LABEL, getSubject, gradeToLevel, subjectName } from "@/lib/data/catalog";
+import { LEVELS, LEVEL_LABEL, subjectName } from "@/lib/data/catalog";
 import { isValidZip, resolveLocation } from "@/lib/data/geo";
 import { scoreTutor } from "@/lib/matching";
 import { pluralize } from "@/lib/format";
@@ -21,55 +21,12 @@ import { AnimatePresence, motion, EASE } from "@/components/motion";
 import { SubjectSelect } from "@/components/requirements/SubjectSelect";
 import { cn } from "@/lib/utils";
 import { JobCard, JobCardSkeleton } from "./JobCard";
-import { criteriaFromRequirement, jobDistance } from "./jobUtils";
+import { DEFAULT_RADIUS, POSTED_OPTIONS, RADIUS_CHOICES, jobDistance, jobFilterPoint, jobMatches, parseJobFilters, type JobFilters } from "@/lib/job-search";
+import { criteriaFromRequirement } from "./jobUtils";
 
-/* ─── URL contract ──────────────────────────────────────────────────────────── */
+/* ─── Filters (URL contract and matching: src/lib/job-search.ts) ──────────────── */
 
-type SortKey = "newest" | "budget" | "closest" | "match";
-type PostedWithin = "1" | "3" | "7" | "30";
-
-interface JobFilters {
-  q?: string;
-  subject?: string;
-  level?: Level;
-  mode?: TeachingMode;
-  location?: string;
-  radius: number;
-  minBudget?: number; // dollars
-  posted?: PostedWithin;
-  sort: SortKey;
-}
-
-const RADIUS_CHOICES = [5, 10, 25, 50];
-const DEFAULT_RADIUS = 25;
 const BUDGET_CHOICES = [40, 60, 80, 100, 120];
-const POSTED_OPTIONS: { value: PostedWithin; label: string }[] = [
-  { value: "1", label: "Last 24 hours" },
-  { value: "3", label: "Last 3 days" },
-  { value: "7", label: "Last 7 days" },
-  { value: "30", label: "Last 30 days" },
-];
-
-function parseFilters(p: URLSearchParams): JobFilters {
-  const subject = p.get("subject") ?? undefined;
-  const level = p.get("level") as Level | null;
-  const mode = p.get("mode");
-  const radius = Number(p.get("radius"));
-  const minBudget = Number(p.get("minBudget"));
-  const posted = p.get("posted") as PostedWithin | null;
-  const sort = p.get("sort") as SortKey | null;
-  return {
-    q: p.get("q")?.trim() || undefined,
-    subject: subject && getSubject(subject) ? subject : undefined,
-    level: level && LEVELS.some((l) => l.value === level) ? level : undefined,
-    mode: mode === "online" || mode === "in_person" ? mode : undefined,
-    location: p.get("location")?.trim() || undefined,
-    radius: RADIUS_CHOICES.includes(radius) ? radius : DEFAULT_RADIUS,
-    minBudget: minBudget > 0 ? minBudget : undefined,
-    posted: posted && POSTED_OPTIONS.some((o) => o.value === posted) ? posted : undefined,
-    sort: sort && ["newest", "budget", "closest", "match"].includes(sort) ? sort : "newest",
-  };
-}
 
 function activeCount(f: JobFilters): number {
   return [f.subject, f.level, f.mode, f.location, f.minBudget, f.posted].filter(Boolean).length;
@@ -114,7 +71,7 @@ export function JobsBoard() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const filters = React.useMemo(() => parseFilters(new URLSearchParams(params.toString())), [params]);
+  const filters = React.useMemo(() => parseJobFilters(new URLSearchParams(params.toString())), [params]);
   const [sheetOpen, setSheetOpen] = React.useState(false);
 
   const update = React.useCallback(
@@ -130,7 +87,7 @@ export function JobsBoard() {
     [params, pathname, router],
   );
 
-  const point = React.useMemo(() => (filters.location ? resolveLocation(filters.location) : null), [filters.location]);
+  const point = React.useMemo(() => jobFilterPoint(filters), [filters]);
 
   const rows = React.useMemo<Row[]>(() => {
     const roleById = new Map(users.map((u) => [u.id, u.role]));
@@ -156,25 +113,7 @@ export function JobsBoard() {
   }, [requirements, applications, users, savedJobsMap, me, tutor, point]);
 
   const results = React.useMemo(() => {
-    const q = filters.q?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
-    const list = rows.filter((r) => {
-      const j = r.job;
-      if (q.length) {
-        const hay = [j.title, j.objectives, j.details, j.preferences, subjectName(j.subject), j.city, j.state, ...(j.learningSupport ?? [])].join(" ").toLowerCase();
-        if (!q.every((w) => hay.includes(w))) return false;
-      }
-      if (filters.subject && j.subject !== filters.subject) return false;
-      if (filters.level && gradeToLevel(j.grade) !== filters.level) return false;
-      if (filters.mode && !j.modes.includes(filters.mode)) return false;
-      if (point) {
-        // Online-capable jobs can be taught from anywhere unless the tutor asks for in-person only.
-        const needsDistance = filters.mode === "in_person" || !j.modes.includes("online");
-        if (needsDistance && (r.distance == null || r.distance > filters.radius)) return false;
-      }
-      if (filters.minBudget && j.budgetMaxCents < filters.minBudget * 100) return false;
-      if (filters.posted && now - r.postedMs > Number(filters.posted) * 86_400_000) return false;
-      return true;
-    });
+    const list = rows.filter((r) => jobMatches(r.job, filters, point, now));
     const sort = filters.sort === "closest" && !point ? "newest" : filters.sort === "match" && !tutor ? "newest" : filters.sort;
     return list.sort((a, b) => {
       if (sort === "budget") return b.job.budgetMaxCents - a.job.budgetMaxCents || b.job.budgetMinCents - a.job.budgetMinCents || b.postedMs - a.postedMs;
@@ -664,7 +603,7 @@ function SaveSearchButton({ filters }: { filters: JobFilters }) {
           <Field label="Name" id="ss-label" error={error ?? undefined}>
             <Input id="ss-label" value={label} maxLength={80} onChange={(e) => { setLabel(e.target.value); setError(null); }} />
           </Field>
-          <Field label="Alerts" id="ss-frequency" hint={filters.subject ? `Alerts fire when a new ${subjectName(filters.subject)} job is posted.` : "Tip: add a subject filter — job alerts match on subject."}>
+          <Field label="Alerts" id="ss-frequency" hint={filters.subject ? `Alerts cover new ${subjectName(filters.subject)} jobs that match this search.` : "Alerts cover new jobs that match this search. Add filters to narrow them."}>
             <Select
               id="ss-frequency"
               value={frequency}

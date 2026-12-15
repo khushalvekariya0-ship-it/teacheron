@@ -971,9 +971,6 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const updated = { ...req, status: "published" as const, publishedAt: req.publishedAt ?? nowIso(), updatedAt: nowIso(), draftStep: undefined };
       set((s) => ({ requirements: s.requirements.map((x) => (x.id === id ? updated : x)) }));
       if (!req.publishedAt) notifyStaff("users.read", { title: "New student requirement", body: `${req.title.slice(0, 80)} · ${subjectName(req.subject)}`, href: `/admin/requirements?id=${req.id}` });
-      // Job alerts for tutors whose saved searches match the subject
-      get().savedSearches.filter((ss) => ss.kind === "jobs" && ss.frequency === "instant" && ss.userId !== r.data.id && (ss.query.subject ?? "").split(",").includes(req.subject))
-        .forEach((ss) => notify(ss.userId, { type: "job_match", title: "New job matches your alert", body: `${req.title} · ${subjectName(req.subject)}`, href: `/tutor-jobs/${req.id}` }));
       return ok(updated);
     },
     setRequirementStatus(id, status) {

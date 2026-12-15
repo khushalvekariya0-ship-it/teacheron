@@ -45,10 +45,6 @@ async function lastMessages(L: Loader, conversationIds: string[], limit: number)
   return L.byId("messages", latest.map((m) => m.id as string));
 }
 
-async function jobAlerts(L: Loader) {
-  await L.load("saved_searches", { kind: "jobs", frequency: "instant" });
-}
-
 export const PLANS: Record<ActionName, Plan> = {
   updateMe: self,
   saveStudentProfile: self,
@@ -69,11 +65,9 @@ export const PLANS: Record<ActionName, Plan> = {
     await Promise.all([L.self(me), L.byId("requirements", [str(obj(input).id)])]);
   },
   publishRequirement: async (L, me) => {
-    await Promise.all([L.self(me), jobAlerts(L), staffFor(L, "users.read")]);
+    await Promise.all([L.self(me), staffFor(L, "users.read")]);
   },
-  setRequirementStatus: async (L, me) => {
-    await Promise.all([L.self(me), jobAlerts(L)]);
-  },
+  setRequirementStatus: self,
   deleteRequirement: self,
 
   applyToJob: async (L, me, [requirementId]) => {

@@ -17,6 +17,7 @@ const GROUP: Record<NotificationType, keyof NotificationPrefs | "account" | "in_
   application: "jobs",
   application_status: "jobs",
   job_match: "jobs",
+  tutor_match: "jobs",
   booking_request: "bookings",
   booking_confirmed: "bookings",
   booking_cancelled: "bookings",

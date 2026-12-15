@@ -503,6 +503,7 @@ export type NotificationType =
   | "application"
   | "application_status"
   | "job_match"
+  | "tutor_match"
   | "booking_request"
   | "booking_confirmed"
   | "booking_cancelled"

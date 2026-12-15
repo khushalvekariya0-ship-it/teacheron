@@ -273,7 +273,17 @@ The session cookie is always set HTTP-only, SameSite=Lax, and Secure on https
 - expires unanswered requests and auto-completes finished lessons;
 - sends **lesson reminders** to the family and the tutor (in-app, and by email per their "Reminders" setting): the day before, only for lessons booked more than a day ahead, and an hour before ("starts in N minutes" when closer). `bookings.reminded_24h_at` / `reminded_1h_at` make each go out once (migration `20261105000100_lesson_reminders.sql`);
 - closes live classrooms whose window is over;
+- sends saved-search alerts that are due (below);
 - gives tutors outside the US map coordinates if that failed when they saved their city (5 per run).
+
+## Saved-search alerts
+
+`checkSearchAlerts` (`src/server/search-alerts.ts`) runs with the scheduled jobs and straight after a save that can create a match (`ALERT_ACTIONS` in `src/app/api/actions/route.ts`: a job published, a tutor profile finished or changed, a tutor verified or listed again). It uses the search pages' own filters (`searchTutors`, and `src/lib/job-search.ts` for jobs) over what everyone can see.
+
+- `search_alerts` has one document per saved search: the ids already told (or already there when the search was saved) and when the last alert went. Nobody hears about the same tutor or job twice; a tutor who starts to match later, such as one verified since, is news.
+- Instantly: one notification as soon as there is news. Daily / weekly: at most one in that time, with everything new in it, and none without news. Off: the list is only kept up to date.
+- Notification types `tutor_match` and `job_match`; emails follow the person's "jobs" setting.
+- On Vercel the cron runs once a day, and page visits run the jobs at most every 5 minutes, so a change that isn't in `ALERT_ACTIONS` (a new time slot, for example) can take that long to reach an "instant" search.
 
 ## Places outside the US
 

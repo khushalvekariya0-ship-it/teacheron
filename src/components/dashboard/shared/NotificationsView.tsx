@@ -33,7 +33,7 @@ function groupsFor(role: User["role"]): { key: Group; label: string; description
     { key: "bookings", label: "Bookings", description: "Requests, confirmations, reschedules and cancellations" },
     { key: "reminders", label: "Lesson reminders", description: "Before each lesson starts" },
     { key: "payments", label: tutor ? "Payments & payouts" : "Payments & receipts", description: tutor ? "Payouts, plan charges and credit purchases" : "Charges, refunds and receipts" },
-    { key: "jobs", label: tutor ? "Job alerts" : "Applications", description: tutor ? "New jobs that match your saved searches, and application updates" : "When tutors apply to your requirements" },
+    { key: "jobs", label: tutor ? "Job alerts" : "Applications & tutor alerts", description: tutor ? "New jobs that match your saved searches, and application updates" : "When tutors apply to your requirements, and new tutors that match your saved searches" },
     { key: "progress", label: "Homework & progress", description: tutor ? "Homework submissions and review requests" : "Homework, progress notes and review requests" },
     { key: "marketing", label: "Tips & product news", description: "Occasional updates about new features" },
   ];

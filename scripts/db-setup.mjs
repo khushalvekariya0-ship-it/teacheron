@@ -69,6 +69,7 @@ const INDEXES = {
   payouts: [[{ tutor_id: 1, created_at: -1 }, { name: "payouts_tutor" }]],
   favorites: [[{ user_id: 1, position: 1 }, { name: "favorites_user" }]],
   saved_searches: [[{ user_id: 1 }, { name: "saved_searches_user" }], [{ kind: 1, frequency: 1 }, { name: "saved_searches_job_alerts" }]],
+  search_alerts: [[{ search_id: 1 }, { name: "search_alerts_search" }]],
   requirements: [[{ owner_id: 1 }, { name: "requirements_owner" }], [{ status: 1, published_at: -1 }, { name: "requirements_published" }]],
   saved_jobs: [[{ user_id: 1, position: 1 }, { name: "saved_jobs_user" }]],
   applications: [

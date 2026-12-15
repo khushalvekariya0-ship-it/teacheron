@@ -1,7 +1,6 @@
 import type { ApplicationStatus, Grade, Requirement, Role, TeachingMode } from "@/lib/types";
 import type { MatchCriteria } from "@/lib/matching";
 import { GRADE_LABEL, LEVEL_LABEL, TIMES_OF_DAY, gradeToLevel, subjectName } from "@/lib/data/catalog";
-import { distanceMiles, resolveLocation, type GeoPoint } from "@/lib/data/geo";
 import { formatRelative } from "@/lib/format";
 import { formatMoney, type Currency } from "@/lib/money";
 import { isPostalCode } from "@/lib/postal";
@@ -122,21 +121,6 @@ export function criteriaFromRequirement(req: Requirement): MatchCriteria {
     language: req.languages.find((l) => l !== "English"),
     learningSupport: req.learningSupport?.length ? req.learningSupport : undefined,
   };
-}
-
-/** Resolves the job's approximate position from its ZIP (or city). */
-export function jobPoint(req: Pick<Requirement, "zip" | "city" | "state">): GeoPoint | null {
-  if (req.zip) {
-    const p = resolveLocation(req.zip);
-    if (p) return p;
-  }
-  return req.city ? resolveLocation(`${req.city}${req.state ? `, ${req.state}` : ""}`) : null;
-}
-
-export function jobDistance(req: Pick<Requirement, "zip" | "city" | "state">, from: GeoPoint | null): number | null {
-  if (!from) return null;
-  const p = jobPoint(req);
-  return p ? Math.round(distanceMiles(from, p) * 10) / 10 : null;
 }
 
 export const APPLICATION_STATUS_META: Record<ApplicationStatus, { label: string; tone: "neutral" | "accent" | "success" | "warning" | "danger" }> = {

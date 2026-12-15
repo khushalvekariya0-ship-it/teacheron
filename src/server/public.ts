@@ -31,30 +31,31 @@ async function safe<T>(fallback: T, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Tutors shown publicly, with rating and review count from published reviews. */
-export const listedTutors = cache(() =>
-  safe<Tutor[]>([], async () => {
-    const d = await db();
-    // Listed: not hidden, and the tutor's account is active.
-    const [active, stats] = await Promise.all([
-      d.distinct("users", "tutor_id", { status: "active", tutor_id: { $type: "string" } }),
-      d.aggregate<{ _id: string; avg_rating: number; n_reviews: number }>("reviews", [
-        { $match: { status: "published" } },
-        { $group: { _id: "$tutor_id", avg_rating: { $avg: "$rating" }, n_reviews: { $sum: 1 } } },
-      ]),
-    ]);
-    const rows = await d.find("tutors", { hidden: { $ne: true }, id: { $in: active } }, { sort: { joined_at: 1 } });
-    const byTutor = new Map(stats.map((r) => [r._id, r]));
-    return rows.map((row) => {
-      const r = byTutor.get(row.id as string);
-      return {
-        ...fromRowWith<Tutor>(spec("tutors").cols, row),
-        rating: r?.n_reviews ? Math.round(Number(r.avg_rating) * 10) / 10 : null,
-        reviewCount: Number(r?.n_reviews ?? 0),
-      };
-    });
-  }),
-);
+/** Tutors shown publicly, with rating and review count from published reviews. Throws when the database can't be read. */
+export async function readListedTutors(): Promise<Tutor[]> {
+  const d = await db();
+  // Listed: not hidden, and the tutor's account is active.
+  const [active, stats] = await Promise.all([
+    d.distinct("users", "tutor_id", { status: "active", tutor_id: { $type: "string" } }),
+    d.aggregate<{ _id: string; avg_rating: number; n_reviews: number }>("reviews", [
+      { $match: { status: "published" } },
+      { $group: { _id: "$tutor_id", avg_rating: { $avg: "$rating" }, n_reviews: { $sum: 1 } } },
+    ]),
+  ]);
+  const rows = await d.find("tutors", { hidden: { $ne: true }, id: { $in: active } }, { sort: { joined_at: 1 } });
+  const byTutor = new Map(stats.map((r) => [r._id, r]));
+  return rows.map((row) => {
+    const r = byTutor.get(row.id as string);
+    return {
+      ...fromRowWith<Tutor>(spec("tutors").cols, row),
+      rating: r?.n_reviews ? Math.round(Number(r.avg_rating) * 10) / 10 : null,
+      reviewCount: Number(r?.n_reviews ?? 0),
+    };
+  });
+}
+
+/** The same for pages: none when the database can't be read. */
+export const listedTutors = cache(() => safe<Tutor[]>([], readListedTutors));
 
 /** Tutor plans and lead-credit packs with their prices, as set in Admin → Plans & credits. */
 export const sitePricing = cache(() => safe(readPricing(undefined, SITE.platformFeeBps), loadPricing));

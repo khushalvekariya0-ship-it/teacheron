@@ -17,6 +17,7 @@ import { db } from "@/server/db";
 import { emailNotifications } from "@/server/notify-email";
 import { forgetContactSafety } from "@/server/safety-settings";
 import { placeTutor } from "@/server/geocode";
+import { checkSearchAlerts } from "@/server/search-alerts";
 
 /*
  * POST /api/actions  { action, args } → { result, state }
@@ -42,6 +43,9 @@ const PUBLIC_CHANGES = new Set<ActionName>([
   "saveSubjectArea", "deleteSubjectArea", "saveSubject", "deleteSubject", "moveCatalogItem", "loadStarterCatalog", "addListSubjects",
   "saveBlogPost", "deleteBlogPost", "saveFaq", "deleteFaq", "moveFaq", "saveTestimonial", "deleteTestimonial",
 ]);
+
+/** Saves that can make a tutor or job newly match someone's saved search: people who asked for instant alerts hear now. */
+const ALERT_ACTIONS = new Set<ActionName>(["publishRequirement", "setRequirementStatus", "submitOnboarding", "updateTutorProfile", "setTutorListing", "reviewVerification"]);
 
 function refreshPublicPages() {
   revalidatePath("/", "layout");
@@ -87,6 +91,11 @@ export async function POST(request: Request) {
     const result = await runAction(action, prepared.args, { userId: me.id }, (created) => after(() => emailNotifications(created, origin)));
     if (result.ok) forgetVisitorState();
     if (result.ok && PUBLIC_CHANGES.has(action)) refreshPublicPages();
+    if (result.ok && (ALERT_ACTIONS.has(action) || action === "saveSearch")) {
+      // A search just saved only notes what is there already, so only newer matches are news. The scheduler catches anything missed.
+      const scope = action === "saveSearch" ? { userId: me.id } : {};
+      after(() => checkSearchAlerts({ ...scope, origin }).catch((e) => console.error("[search-alerts]", (e as Error).message)));
+    }
     // A message file refused for its name was never attached: it's removed from storage (the person attaches it
     // again, renamed). Homework isn't included: its path can be an earlier submission's file that is still in use.
     if (!result.ok && action === "sendMessage" && /^The file name looks like/.test(result.error)) {

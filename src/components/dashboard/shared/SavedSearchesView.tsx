@@ -17,7 +17,8 @@ import { ConfirmDialog, Dialog, DialogBody, DialogContent, DialogFooter, Dropdow
 import { EmptyState } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
 import { useApp } from "@/lib/store";
-import { useSession, useListedTutors, useViewerCurrency, useViewerTimezone } from "@/lib/store/hooks";
+import { useNow, useSession, useListedTutors, useViewerCurrency, useViewerTimezone } from "@/lib/store/hooks";
+import { jobFilterPoint, jobMatches, parseJobFilters } from "@/lib/job-search";
 import { formatRate, parseTutorSearch, searchTutors, SCHEDULE_PRESETS, SORT_OPTIONS, type TutorSearch } from "@/lib/search";
 import { GRADE_LABEL, LEVEL_LABEL, MODE_LABEL, TIMES_OF_DAY, TUTOR_CATEGORY_LABEL, subjectName } from "@/lib/data/catalog";
 import { locationLabel } from "@/lib/data/geo";
@@ -83,6 +84,7 @@ function Inner({ me }: { me: User }) {
   const updateSavedSearch = useApp((s) => s.updateSavedSearch);
   const deleteSavedSearch = useApp((s) => s.deleteSavedSearch);
   const tutors = useListedTutors();
+  const now = useNow(60_000);
   const currency = useViewerCurrency();
   const [renaming, setRenaming] = React.useState<SavedSearch | null>(null);
   const [deleting, setDeleting] = React.useState<SavedSearch | null>(null);
@@ -99,12 +101,13 @@ function Inner({ me }: { me: User }) {
             const parsed = parseTutorSearch(params);
             return { search: s, chips: tutorChips(parsed, currency), count: searchTutors(tutors, parsed, currency).length, noun: "tutor", href: `/tutors${params.size ? `?${params}` : ""}` };
           }
-          const subjects = (s.query.subject ?? "").split(",").filter(Boolean);
-          const count = requirements.filter((r) => r.status === "published" && (!subjects.length || subjects.includes(r.subject))).length;
+          const filters = parseJobFilters(params);
+          const point = jobFilterPoint(filters);
+          const count = requirements.filter((r) => r.status === "published" && jobMatches(r, filters, point, now)).length;
           const base = isTutor ? "/dashboard/jobs" : "/tutor-jobs";
           return { search: s, chips: jobChips(s.query), count, noun: "open job", href: `${base}${params.size ? `?${params}` : ""}` };
         }),
-    [saved, me.id, tutors, currency, requirements, isTutor],
+    [saved, me.id, tutors, currency, requirements, isTutor, now],
   );
 
   const setFrequency = async (s: SavedSearch, frequency: AlertFrequency) => {

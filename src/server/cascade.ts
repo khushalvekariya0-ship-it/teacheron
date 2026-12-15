@@ -65,6 +65,7 @@ const RULES: Record<string, { key: string; children: Rule[] }> = {
       { table: "applications", column: "requirement_id", action: "cascade" },
     ],
   },
+  saved_searches: { key: "id", children: [{ table: "search_alerts", column: "search_id", action: "cascade" }] },
   bookings: {
     key: "id",
     children: [

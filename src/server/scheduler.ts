@@ -7,6 +7,7 @@ import { runAction } from "./engine";
 import { env } from "./env";
 import { emailNotifications } from "./notify-email";
 import { retryPendingRefunds } from "./payment-ops";
+import { checkSearchAlerts } from "./search-alerts";
 import { refreshTutorStats } from "./tutor-stats";
 
 /*
@@ -35,9 +36,11 @@ export async function runScheduler(): Promise<number> {
   const forgotten = await forgetOldSafetyRecords().catch((e) => (console.error("[scheduler] retention", e), 0));
   // Lessons completed and response time on tutor profiles (and the Top tutor badge).
   const stats = await refreshTutorStats().catch((e) => (console.error("[scheduler] tutor stats", e), 0));
+  // New tutors and jobs for people's saved searches (at once, daily or weekly, as each person chose).
+  const alerts = await checkSearchAlerts().catch((e) => (console.error("[scheduler] search alerts", e), 0));
   // The quick copy of the subject catalog, made again once a day.
   await db().then(checkCatalogCopy).catch((e) => console.error("[scheduler] catalog copy", e));
-  return (r.ok ? (r.data as number) : 0) + closed + refunds + lifted + forgotten + stats;
+  return (r.ok ? (r.data as number) : 0) + closed + refunds + lifted + forgotten + stats + alerts;
 }
 
 export async function maybeRunScheduler(): Promise<void> {

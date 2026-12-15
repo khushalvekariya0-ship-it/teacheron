@@ -3,7 +3,7 @@
 import * as React from "react";
 import {
   BadgeCheck, Bell, BellRing, BookOpen, Briefcase, CalendarCheck2, CalendarClock, CalendarX2, CreditCard, Inbox, LineChart, MessageSquare,
-  Megaphone, NotebookPen, ReceiptText, RefreshCcw, ShieldAlert, Star, Wallet, type LucideIcon,
+  Megaphone, NotebookPen, ReceiptText, RefreshCcw, ShieldAlert, Star, UserSearch, Wallet, type LucideIcon,
 } from "lucide-react";
 import type { AppNotification, NotificationType } from "@/lib/types";
 import { formatRelative } from "@/lib/format";
@@ -14,6 +14,7 @@ export const NOTIFICATION_ICON: Record<NotificationType, LucideIcon> = {
   application: Inbox,
   application_status: Inbox,
   job_match: Briefcase,
+  tutor_match: UserSearch,
   booking_request: CalendarClock,
   booking_confirmed: CalendarCheck2,
   booking_cancelled: CalendarX2,
@@ -34,7 +35,7 @@ export const NOTIFICATION_ICON: Record<NotificationType, LucideIcon> = {
 export const NOTIFICATION_CATEGORIES: { value: string; label: string; types: NotificationType[] }[] = [
   { value: "messages", label: "Messages", types: ["message"] },
   { value: "bookings", label: "Bookings & reminders", types: ["booking_request", "booking_confirmed", "booking_cancelled", "booking_rescheduled", "reminder"] },
-  { value: "jobs", label: "Applications & jobs", types: ["application", "application_status", "job_match"] },
+  { value: "jobs", label: "Applications & search alerts", types: ["application", "application_status", "job_match", "tutor_match"] },
   { value: "learning", label: "Homework, progress & reviews", types: ["homework", "progress", "review_request"] },
   { value: "payments", label: "Payments", types: ["payment", "refund", "payout"] },
   { value: "account", label: "Account & security", types: ["verification", "security"] },
