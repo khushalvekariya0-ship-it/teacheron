@@ -281,7 +281,7 @@ export function StepFormat() {
       </div>
 
       <InlineAlert tone="info" title="Your address stays private">
-        Tutors only see your city{inPerson ? ` and ${postalLabel(country)}` : ""} — never your street address, name or contact details. You&apos;ll agree on a meeting place in messages after choosing a tutor.
+        Tutors only see your city{inPerson ? ` and ${postalLabel(country)}` : ""} — never your street address, name or contact details. You&apos;ll write the meeting place on the lesson page after booking.
       </InlineAlert>
     </div>
   );

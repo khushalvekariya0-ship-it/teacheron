@@ -59,7 +59,7 @@ export const PAY_METHOD_NAME = Object.fromEntries(PAY_METHOD_OPTIONS.map((o) => 
 export const BUDGET_PRESETS = (currency: Currency) => budgetPresets(currency);
 
 /** An empty number box gives NaN: that's "not given". */
-const optionalNumber = (n: z.ZodTypeAny) => z.preprocess((v) => (typeof v === "number" && Number.isNaN(v) ? undefined : v), n.optional());
+const optionalNumber = (n: z.ZodType<number>) => z.preprocess((v) => (typeof v === "number" && Number.isNaN(v) ? undefined : v), n.optional()).optional() as unknown as z.ZodType<number | undefined, number | undefined>;
 
 /**
  * Basic information (My profile; not part of setup). Only the name is needed: age, gender, location and photo are
@@ -75,7 +75,7 @@ export function basicSchema(teen: boolean) {
         .number()
         .int("Use whole years.")
         .refine((n) => (teen ? n >= 13 && n <= 17 : n >= 18 && n <= 99), teen ? "You signed up as 13–17, so enter an age from 13 to 17." : "Enter an age from 18 to 99."),
-    ) as z.ZodType<number | undefined>,
+    ),
     gender: z.enum(["female", "male", "non_binary", "prefer_not"]).optional(),
     country: z.string().refine((v) => isCountryCode(v), "Choose your country."),
     city: z.string().trim().max(60, "Keep it under 60 characters.").refine((v) => !v || v.length >= 2, "Enter your city."),
@@ -89,7 +89,7 @@ export function basicSchema(teen: boolean) {
 }
 
 export const learningSchema = z.object({
-  grade: z.enum(["K", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "college", "adult"], { errorMap: () => ({ message: "Choose your grade or level." }) }),
+  grade: z.enum(["K", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "college", "adult"], { error: "Choose your grade or level." }),
   subjects: z.array(z.string()).min(1, "Choose at least one subject.").max(5, "Choose up to 5 subjects."),
   goals: z.array(z.string()),
   details: z.string().max(600, "Keep this under 600 characters."),
@@ -117,7 +117,7 @@ export const scheduleSchema = z.object({
 export function budgetSchemaFor(currency: Currency) {
   const { min, max } = budgetLimits(currency);
   const whole = z
-    .number({ invalid_type_error: "Enter a whole amount." })
+    .number({ error: "Enter a whole amount." })
     .int("Use a whole amount.")
     .min(min, `The lowest is ${formatMoney(min * 100, currency)} an hour.`)
     .max(max, `The highest is ${formatMoney(max * 100, currency)} an hour.`);
@@ -176,8 +176,8 @@ export function quickWhenSchemaFor(currency: Currency) {
     .object({
       days: z.array(z.string()),
       timesOfDay: z.array(z.enum(["morning", "afternoon", "evening"])),
-      budgetMin: optionalNumber(z.number()) as z.ZodType<number | undefined>,
-      budgetMax: optionalNumber(z.number()) as z.ZodType<number | undefined>,
+      budgetMin: optionalNumber(z.number()),
+      budgetMax: optionalNumber(z.number()),
     })
     .superRefine((v, ctx) => {
       const given = [v.budgetMin, v.budgetMax].filter((x) => x !== undefined) as number[];

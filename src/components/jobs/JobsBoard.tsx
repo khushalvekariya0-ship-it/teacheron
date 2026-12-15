@@ -3,12 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, BellPlus, Briefcase, Coins, Inbox, MapPin, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowRight, BellPlus, Briefcase, Coins, Inbox, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { AlertFrequency, ApplicationStatus, Requirement, Role } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useCreditBalance, useFlag, useHydrated, useNow, useSession, useTutor } from "@/lib/store/hooks";
 import { LEVELS, LEVEL_LABEL, subjectName } from "@/lib/data/catalog";
-import { isValidZip, resolveLocation } from "@/lib/data/geo";
+import { locationLabel } from "@/lib/data/geo";
 import { scoreTutor } from "@/lib/matching";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +18,7 @@ import { Sheet, SheetContent, Popover, PopoverContent, PopoverTrigger, PopoverCl
 import { EmptyState } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
 import { AnimatePresence, motion, EASE } from "@/components/motion";
+import { LocationField } from "@/components/search/FilterPanel";
 import { SubjectSelect } from "@/components/requirements/SubjectSelect";
 import { cn } from "@/lib/utils";
 import { JobCard, JobCardSkeleton } from "./JobCard";
@@ -39,7 +40,7 @@ function describeFilters(f: JobFilters): string {
   else parts.push("All jobs");
   if (f.level) parts.push(LEVEL_LABEL[f.level]);
   if (f.mode) parts.push(f.mode === "online" ? "Online" : "In person");
-  if (f.location) parts.push(`Within ${f.radius} mi of ${f.location}`);
+  if (f.location) parts.push(`Within ${f.radius} mi of ${locationLabel(f.location)}`);
   if (f.minBudget) parts.push(`$${f.minBudget}+/hr`);
   return parts.join(" · ");
 }
@@ -411,33 +412,6 @@ function Toolbar({
 /* ─── Filters panel (sidebar + mobile sheet) ───────────────────────────────── */
 
 function FiltersPanel({ filters, update, idPrefix }: { filters: JobFilters; update: (patch: Record<string, string | number | undefined>) => void; idPrefix: string }) {
-  const urlLoc = filters.location ?? "";
-  const [loc, setLoc] = React.useState(urlLoc);
-  const [syncedLoc, setSyncedLoc] = React.useState(urlLoc);
-  const [locError, setLocError] = React.useState<string | null>(null);
-  if (urlLoc !== syncedLoc) {
-    setSyncedLoc(urlLoc);
-    setLoc(urlLoc);
-    setLocError(null);
-  }
-  const resolved = urlLoc ? resolveLocation(urlLoc) : null;
-
-  const commitLoc = () => {
-    const v = loc.trim();
-    if (v === urlLoc) return;
-    if (v && !resolveLocation(v)) {
-      setLocError(isValidZip(v) ? "We can't place this ZIP yet. Try a nearby city." : "Enter a 5-digit ZIP or a city like “Austin, TX”.");
-      return;
-    }
-    setLocError(null);
-    const patch: Record<string, string | undefined> = { location: v || undefined };
-    if (!v) {
-      patch.radius = undefined;
-      if (filters.sort === "closest") patch.sort = undefined;
-    }
-    update(patch);
-  };
-
   const id = (s: string) => `${idPrefix}-${s}`;
 
   return (
@@ -465,31 +439,11 @@ function FiltersPanel({ filters, update, idPrefix }: { filters: JobFilters; upda
           className="flex w-full [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap [&>button]:px-2"
         />
       </div>
-      <Field
-        label="Location"
-        id={id("loc")}
-        error={locError ?? undefined}
-        hint={resolved ? `Near ${resolved.label}` : "ZIP code or city. Applied when you press Enter or leave the field."}
-      >
-        <Input
-          id={id("loc")}
-          icon={<MapPin />}
-          value={loc}
-          placeholder="e.g. 10001 or Austin, TX"
-          autoComplete="postal-code"
-          onChange={(e) => {
-            setLoc(e.target.value);
-            setLocError(null);
-          }}
-          onBlur={commitLoc}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commitLoc();
-            }
-          }}
-        />
-      </Field>
+      <LocationField
+        value={filters.location}
+        // Without a place there's nothing to measure from.
+        onCommit={(location) => update(location ? { location } : { location: undefined, radius: undefined, ...(filters.sort === "closest" ? { sort: undefined } : {}) })}
+      />
       <Field label="Distance" id={id("radius")} hint={filters.location ? "Online jobs are included from anywhere. Choose “In person” to see only local jobs." : "Add a location to filter by distance."}>
         <Select
           id={id("radius")}
@@ -520,7 +474,7 @@ function ActiveChips({ filters, update }: { filters: JobFilters; update: (patch:
   if (filters.subject) chips.push({ key: "subject", label: subjectName(filters.subject), clear: { subject: undefined } });
   if (filters.level) chips.push({ key: "level", label: LEVEL_LABEL[filters.level], clear: { level: undefined } });
   if (filters.mode) chips.push({ key: "mode", label: filters.mode === "online" ? "Online" : "In person", clear: { mode: undefined } });
-  if (filters.location) chips.push({ key: "location", label: `≤ ${filters.radius} mi of ${filters.location}`, clear: { location: undefined, radius: undefined } });
+  if (filters.location) chips.push({ key: "location", label: `≤ ${filters.radius} mi of ${locationLabel(filters.location)}`, clear: { location: undefined, radius: undefined } });
   if (filters.minBudget) chips.push({ key: "minBudget", label: `$${filters.minBudget}+/hr`, clear: { minBudget: undefined } });
   if (filters.posted) chips.push({ key: "posted", label: POSTED_OPTIONS.find((o) => o.value === filters.posted)!.label, clear: { posted: undefined } });
   return (

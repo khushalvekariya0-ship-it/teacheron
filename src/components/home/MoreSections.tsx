@@ -13,7 +13,7 @@ import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { Section, SectionHeading, ArrowLink } from "@/components/marketing/Section";
 import { subjectName } from "@/lib/data/catalog";
 import { useApp } from "@/lib/store";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
+import type { BookingPolicy } from "@/lib/data/platform";
 
 /* ═══ Tutoring for every goal — a bento grid of goals, each with a small picture ══════════ */
 
@@ -235,15 +235,15 @@ type Mode = {
 };
 
 /* Short on purpose: one line on who it suits, the two or three facts that differ, and a link. What is the same either way sits in one row below. */
-const MODES: Mode[] = [
+const modes = (policy: BookingPolicy): Mode[] => [
   {
     key: "online",
     icon: Monitor,
     title: "Online lessons",
-    bestFor: "Busy schedules, test prep, any tutor in the U.S.",
+    bestFor: "Busy schedules, test prep, any tutor, anywhere.",
     image: "/images/video-call-lesson.jpg",
     alt: "A learner greeting her tutor on a video call",
-    points: [`Secure video link, opens ${DEFAULT_POLICY.meetingLinkVisibleMinutesBefore} min before the lesson`, "No travel — lessons fit around school and work"],
+    points: [`Secure video link, opens ${policy.meetingLinkVisibleMinutesBefore} min before the lesson`, "No travel — lessons fit around school and work"],
     cta: { href: "/tutors?mode=online", label: "Find online tutors" },
   },
   {
@@ -253,7 +253,7 @@ const MODES: Mode[] = [
     bestFor: "Younger learners, hands-on subjects, the same table.",
     image: "/images/lesson-in-person.jpg",
     alt: "Two people working through notes together at a library table",
-    points: ["Search by ZIP code and how far you'll travel", "Meet at home, a library or a place you agree on", "Tutors share an area, never a home address"],
+    points: ["Search by city or postal code and how far you'll travel", "Meet at home, a library or a place you agree on", "Tutors share an area, never a home address"],
     cta: { href: "/tutors?mode=in_person", label: "Find tutors near you" },
   },
 ];
@@ -287,12 +287,13 @@ function ModeCard({ mode, index }: { mode: Mode; index: number }) {
 }
 
 export function LessonModes() {
+  const policy = useApp((s) => s.policy);
   return (
     <Section tone="canvas">
       <SectionHeading align="center" eyebrow="Online or in person" title="Learn where you learn best" accent={2} description="Every tutor sets where they teach — many offer both." />
 
       <div className="grid border border-line lg:grid-cols-2 lg:divide-x lg:divide-line">
-        {MODES.map((m, i) => (
+        {modes(policy).map((m, i) => (
           <Reveal key={m.key} delay={i * 0.1} className={cn("h-full", i > 0 && "border-t border-line lg:border-t-0")}>
             <ModeCard mode={m} index={i} />
           </Reveal>
@@ -349,7 +350,7 @@ const LEARNERS: Learner[] = [
     icon: Clock,
     title: "Something new, on your schedule",
     body: "A language, coding or a graduate exam, with evening and weekend lessons.",
-    points: ["Evening and weekend availability", "Online from anywhere in the U.S.", "Your own pace, lesson by lesson"],
+    points: ["Evening and weekend availability", "Online from anywhere", "Your own pace, lesson by lesson"],
     startWith: ["spanish", "python", "gre"],
     image: "/images/adult-learner-online.jpg",
     alt: "An adult learner in an online lesson",

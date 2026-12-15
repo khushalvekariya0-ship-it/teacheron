@@ -22,7 +22,7 @@ import { toast } from "@/components/ui/Toast";
 export const PERMISSION_META: Record<Permission, { label: string; description: string }> = {
   "users.read": { label: "View users", description: "Browse member, tutor and staff accounts and their activity." },
   "users.write": { label: "Manage accounts", description: "Suspend, reactivate, edit and delete accounts; administrators also manage staff access." },
-  "tutors.verify": { label: "Review verification", description: "Approve or reject identity, education, certification and background checks." },
+  "tutors.verify": { label: "Review verification", description: "Approve or reject identity, education and certification checks." },
   "bookings.manage": { label: "Manage bookings", description: "View all bookings and apply admin status changes." },
   "payments.read": { label: "View payments", description: "Payments, refunds and tutor payouts." },
   "payments.refund": { label: "Refunds & payouts", description: "Resolve disputes with a full or partial refund, and record payouts sent to tutors." },
@@ -99,7 +99,7 @@ export interface Directory {
   children: Child[];
   userById: Map<string, User>;
   tutorById: Map<string, Tutor>;
-  /** The user account that owns a tutor profile, when one exists in this preview. */
+  /** The user account that owns a tutor profile, when one exists. */
   tutorUser: Map<string, User>;
   name: (id: string | undefined | null) => string;
   email: (id: string | undefined | null) => string | undefined;

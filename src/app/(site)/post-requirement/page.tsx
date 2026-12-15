@@ -5,7 +5,7 @@ import { RequirementWizard } from "@/components/requirements/RequirementWizard";
 
 export const metadata: Metadata = {
   title: "Post a requirement",
-  description: "Tell tutors what you need — subject, goals, schedule and budget — and let qualified tutors apply. Free for families; only your city and ZIP are shown.",
+  description: "Tell tutors what you need — subject, goals, schedule and budget — and let qualified tutors apply. Free for families; only your city and postal code are shown.",
   alternates: { canonical: "/post-requirement" },
 };
 

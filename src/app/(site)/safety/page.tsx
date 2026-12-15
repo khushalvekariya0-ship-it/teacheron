@@ -3,7 +3,10 @@ import { SITE } from "@/lib/site";
 import { ArrowRight, Check, CircleAlert, GraduationCap, Monitor, Users, UsersRound } from "lucide-react";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { ArrowLink, CtaBand, PageHero, Section, SectionHeading } from "@/components/marketing/Section";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { sitePolicy } from "@/server/public";
+
+/** The booking rules quoted here follow Admin → Settings (checked at most once a minute). */
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Safety guidelines",
@@ -32,7 +35,8 @@ function GuideCard({ icon, title, intro, items }: { icon: React.ReactNode; title
   );
 }
 
-export default function SafetyPage() {
+export default async function SafetyPage() {
+  const policy = await sitePolicy();
   return (
     <>
       <PageHero
@@ -69,7 +73,7 @@ export default function SafetyPage() {
               title="For tutors"
               intro="Professional boundaries that protect you and your students."
               items={[
-                { t: "Communicate with parents about minors", b: "For students under 18, plan lessons with the parent account. Messages about minors are visible to parents." },
+                { t: "Communicate with parents about minors", b: "For students under 18, plan lessons with the parent or guardian, and keep every message on TutorLink." },
                 { t: "Don't ask for personal contact details", b: "Keep communication on TutorLink. Contact details are masked automatically, and requesting them violates our Terms." },
                 { t: "Keep lessons visible", b: "Teach in common areas of the home or in public spaces, and keep online lessons on the lesson page." },
                 { t: "No private social media with students", b: "Don't connect with or message students under 18 on personal social media or other apps." },
@@ -89,7 +93,7 @@ export default function SafetyPage() {
               icon: <Monitor />,
               title: "Online lessons",
               points: [
-                `Join from the lesson page. The meeting link appears ${DEFAULT_POLICY.meetingLinkVisibleMinutesBefore} minutes before the start time.`,
+                `Join from the lesson page. The meeting link appears ${policy.meetingLinkVisibleMinutesBefore} minutes before the start time.`,
                 "Don't share the link or post it anywhere public.",
                 "Use a quiet, visible space — for younger students, a shared room rather than a bedroom.",
                 "Use the lesson page for notes and files instead of email or personal drives.",
@@ -152,7 +156,7 @@ export default function SafetyPage() {
         <Stagger as="ol" className="grid gap-4 md:grid-cols-3" stagger={0.08}>
           {[
             { t: "In the moment", b: `End the lesson if you need to. If anyone is in immediate danger, call your local emergency number: ${SITE.emergencyNumbers}.` },
-            { t: "Report it on TutorLink", b: `Use Report on the conversation, profile or review, or open a dispute from the lesson page within ${DEFAULT_POLICY.disputeWindowDays} days.` },
+            { t: "Report it on TutorLink", b: `Use Report on the conversation or the tutor's profile, or open a dispute from the lesson page within ${policy.disputeWindowDays} days.` },
             { t: "We follow up", b: "We may restrict the account while we investigate, and we'll let you know when the report is resolved." },
           ].map((s, i) => (
             <StaggerItem as="li" key={s.t} className="h-full">

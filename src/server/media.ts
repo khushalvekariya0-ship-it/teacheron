@@ -1,7 +1,7 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { dirname, isAbsolute, join, normalize, sep } from "node:path";
 import { GridFSBucket } from "mongodb";
@@ -173,6 +173,29 @@ export async function removeFile(bucket: Bucket, path: string): Promise<void> {
   for (const doc of await g.find({ filename: path }).toArray()) await g.delete(doc._id).catch(() => {});
 }
 
+/** The stored files under a folder ("messages/usr_1/"), with their sizes. */
+export async function listStored(bucket: Bucket, prefix: string): Promise<{ path: string; size: number; modified: Date }[]> {
+  if (inMongo()) {
+    const g = await grid(bucket);
+    const docs = await g.find({ filename: { $gte: prefix, $lt: `${prefix}\uffff` } }).toArray();
+    return docs.map((f) => ({ path: f.filename, size: f.length, modified: f.uploadDate }));
+  }
+  const dir = diskPath(bucket, prefix.replace(/\/+$/, ""));
+  if (!dir) return [];
+  const entries = await readdir(/*turbopackIgnore: true*/ dir, { recursive: true, withFileTypes: true }).catch(() => []);
+  const base = join(root(), bucket);
+  return Promise.all(
+    entries.filter((e) => e.isFile()).map(async (e) => {
+      const full = join(e.parentPath, e.name);
+      const info = await stat(/*turbopackIgnore: true*/ full);
+      return { path: full.slice(base.length + 1).split(sep).join("/"), size: info.size, modified: info.mtime };
+    }),
+  );
+}
+
+/** What one account may keep in storage: MongoDB Atlas's free plan has 512 MB for the whole site. */
+const accountMaxBytes = () => (inMongo() ? 100 : 1024) * 1024 * 1024;
+
 /* ─── Signed links ──────────────────────────────────────────────────────────── */
 
 let fallbackSecret: Buffer | null = null;
@@ -245,6 +268,9 @@ export async function signedUpload(kind: UploadKind, userId: string, file: { nam
   if (file.size > max) {
     throw new UploadError(kind === "video" ? `Videos must be ${Math.round(max / 1024 / 1024)} MB or smaller here. Paste a YouTube or Vimeo link instead.` : `Files must be ${Math.round(max / 1024 / 1024)} MB or smaller.`);
   }
+  const folders = Object.values(UPLOAD_RULES).map((r) => listStored(r.bucket, `${r.folder}/${userId}/`));
+  const used = (await Promise.all(folders)).flat().reduce((n, f) => n + f.size, 0);
+  if (used + file.size > accountMaxBytes()) throw new UploadError(`Your account has used its ${Math.round(accountMaxBytes() / 1024 / 1024)} MB of file space. Contact support if you need more.`);
   const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "file";
   const path = `${rule.folder}/${userId}/${stamp()}-${base}.${EXT[file.type]}`;
   const token = signToken({ b: rule.bucket, p: path, t: file.type, max, exp: Date.now() + 2 * 3600_000 } satisfies UploadGrant);

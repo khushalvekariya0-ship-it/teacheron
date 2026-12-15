@@ -41,7 +41,7 @@ export function LessonView({ id }: { id: string }) {
         <EmptyState
           icon={<CalendarX2 />}
           title="Lesson not found"
-          description="This booking doesn't exist or is no longer available. Links from before a demo reset won't work anymore."
+          description="This booking doesn't exist or is no longer available."
           action={<Button asChild><Link href="/dashboard/bookings">Back to bookings</Link></Button>}
         />
       </StateShell>

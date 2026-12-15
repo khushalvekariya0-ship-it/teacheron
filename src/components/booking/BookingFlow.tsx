@@ -9,13 +9,14 @@ import { useApp } from "@/lib/store";
 import { useFlag, useHydrated, useSession, useViewerTimezone, useWalletBalance } from "@/lib/store/hooks";
 import { policySummary } from "@/lib/booking";
 import { formatDuration } from "@/lib/format";
-import { formatMoney } from "@/lib/money";
+import { asCurrency, formatMoney } from "@/lib/money";
 import { cn, idempotencyKey } from "@/lib/utils";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
 import { Sheet, SheetContent } from "@/components/ui/Overlay";
 import { toast } from "@/components/ui/Toast";
 import { WalletDrawer } from "@/components/wallet/WalletDrawer";
+import { useAgreedTutor } from "@/components/tutor-profile/useAgreedTutor";
 import { useIsDesktop } from "./useMediaQuery";
 import { ConsentGate, FlowLoading, RoleGate, SignInGate } from "./BookingGates";
 import { DetailsStep, NOTES_MAX, ReviewStep, SuccessStep, TimeStep, freeWeeksInARow, lessonMinutes, lessonPrice, useWeeklyPlan, type Draft } from "./BookingSteps";
@@ -67,7 +68,7 @@ const slide = {
  * The checkout: a drawer that slides out from the right (a bottom sheet on phones).
  * Details → time → confirm and pay, or straight to confirm when the time was picked on the profile.
  */
-export function BookingFlow({ tutor, open, onOpenChange, request }: { tutor: Tutor; open: boolean; onOpenChange: (open: boolean) => void; request: BookingRequest }) {
+export function BookingFlow({ tutor: profile, open, onOpenChange, request }: { tutor: Tutor; open: boolean; onOpenChange: (open: boolean) => void; request: BookingRequest }) {
   const router = useRouter();
   const isDesktop = useIsDesktop();
   const hydrated = useHydrated();
@@ -81,21 +82,21 @@ export function BookingFlow({ tutor, open, onOpenChange, request }: { tutor: Tut
   const validateCoupon = useApp((s) => s.validateCoupon);
   const startConversation = useApp((s) => s.startConversation);
   // Study Credits pay only for lessons in the same currency, so this is the balance in the tutor's.
-  const balance = useWalletBalance(tutor.currency);
+  const balance = useWalletBalance(profile.currency);
   const trialFlag = useFlag("trial_lessons");
   const instantFlag = useFlag("instant_booking");
   const onlineFlag = useFlag("online_lessons");
   const couponsFlag = useFlag("coupons");
 
   const myChildren = React.useMemo(() => (me?.role === "parent" ? allChildren.filter((c) => c.parentId === me.id) : []), [allChildren, me]);
-  const trialOffered = tutor.trial.enabled && trialFlag;
+  const trialOffered = profile.trial.enabled && trialFlag;
   const wantedType = (t: BookingType): BookingType => (t === "trial" && trialOffered ? "trial" : "regular");
 
   const freshDraft = (t: BookingType): Draft => ({
     type: wantedType(t),
-    subject: tutor.subjects[0] ?? "",
-    duration: tutor.rules.sessionLengths[0] ?? 60,
-    mode: tutor.modes.includes("online") && onlineFlag ? "online" : tutor.modes[0],
+    subject: profile.subjects[0] ?? "",
+    duration: profile.rules.sessionLengths[0] ?? 60,
+    mode: profile.modes.includes("online") && onlineFlag ? "online" : profile.modes[0],
     childId: myChildren.length === 1 ? myChildren[0].id : "",
     notes: "",
     startUtc: null,
@@ -105,6 +106,8 @@ export function BookingFlow({ tutor, open, onOpenChange, request }: { tutor: Tut
   const [step, setStep] = React.useState<Step>("details");
   const [dir, setDir] = React.useState(1);
   const [draft, setDraft] = React.useState<Draft>(() => freshDraft(request.type));
+  // A tutor hired from a job is paid the rate agreed there.
+  const tutor = useAgreedTutor(profile, draft.subject, draft.childId);
   const [coupon, setCoupon] = React.useState<{ code: string; discount: number } | null>(null);
   const [couponError, setCouponError] = React.useState<string | null>(null);
   const [agree, setAgree] = React.useState(false);
@@ -199,7 +202,7 @@ export function BookingFlow({ tutor, open, onOpenChange, request }: { tutor: Tut
   };
 
   const revalidateCoupon = async (code: string, amount: number): Promise<boolean> => {
-    const r = await validateCoupon(code, amount);
+    const r = await validateCoupon(code, amount, asCurrency(tutor.currency));
     if (!r.ok) {
       setCoupon(null);
       setCouponError(r.error);

@@ -8,8 +8,14 @@ import { homeFor } from "@/lib/permissions";
 export function safeNext(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const value = raw.trim();
-  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return null;
-  return value;
+  if (!value.startsWith("/")) return null;
+  try {
+    // Read the way a browser reads it, so a hidden tab or backslash after the slash can't lead to another site.
+    const u = new URL(value, "https://same.invalid");
+    return u.origin === "https://same.invalid" ? `${u.pathname}${u.search}${u.hash}` : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Where to send a user after signing in: the requested page when their role can open it, else their home. */

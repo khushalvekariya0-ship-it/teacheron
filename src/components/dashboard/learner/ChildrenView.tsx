@@ -79,7 +79,7 @@ function Inner() {
       />
 
       <InlineAlert className="mb-6" title={<span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-4" aria-hidden /> Safeguards for children</span>}>
-        Conversations and lessons for your children are visible to this parent account. Children don&apos;t have separate logins in this build — you book, message and pay on their behalf.
+        Children don&apos;t have their own login: you book, message and pay for them from this account, so you see everything.
       </InlineAlert>
 
       {kids.length === 0 ? (
@@ -234,7 +234,7 @@ function Inner() {
 function makeSchema(currentYear: number) {
   return z.object({
     firstName: z.string().trim().min(1, "Enter your child's first name").max(40, "Keep it under 40 characters"),
-    grade: z.enum(GRADE_VALUES, { errorMap: () => ({ message: "Choose a grade" }) }),
+    grade: z.enum(GRADE_VALUES, { error: "Choose a grade" }),
     birthYear: z
       .string()
       .trim()

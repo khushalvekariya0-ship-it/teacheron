@@ -66,6 +66,32 @@ interface Stroke {
   /** The board page it's on (0, the first, when missing). */
   page?: number;
 }
+/** A drawing small enough to send in one message: a very long line keeps its shape with fewer, rounded points. */
+function slim(s: Stroke): Stroke {
+  if (!s.pts || s.pts.length < 400) return s;
+  const round = (n: number) => Math.round(n * 10_000) / 10_000;
+  const step = Math.ceil(s.pts.length / 1200);
+  const last = s.pts.length - 1;
+  const pts = s.pts.filter((_, i) => i % step === 0 || i === last).map((p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === "number" ? round(v) : v])) as unknown as Pt);
+  return { ...s, pts };
+}
+/** A picture as small as needed to send (the server takes about 4 MB): PNG when that fits, else JPEG. */
+function sendable(c: HTMLCanvasElement): string {
+  const png = c.toDataURL("image/png");
+  if (png.length < 3_500_000) return png;
+  const flat = document.createElement("canvas");
+  flat.width = c.width;
+  flat.height = c.height;
+  const ctx = flat.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, flat.width, flat.height);
+  ctx.drawImage(c, 0, 0);
+  for (const q of [0.9, 0.75, 0.6]) {
+    const jpg = flat.toDataURL("image/jpeg", q);
+    if (jpg.length < 3_500_000) return jpg;
+  }
+  return flat.toDataURL("image/jpeg", 0.4);
+}
 interface Person { id: string; name: string; role?: string }
 type Paper = "plain" | "grid" | "lines";
 const PAPERS: { key: Paper; label: string }[] = [
@@ -381,6 +407,7 @@ export function MeetingWhiteboard({
 
   /* ── drawing ─────────────────────────────────────────────────────────── */
 
+  const imgTries = React.useRef(new Map<string, number>());
   const drawStroke = React.useCallback((ctx: CanvasRenderingContext2D, s: Stroke) => {
     const cw = ctx.canvas.width;
     const ch = ctx.canvas.height;
@@ -394,7 +421,17 @@ export function MeetingWhiteboard({
           imgCache.current.set(s.url!, img);
           redrawRef.current();
         };
-        img.onerror = () => imgCache.current.set(s.url!, false);
+        img.onerror = () => {
+          // A picture that didn't load (a slow connection) is tried three more times.
+          imgCache.current.set(s.url!, false);
+          const tries = (imgTries.current.get(s.url!) ?? 0) + 1;
+          imgTries.current.set(s.url!, tries);
+          if (tries > 3) return;
+          window.setTimeout(() => {
+            imgCache.current.delete(s.url!);
+            redrawRef.current();
+          }, 2000 * tries);
+        };
         img.src = s.url;
         return;
       }
@@ -645,7 +682,7 @@ export function MeetingWhiteboard({
   const broadcastStroke = React.useCallback(
     (stroke: Stroke) => {
       sentRef.current.add(stroke.id);
-      send({ type: TOPIC.stroke, stroke });
+      send({ type: TOPIC.stroke, stroke: slim(stroke) });
     },
     [send],
   );
@@ -1579,12 +1616,12 @@ export function MeetingWhiteboard({
           const img = new Image();
           img.onload = () => {
             const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-            if (scale === 1 && /^data:image\/(png|jpeg|webp);/.test(dataUrl)) return resolve({ url: dataUrl, w: img.width, h: img.height });
+            if (scale === 1 && dataUrl.length < 3_500_000 && /^data:image\/(png|jpeg|webp);/.test(dataUrl)) return resolve({ url: dataUrl, w: img.width, h: img.height });
             const c = document.createElement("canvas");
             c.width = Math.round(img.width * scale);
             c.height = Math.round(img.height * scale);
             c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-            resolve({ url: c.toDataURL("image/png"), w: c.width, h: c.height });
+            resolve({ url: sendable(c), w: c.width, h: c.height });
           };
           img.onerror = () => resolve({ url: dataUrl, w: 0, h: 0 });
           img.src = dataUrl;
@@ -1850,7 +1887,7 @@ export function MeetingWhiteboard({
   const saveCopy = async (copyTitle: string, recipients: string[]) => {
     const flat = flatten();
     if (!flat) throw new Error("There's no board to save.");
-    const res = await postJson("/api/classroom/share-board", { id: bookingId, title: copyTitle.trim() || title, image: flat.toDataURL("image/png"), recipients });
+    const res = await postJson("/api/classroom/share-board", { id: bookingId, title: copyTitle.trim() || title, image: sendable(flat), recipients });
     if (!res.ok) throw new Error(res.error ?? "Couldn't save the board.");
   };
 

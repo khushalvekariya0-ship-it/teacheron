@@ -11,8 +11,8 @@ import { MatchingWeights } from "@/components/marketing/MatchingWeights";
 import { PolicyDetails } from "@/components/marketing/Policies";
 import { RefundTimeline } from "@/components/marketing/RefundTimeline";
 import { trialStats } from "@/components/content/insights";
-import { listedTutors, sitePricing } from "@/server/public";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { listedTutors, sitePolicy, sitePricing } from "@/server/public";
+import type { BookingPolicy } from "@/lib/data/platform";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -53,18 +53,18 @@ const TRIAL_STORY: { stage: string; icon: LucideIcon; title: string; points: str
   },
 ];
 
-const TRIAL_VS_REGULAR = [
+const trialVsRegular = (policy: BookingPolicy) => [
   { label: "Price", trial: "Free or reduced — set by each tutor", regular: "The tutor's hourly rate" },
-  { label: "Free cancellation", trial: `Up to ${DEFAULT_POLICY.trialFreeCancellationHours} hours before`, regular: `Up to ${DEFAULT_POLICY.freeCancellationHours} hours before` },
+  { label: "Free cancellation", trial: `Up to ${policy.trialFreeCancellationHours} hours before`, regular: `Up to ${policy.freeCancellationHours} hours before` },
   { label: "How many", trial: "One with each tutor", regular: "As many as you like" },
   { label: "Commitment", trial: "None", regular: "Pay per lesson — no subscription" },
 ];
 
-const SAFETY_STAGES: { title: string; items: { icon: LucideIcon; title: string; body: string }[] }[] = [
+const safetyStages = (policy: BookingPolicy): { title: string; items: { icon: LucideIcon; title: string; body: string }[] }[] => [
   {
     title: "Before you book",
     items: [
-      { icon: BadgeCheck, title: "Verified before badged", body: "Identity, education, certification and background checks show a badge only once our team completes them." },
+      { icon: BadgeCheck, title: "Verified before badged", body: "Identity, education and certification checks show a badge only once our team completes them." },
       { icon: Star, title: "Reviews from real lessons", body: "Only a family with a completed lesson can review that tutor." },
     ],
   },
@@ -77,14 +77,14 @@ const SAFETY_STAGES: { title: string; items: { icon: LucideIcon; title: string; 
   {
     title: "During lessons",
     items: [
-      { icon: Link2, title: "Private lesson links", body: `The meeting link appears on the lesson page ${DEFAULT_POLICY.meetingLinkVisibleMinutesBefore} minutes before the start — never posted publicly.` },
+      { icon: Link2, title: "Private lesson links", body: `The meeting link appears on the lesson page ${policy.meetingLinkVisibleMinutesBefore} minutes before the start — never posted publicly.` },
       { icon: Eye, title: "Oversight for minors", body: "Parents manage child profiles and see messages, lessons and progress notes about their children." },
     ],
   },
   {
     title: "After the lesson",
     items: [
-      { icon: Flag, title: "Report a problem", body: `Open a dispute from the lesson page within ${DEFAULT_POLICY.disputeWindowDays} days. Our team reviews both sides.` },
+      { icon: Flag, title: "Report a problem", body: `Open a dispute from the lesson page within ${policy.disputeWindowDays} days. Our team reviews both sides.` },
       { icon: Wallet, title: "Refund if a tutor doesn't show", body: "A confirmed tutor no-show is refunded in full." },
     ],
   },
@@ -99,6 +99,7 @@ const JOURNEY: { icon: LucideIcon; title: string; body: string }[] = [
 ];
 
 export default async function HowItWorksPage() {
+  const policy = await sitePolicy();
   const [tutors, pricing] = await Promise.all([listedTutors(), sitePricing()]);
   const trials = trialStats(tutors);
   return (
@@ -136,7 +137,7 @@ export default async function HowItWorksPage() {
             </Reveal>
             <Reveal delay={0.4}>
               <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[14.5px] font-medium text-ink-2">
-                {["No subscription for families", "No paid ranking", `Free cancellation up to ${DEFAULT_POLICY.freeCancellationHours}h before`].map((x) => (
+                {["No subscription for families", "No paid ranking", `Free cancellation up to ${policy.freeCancellationHours}h before`].map((x) => (
                   <li key={x} className="inline-flex items-center gap-2">
                     <Check className="size-4 text-success" strokeWidth={2.6} aria-hidden /> {x}
                   </li>
@@ -256,7 +257,7 @@ export default async function HowItWorksPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {TRIAL_VS_REGULAR.map((r) => (
+                {trialVsRegular(policy).map((r) => (
                   <tr key={r.label}>
                     <th scope="row" className="px-3.5 py-3.5 font-semibold text-ink sm:px-6">{r.label}</th>
                     <td className="bg-brand-50/60 px-3 py-3.5 text-ink sm:px-4">{r.trial}</td>
@@ -291,13 +292,13 @@ export default async function HowItWorksPage() {
           description="The same policy appears at checkout and on every lesson page. These are our current defaults — the exact terms for your booking are always shown before you confirm."
         />
         <Reveal>
-          <RefundTimeline />
+          <RefundTimeline policy={policy} />
         </Reveal>
         <p className="mb-5 mt-12 kicker">
           <span className="kicker-dot" aria-hidden />
           If something doesn&rsquo;t go to plan
         </p>
-        <PolicyDetails />
+        <PolicyDetails policy={policy} />
       </Section>
 
       <Section id="safety" className="scroll-mt-36">
@@ -312,7 +313,7 @@ export default async function HowItWorksPage() {
         <div className="relative">
           <span className="absolute left-[22px] right-[calc(25%-34px)] top-[22px] hidden h-px bg-[linear-gradient(to_right,var(--color-grad-from),var(--color-grad-to))] lg:block" aria-hidden />
           <Stagger as="ol" className="relative grid gap-4 sm:grid-cols-2 lg:grid-cols-4" stagger={0.1}>
-            {SAFETY_STAGES.map((stage, i) => (
+            {safetyStages(policy).map((stage, i) => (
               <StaggerItem as="li" key={stage.title} className="h-full">
                 <div className="flex justify-center lg:justify-start">
                   <span className="relative grid size-11 place-items-center rounded-full bg-brand-gradient text-on-brand shadow-md ring-8 ring-page">

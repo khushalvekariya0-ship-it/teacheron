@@ -2,8 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHero } from "@/components/marketing/Section";
 import { LegalDocument, type DocSection } from "@/components/content/LegalDocument";
-import { CREDITS_PER_APPLICATION, DEFAULT_POLICY as P } from "@/lib/data/platform";
+import { CREDITS_PER_APPLICATION, type BookingPolicy } from "@/lib/data/platform";
+import { sitePolicy } from "@/server/public";
 import { SITE } from "@/lib/site";
+
+/** The booking rules quoted here follow Admin → Settings (checked at most once a minute). */
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -14,7 +18,7 @@ export const metadata: Metadata = {
 const UPDATED = "December 14, 2026";
 
 
-const SECTIONS: DocSection[] = [
+const sections = (P: BookingPolicy): DocSection[] => [
   {
     id: "agreement",
     title: "Agreement to these terms",
@@ -68,7 +72,7 @@ const SECTIONS: DocSection[] = [
       <>
         <ul>
           <li>Keep your profile accurate. List only education, certifications and experience you actually hold, and update them if they change or expire.</li>
-          <li>Complete the verification steps we request, including background screening where applicable, and consent to the related checks.</li>
+          <li>Complete the verification steps we request and consent to the related checks.</li>
           <li>Set your own rates, availability and policies within the limits of the Services, and honor bookings you accept.</li>
           <li>Follow our <Link href="/safety">Safety Guidelines</Link>, including the safeguards for lessons with minors.</li>
           <li>You are responsible for your own taxes, insurance, licenses and compliance with laws that apply to your tutoring business.</li>
@@ -168,7 +172,7 @@ const SECTIONS: DocSection[] = [
     title: "Safety and minors",
     content: (
       <p>
-        Messages about a minor are visible to the minor&rsquo;s parent account. We may review messages and lesson records when investigating a report, subject to restricted, logged staff access. We cooperate with law enforcement and report suspected child exploitation as required by law. See our <Link href="/safety">Safety Guidelines</Link> and <Link href="/trust-safety">Trust &amp; Safety</Link> page.
+        When a parent books for a child, the messages and lessons are in the parent&rsquo;s own account. We may review messages and lesson records when investigating a report, subject to restricted, logged staff access. We cooperate with law enforcement and report suspected child exploitation as required by law. See our <Link href="/safety">Safety Guidelines</Link> and <Link href="/trust-safety">Trust &amp; Safety</Link> page.
       </p>
     ),
   },
@@ -259,7 +263,8 @@ const SECTIONS: DocSection[] = [
   },
 ];
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const policy = await sitePolicy();
   return (
     <>
       <PageHero
@@ -272,7 +277,7 @@ export default function TermsPage() {
         }
       />
       <LegalDocument
-        sections={SECTIONS}
+        sections={sections(policy)}
         intro={
           <p>
             <strong>In plain terms:</strong> tutors are independent professionals; we run the marketplace, verify what we say we verify, and show every policy before you pay. Keep lessons and payments on the platform, treat people well, and put the safety of young learners first.

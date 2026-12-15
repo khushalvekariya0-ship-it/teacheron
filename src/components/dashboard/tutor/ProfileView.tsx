@@ -396,10 +396,10 @@ const currencyShort = (c: Currency) => (CURRENCIES[c].symbol === c ? c : `${CURR
 
 const ratesSchema = z
   .object({
-    currency: z.enum(CURRENCY_CODES as [Currency, ...Currency[]], { errorMap: () => ({ message: "Choose a currency." }) }),
-    hourlyRate: z.number({ invalid_type_error: "Enter your hourly rate." }).int("Use a whole number."),
+    currency: z.enum(CURRENCY_CODES as [Currency, ...Currency[]], { error: "Choose a currency." }),
+    hourlyRate: z.number({ error: "Enter your hourly rate." }).int("Use a whole number."),
     modes: z.array(z.enum(["online", "in_person"])).min(1, "Choose at least one way to teach."),
-    serviceRadiusMiles: z.number({ invalid_type_error: "Enter a distance in miles." }).int("Use whole miles.").min(1, "At least 1 mile.").max(50, "Up to 50 miles."),
+    serviceRadiusMiles: z.number({ error: "Enter a distance in miles." }).int("Use whole miles.").min(1, "At least 1 mile.").max(50, "Up to 50 miles."),
   })
   .superRefine((v, ctx) => {
     const problem = rateProblem(toMinor(v.hourlyRate), v.currency, "Your rate");
@@ -532,7 +532,7 @@ function RatesSection({ tutor }: { tutor: Tutor }) {
                 )}
               />
               {modes?.includes("in_person") && (
-                <Field label="Service radius" required hint="How far you'll travel from your ZIP code." error={errors.serviceRadiusMiles?.message} className="max-w-56">
+                <Field label="Service radius" required hint="How far you'll travel from your postal code." error={errors.serviceRadiusMiles?.message} className="max-w-56">
                   <Input type="number" inputMode="numeric" suffix={<span className="pr-1 text-sm">miles</span>} {...register("serviceRadiusMiles", { valueAsNumber: true })} />
                 </Field>
               )}
@@ -572,7 +572,7 @@ const trialSchemaFor = (currency: Currency) =>
   z.object({
     enabled: z.boolean(),
     price: z
-      .number({ invalid_type_error: "Enter a price (0 for free)." })
+      .number({ error: "Enter a price (0 for free)." })
       .int("Use a whole number.")
       .min(0, "Enter 0 or more.")
       .max(TRIAL_PRICE_MAX(currency) / 100, `Trial lessons can be up to ${formatMoney(TRIAL_PRICE_MAX(currency), currency)}.`),
@@ -609,7 +609,11 @@ function TrialSection({ tutor }: { tutor: Tutor }) {
         </InlineAlert>
       )}
       {ed.editing ? (
-        <form noValidate onSubmit={handleSubmit((v) => ed.run(setTrial({ enabled: v.enabled, priceCents: toMinor(v.price), durationMin: v.durationMin }), "Trial settings saved"))} className="space-y-5">
+        <form noValidate onSubmit={enabled ? handleSubmit((v) => ed.run(setTrial({ enabled: v.enabled, priceCents: toMinor(v.price), durationMin: v.durationMin }), "Trial settings saved")) : (e) => {
+          // Turned off: the hidden price and length don't need to be filled in, and keep what was saved.
+          e.preventDefault();
+          ed.run(setTrial({ enabled: false }), "Trial settings saved");
+        }} className="space-y-5">
           <Controller
             name="enabled"
             control={control}

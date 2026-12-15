@@ -260,7 +260,7 @@ function Inner() {
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-[13px] text-muted">Nothing yet. You&apos;ll choose a card, UPI or Study Credits when you book your first paid lesson.</p>
+                  <p className="text-[13px] text-muted">Nothing yet. You&apos;ll choose how to pay when you book your first paid lesson.</p>
                 )}
                 <p className="mt-4 flex items-start gap-2 text-[12.5px] leading-relaxed text-muted">
                   <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />

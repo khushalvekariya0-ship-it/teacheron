@@ -179,9 +179,9 @@ function Detail({ id }: { id: string }) {
     }
   };
 
-  const requestTrial = async (a: Application, tutor: Tutor) => {
+  // The application shows "Trial requested" once the trial is booked.
+  const requestTrial = (a: Application, tutor: Tutor) => {
     setBusyId(a.id);
-    if (!(await report(setApplicationStatus(a.id, "trial_requested")))) return setBusyId(null);
     router.push(`/tutors/${tutor.slug}?book=trial`);
   };
 
@@ -455,7 +455,7 @@ function Detail({ id }: { id: string }) {
         open={dialog?.kind === "hire"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={dialog?.kind === "hire" ? `Hire ${dialog.name}?` : "Hire tutor?"}
-        description="They'll be notified that you've chosen them. Book lessons from their profile or the conversation."
+        description={dialog?.kind === "hire" ? `They'll be notified that you've chosen them. Book lessons from their profile: lessons in this subject cost the rate they offered, ${formatMoney(dialog.app.proposedRateCents, dialog.app.currency)} an hour.` : undefined}
         confirmLabel="Hire tutor"
         onConfirm={confirmDialog}
       />

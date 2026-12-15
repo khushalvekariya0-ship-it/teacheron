@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useHydrated, useNow, useListedTutors, useSlotBookings, useViewerTimezone } from "@/lib/store/hooks";
 import { getSubject } from "@/lib/data/catalog";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
 import { formatDate, formatTime, sessionPrice, tzAbbrev } from "@/lib/format";
 import { asCurrency, formatMoney } from "@/lib/money";
 import { generateSlots, groupSlotsByDay } from "@/lib/time";
@@ -257,6 +256,7 @@ export function BookStep() {
   const tz = useViewerTimezone();
   const bookings = useSlotBookings();
   const now = useNow(60_000);
+  const policy = useApp((s) => s.policy);
   const [pick, setPick] = React.useState<string | null>(null);
 
   const type = kind === "trial" && tutor?.trial.enabled ? "trial" : "regular";
@@ -377,7 +377,7 @@ export function BookStep() {
             </>
           ) : (
             <span className="inline-flex items-center gap-1.5 text-muted">
-              <ShieldCheck className="size-3.5" aria-hidden /> Free cancellation up to {DEFAULT_POLICY.freeCancellationHours} h before
+              <ShieldCheck className="size-3.5" aria-hidden /> Free cancellation up to {policy.freeCancellationHours} h before
             </span>
           )}
         </p>

@@ -10,31 +10,39 @@ import { Field, Input } from "@/components/ui/Input";
 import { InlineAlert } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
 import { useApp } from "@/lib/store";
+import { PasswordInput } from "./PasswordField";
 
 const schema = z.object({
   code: z
     .string()
     .transform((s) => s.replace(/[\s-]/g, ""))
     .pipe(z.string().regex(/^\d{6}$/, "Enter the 6 digits from the email")),
+  password: z.string().max(200),
 });
 
 /**
  * The 6-digit code from the sign-up email ("Confirm your email for TutorLink"). The server checks it and
- * only then marks the email as confirmed; `onVerified` then carries on (usually signing in).
+ * only then marks the email as confirmed; `onVerified` then carries on (usually signing in). It also needs the
+ * sign-up's password: `password` when it was just typed on this page, otherwise the form asks for it.
  */
-export function EmailCodeForm({ email, onVerified, submitLabel = "Confirm email" }: { email: string; onVerified: () => Promise<void> | void; submitLabel?: string }) {
+export function EmailCodeForm({ email, password, onVerified, submitLabel = "Confirm email" }: { email: string; password?: string; onVerified: (password: string) => Promise<void> | void; submitLabel?: string }) {
   const verifyEmail = useApp((s) => s.verifyEmail);
   const resend = useApp((s) => s.resendConfirmation);
   const [error, setError] = React.useState<string | null>(null);
   const [resending, setResending] = React.useState(false);
-  const form = useForm({ resolver: zodResolver(schema), mode: "onSubmit", defaultValues: { code: "" } });
+  const form = useForm({ resolver: zodResolver(schema), mode: "onSubmit", defaultValues: { code: "", password: password ?? "" } });
+  const [askPassword, setAskPassword] = React.useState(!password);
   const { errors, isSubmitting } = form.formState;
 
-  const onSubmit = form.handleSubmit(async ({ code }) => {
+  const onSubmit = form.handleSubmit(async ({ code, password: typed }) => {
     setError(null);
-    const res = await verifyEmail(email, code);
-    if (!res.ok) return setError(res.error);
-    await onVerified();
+    if (!typed) return form.setError("password", { message: "Enter the password you chose when you signed up" });
+    const res = await verifyEmail(email, code, typed);
+    if (!res.ok) {
+      if (res.code === "wrong_password") setAskPassword(true);
+      return setError(res.error);
+    }
+    await onVerified(typed);
   });
 
   return (
@@ -52,6 +60,11 @@ export function EmailCodeForm({ email, onVerified, submitLabel = "Confirm email"
           {...form.register("code")}
         />
       </Field>
+      {askPassword && (
+        <Field label="Password" hint="The password you chose when you signed up." error={errors.password?.message}>
+          <PasswordInput autoComplete="current-password" {...form.register("password")} />
+        </Field>
+      )}
       <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
         {isSubmitting ? (
           "Checking…"

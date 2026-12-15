@@ -86,12 +86,12 @@ export const DEFAULT_PRICING: Pricing = {
     {
       id: "pro", name: "Professional", prices: { USD: 2900, INR: 99900 }, commissionBps: 1500, monthlyLeadCredits: 20, highlighted: true,
       description: "For established tutors growing a steady client base.",
-      features: ["Everything in Starter", "Instant job alerts", "Priority support"],
+      features: ["Everything in Starter", "Lower commission on every lesson", "More job credits every month"],
     },
     {
       id: "premium", name: "Premium", prices: { USD: 5900, INR: 199900 }, commissionBps: 1200, monthlyLeadCredits: 50,
-      description: "For full-time tutors who want maximum reach.",
-      features: ["Everything in Professional", "Eligible for featured placement", "Advanced earnings reports"],
+      description: "For full-time tutors with many lessons a month.",
+      features: ["Everything in Professional", "Our lowest commission", "The most job credits every month"],
     },
   ],
   packs: [
@@ -100,6 +100,12 @@ export const DEFAULT_PRICING: Pricing = {
     { id: "pack_60", credits: 60, prices: { USD: 6900, INR: 199900 } },
   ],
 };
+
+/** The plan in effect: a paid month that has run out is the Starter plan again until it's renewed. */
+export function activePlanId(sub: { plan: string; renewsAt?: string } | undefined, now = Date.now()): string {
+  if (!sub) return FREE_PLAN_ID;
+  return sub.renewsAt && new Date(sub.renewsAt).getTime() < now ? FREE_PLAN_ID : sub.plan;
+}
 
 export const findPlan = (pricing: Pricing, id: string | undefined): Plan | undefined => pricing.plans.find((p) => p.id === id);
 /** Starter, the free plan every tutor is on until they choose another. */
@@ -189,10 +195,5 @@ export const DEFAULT_FLAGS: FeatureFlag[] = [
   { key: "lead_credits", label: "Lead credits", description: "Tutors spend credits to apply to student jobs.", enabled: true, rolloutPercent: 100 },
   { key: "ai_matching", label: "AI-assisted matching", description: "Natural-language concierge input. Rules-based scoring remains the source of truth.", enabled: true, rolloutPercent: 25 },
   { key: "coupons", label: "Coupons", description: "Promotional codes at checkout.", enabled: true, rolloutPercent: 100 },
-  { key: "referrals", label: "Referrals", description: "Referral codes and credits.", enabled: false, rolloutPercent: 0 },
   { key: "free_tutor_switch", label: "Free tutor switch", description: "A learner unhappy after a paid trial gets the trial price back as Study Credits (once per account), so their next trial is free.", enabled: true, rolloutPercent: 100 },
-  { key: "parent_accounts", label: "Parent accounts", description: "Parent accounts with child profiles.", enabled: true, rolloutPercent: 100 },
-  { key: "progress_tracking", label: "Progress tracking", description: "Learning goals, homework and progress notes.", enabled: true, rolloutPercent: 100 },
-  { key: "sms_notifications", label: "SMS notifications", description: "Send reminders by SMS via Twilio.", enabled: false, rolloutPercent: 0 },
-  { key: "featured_tutors", label: "Featured tutors", description: "Show featured placement on the homepage and search.", enabled: true, rolloutPercent: 100 },
 ];

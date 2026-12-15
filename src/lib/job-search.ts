@@ -52,8 +52,11 @@ export function parseJobFilters(p: URLSearchParams): JobFilters {
   };
 }
 
-/** Resolves the job's approximate position from its ZIP (or city). */
-export function jobPoint(req: Pick<Requirement, "zip" | "city" | "state">): GeoPoint | null {
+type JobPlace = Pick<Requirement, "country" | "zip" | "city" | "state" | "lat" | "lng">;
+
+/** The job's approximate position: from its ZIP or city in the US, elsewhere the city's saved map position. */
+export function jobPoint(req: JobPlace): GeoPoint | null {
+  if (req.country && req.country !== "US") return req.lat != null && req.lng != null ? { lat: req.lat, lng: req.lng, label: req.city } : null;
   if (req.zip) {
     const p = resolveLocation(req.zip);
     if (p) return p;
@@ -61,7 +64,7 @@ export function jobPoint(req: Pick<Requirement, "zip" | "city" | "state">): GeoP
   return req.city ? resolveLocation(`${req.city}${req.state ? `, ${req.state}` : ""}`) : null;
 }
 
-export function jobDistance(req: Pick<Requirement, "zip" | "city" | "state">, from: GeoPoint | null): number | null {
+export function jobDistance(req: JobPlace, from: GeoPoint | null): number | null {
   if (!from) return null;
   const p = jobPoint(req);
   return p ? Math.round(distanceMiles(from, p) * 10) / 10 : null;

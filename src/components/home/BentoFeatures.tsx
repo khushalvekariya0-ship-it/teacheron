@@ -409,7 +409,7 @@ export function BentoFeatures() {
             </Button>
           }
         >
-          Add credits once by card or UPI. After that a lesson is one tap, and refunds go straight back to your wallet.
+          Add credits once by card. After that a lesson is one tap, and refunds go straight back to your wallet.
         </Tile>
 
         <Tile

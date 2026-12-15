@@ -67,7 +67,7 @@ import { toQueryString } from "@/lib/search";
 import { GRADES, subjectGroups } from "@/lib/data/catalog";
 import type { TestimonialItem } from "@/lib/domain/data";
 import { useApp } from "@/lib/store";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
+import type { BookingPolicy } from "@/lib/data/platform";
 import { DEFAULT_WEIGHTS } from "@/lib/matching";
 import { useCatalog, useListedTutors } from "@/lib/store/hooks";
 
@@ -87,7 +87,7 @@ const HERO_STEPS = [
   {
     icon: CalendarDays,
     title: "Book",
-    body: "Pick a day and time on the tutor's calendar and see the total straight away. Pay by card, UPI or Study Credits.",
+    body: "Pick a day and time on the tutor's calendar and see the total straight away. Pay by card or with Study Credits.",
   },
   {
     icon: Video,
@@ -167,6 +167,7 @@ export function Hero() {
 /* ═══ 1b · Statement — what the product is for, in one breath ═══════════════════════════ */
 
 export function Statement() {
+  const policy = useApp((s) => s.policy);
   return (
     <section className="border-b border-line bg-canvas">
       <div className="container-page flex flex-col items-center py-20 text-center sm:py-28">
@@ -183,7 +184,7 @@ export function Statement() {
         <Reveal delay={0.15}>
           <p className="mono-label mt-8 text-brand">
             No subscription · No booking fee · Free cancellation up to{" "}
-            {DEFAULT_POLICY.freeCancellationHours}h before
+            {policy.freeCancellationHours}h before
           </p>
         </Reveal>
       </div>
@@ -513,14 +514,14 @@ export function SubjectTiles() {
 
 /* ═══ 4 · How it works — a scroll story: four steps, one pinned picture ════════════ */
 
-const HOW_STEPS: {
+const howSteps = (policy: BookingPolicy): {
   label: string;
   title: string;
   body: string;
   points: string[];
   visual: React.ComponentType;
   mobileHeight: string;
-}[] = [
+}[] => [
   {
     label: "Search",
     title: "Tell us what you need",
@@ -548,7 +549,7 @@ const HOW_STEPS: {
     title: "Book a trial lesson",
     body: "Pick a real opening in your time zone. Many tutors offer a free or low-cost first lesson, so you can check the fit before you commit.",
     points: [
-      `Free cancellation up to ${DEFAULT_POLICY.freeCancellationHours} hours before`,
+      `Free cancellation up to ${policy.freeCancellationHours} hours before`,
       "Pay per lesson — no subscription for families",
     ],
     visual: BookStep,
@@ -559,7 +560,7 @@ const HOW_STEPS: {
     title: "Learn and see progress",
     body: "Meet online with a secure video link or in person. Notes, homework and goals stay in your dashboard after every lesson.",
     points: [
-      `Reschedule up to ${DEFAULT_POLICY.rescheduleMinHours} hours before a lesson`,
+      `Reschedule up to ${policy.rescheduleMinHours} hours before a lesson`,
       "Parents see their child's lessons and progress",
     ],
     visual: LearnStep,
@@ -569,7 +570,9 @@ const HOW_STEPS: {
 
 export function HowItWorks() {
   const [active, setActive] = React.useState(0);
-  const step = HOW_STEPS[active];
+  const policy = useApp((s) => s.policy);
+  const steps = howSteps(policy);
+  const step = steps[active];
   return (
     <HowStepsProvider>
     <Section>
@@ -596,12 +599,12 @@ export function HowItWorks() {
             <motion.div
               className="w-full rounded-full bg-brand-gradient"
               animate={{
-                height: `${(active / (HOW_STEPS.length - 1)) * 100}%`,
+                height: `${(active / (steps.length - 1)) * 100}%`,
               }}
               transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
             />
           </div>
-          {HOW_STEPS.map((s, i) => {
+          {steps.map((s, i) => {
             const on = i === active;
             return (
               <motion.li
@@ -678,11 +681,11 @@ export function HowItWorks() {
             <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-32px_rgb(15_23_42/0.35)]">
               <div className="flex items-center justify-between border-b border-line px-6 py-4">
                 <p className="text-[13.5px] font-semibold text-ink">
-                  Step {active + 1} of {HOW_STEPS.length}{" "}
+                  Step {active + 1} of {steps.length}{" "}
                   <span className="font-normal text-muted">· {step.title}</span>
                 </p>
                 <span className="flex gap-1.5" aria-hidden>
-                  {HOW_STEPS.map((s, i) => (
+                  {steps.map((s, i) => (
                     <span
                       key={s.title}
                       className={cn(
@@ -696,7 +699,7 @@ export function HowItWorks() {
                 </span>
               </div>
               <div className="relative h-[500px] bg-canvas/60">
-                {HOW_STEPS.map((s, i) => (
+                {steps.map((s, i) => (
                   <div
                     key={s.title}
                     className={cn(
@@ -993,12 +996,12 @@ export function FeaturedTutors() {
 /* ═══ 7 · Why families choose TutorLink — our promises, in numbers ══════════════════════ */
 
 /** Each number is a rule of the platform (from the booking policy and matching settings), not a usage statistic. One line each. */
-const PROMISES: { value: string; title: string; body: string }[] = [
+const promises = (policy: BookingPolicy): { value: string; title: string; body: string }[] => [
   { value: "0", title: "Paid spots in your results", body: "No tutor can pay to rank higher." },
   { value: "$0", title: "Subscription or booking fee", body: "Pay per lesson, full price shown first." },
-  { value: `${DEFAULT_POLICY.freeCancellationHours}h`, title: "Free cancellation", body: `Full refund up to ${DEFAULT_POLICY.freeCancellationHours} hours before a lesson.` },
-  { value: `${DEFAULT_POLICY.tutorNoShowRefundPercent}%`, title: "Refund if a tutor doesn't show", body: "Your money back in full." },
-  { value: "4", title: "Checks on every profile", body: "Identity, education, certification, background." },
+  { value: `${policy.freeCancellationHours}h`, title: "Free cancellation", body: `Full refund up to ${policy.freeCancellationHours} hours before a lesson.` },
+  { value: `${policy.tutorNoShowRefundPercent}%`, title: "Refund if a tutor doesn't show", body: "Your money back in full." },
+  { value: "3", title: "Checks shown on each profile", body: "Identity, education and certification." },
   { value: "1", title: "Parent account for every child", body: "Bookings, messages, progress and consent." },
 ];
 
@@ -1009,6 +1012,7 @@ const ALSO_INCLUDED: { icon: LucideIcon; text: string }[] = [
 ];
 
 export function WhyTutorLink() {
+  const policy = useApp((s) => s.policy);
   return (
     <Section tone="canvas">
       <div className="mb-12 flex flex-col gap-6 lg:mb-14 lg:flex-row lg:items-end lg:justify-between">
@@ -1028,7 +1032,7 @@ export function WhyTutorLink() {
 
         <div className="lg:col-span-7">
           <Stagger as="ol" className="border-t border-line" stagger={0.05}>
-            {PROMISES.map((p) => (
+            {promises(policy).map((p) => (
               <StaggerItem as="li" key={p.title} className="grid grid-cols-[4.5rem_1fr] items-baseline gap-x-4 border-b border-line py-4 sm:grid-cols-[6rem_1fr] sm:gap-x-5">
                 <span className="font-heading text-[2.1rem] leading-none text-ink sm:text-[2.5rem]">{p.value}</span>
                 <p className="text-[15.5px] leading-snug">
@@ -1139,7 +1143,7 @@ export function BecomeTutor() {
             className="mb-8"
             eyebrow="For tutors"
             title="Become a tutor on TutorLink"
-            description="Earn money sharing what you know with students across the U.S. Teach online, in person, or both — at the rate you set."
+            description="Earn money sharing what you know with students anywhere. Teach online, in person, or both — at the rate you set."
           />
           <Stagger className="space-y-5" stagger={0.08}>
             {perks.map((p) => (

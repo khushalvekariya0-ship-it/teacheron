@@ -120,7 +120,7 @@ export function Footer() {
         {/* Legal row */}
         <div className="flex flex-col gap-4 py-6 text-[13px] text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} {SITE.legalName} · United States
+            © {new Date().getFullYear()} {SITE.legalName}
           </p>
           <ul className="flex flex-wrap gap-x-6 gap-y-2">
             <li><Link href="/privacy" className="transition-colors hover:text-ink">Privacy</Link></li>

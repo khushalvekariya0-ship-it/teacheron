@@ -34,7 +34,7 @@ const applySchemaFor = (currency: Currency) =>
       .min(MIN_MESSAGE, `Write at least ${MIN_MESSAGE} characters so the family knows why you're a good fit.`)
       .max(MAX_MESSAGE, `Keep your message under ${MAX_MESSAGE.toLocaleString("en-US")} characters.`),
     rate: z
-      .number({ invalid_type_error: "Enter your hourly rate.", required_error: "Enter your hourly rate." })
+      .number({ error: "Enter your hourly rate." })
       .int("Use a whole number.")
       .superRefine((v, ctx) => {
         const problem = rateProblem(toMinor(v), currency, "Your rate");

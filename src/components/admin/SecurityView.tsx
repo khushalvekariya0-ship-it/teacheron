@@ -275,11 +275,11 @@ export function SecurityView() {
           </div>
         </Card>
         <Card>
-          <CardHeader title="Rate limiting" description="Read-only. Configured at the API gateway." />
+          <CardHeader title="Rate limiting" description="Read-only. Enforced on the server." />
           <div className="p-5 pt-4">
             <ConfigList
               items={[
-                { label: "Sign-in attempts", value: "8 per email and address every 10 minutes" },
+                { label: "Sign-in attempts", value: "8 per email from one address every 10 minutes; 50 per address; 40 per account every 30 minutes" },
                 { label: "Sign-ups", value: "6 per address every hour" },
                 { label: "Everything else", value: "120 actions per account every minute" },
               ]}

@@ -16,7 +16,7 @@ export const revalidate = 60;
 export const metadata: Metadata = {
   title: "About",
   description:
-    "Why we're building TutorLink: a tutoring marketplace for the United States built on transparency, verification before badges, and privacy by default.",
+    "Why we're building TutorLink: a tutoring marketplace built on transparency, verification before badges, and privacy by default.",
   alternates: { canonical: "/about" },
 };
 
@@ -29,7 +29,7 @@ export default async function AboutPage() {
         image={{ src: "/images/lesson-together.jpg", alt: "A tutor and a student working through a lesson together" }}
         eyebrow="About TutorLink"
         title="Tutoring works best when everyone can see how it works."
-        description="We're building a tutoring marketplace for families and tutors across the United States — one where rankings are explained, badges are earned, and personal information stays private."
+        description="We're building a tutoring marketplace for families and tutors everywhere — one where rankings are explained, badges are earned, and personal information stays private."
       />
 
       <Section>
@@ -103,7 +103,7 @@ export default async function AboutPage() {
                     </StaggerItem>
                   ))}
                 </Stagger>
-                <p className="mt-5 text-sm leading-relaxed text-ink-2">Online lessons are available anywhere in the United States. City pages cover areas where tutors currently offer in-person lessons.</p>
+                <p className="mt-5 text-sm leading-relaxed text-ink-2">Online lessons are available from anywhere. City pages cover areas where tutors currently offer in-person lessons.</p>
                 <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm">
                   <Link href="/subjects" className="font-semibold text-ink underline decoration-[1.5px] underline-offset-4 hover:decoration-2">Browse subjects</Link>
                   <Link href="/locations" className="font-semibold text-ink underline decoration-[1.5px] underline-offset-4 hover:decoration-2">Browse cities</Link>

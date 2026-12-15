@@ -10,6 +10,9 @@
     "db:migrate": "node scripts/db-setup.mjs",
     "db:status": "node scripts/db-setup.mjs --check",
     "db:make-admin": "node scripts/make-admin.mjs",
+    "db:backup": "node scripts/db-backup.mjs",
+    "db:restore": "node scripts/db-restore.mjs",
+    "db:backup:schedule": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/schedule-backup.ps1",
     "email:check": "node scripts/check-email.mjs"
   },
   "dependencies": {
@@ -54,7 +57,7 @@
     "tailwind-merge": "^3.7.0",
     "tesseract.js": "^7.0.0",
     "unpdf": "^1.8.1",
-    "zod": "^3.25.76",
+    "zod": "^4.6.7",
     "zustand": "^5.0.15"
   },
   "devDependencies": {

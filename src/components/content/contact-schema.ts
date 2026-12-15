@@ -33,8 +33,8 @@ export const MESSAGE_MAX = 2000;
 export const contactSchema = z.object({
   name: z.string().trim().min(2, "Please enter your name.").max(100, "Please keep your name under 100 characters."),
   email: z.string().trim().min(1, "Please enter your email address.").email("Please enter a valid email address.").max(200),
-  role: z.enum(roleValues, { errorMap: () => ({ message: "Please tell us who you are." }) }),
-  topic: z.enum(topicValues, { errorMap: () => ({ message: "Please choose a topic." }) }),
+  role: z.enum(roleValues, { error: "Please tell us who you are." }),
+  topic: z.enum(topicValues, { error: "Please choose a topic." }),
   message: z
     .string()
     .trim()

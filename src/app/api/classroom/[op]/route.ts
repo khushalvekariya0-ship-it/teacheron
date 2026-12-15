@@ -3,7 +3,7 @@ import { z } from "zod";
 import { siteOrigin } from "@/server/auth";
 import { helperScript } from "@/server/board-helper";
 import {
-  acceptPush, appealFromClass, boardMaybeShown, cameraBack, checkClassImage, checkSharedScreenFrame, endOwnPause, liftRestriction, classInfo, ClassError, CLASS_REPORT_REASONS, collectPushes, decideGuest, deleteBoard, deleteRecap, endClass, guestClassImage, guestFromClaim, guestScreenFrame,
+  acceptPush, appealFromClass, boardMaybeShown, cameraBack, checkClassImage, checkSharedScreenFrame, endOwnPause, liftRestriction, classInfo, ClassError, CLASS_REPORT_REASONS, collectPushes, decideGuest, deleteBoard, deleteRecap, removeGuest, writeRecapAgain, endClass, guestClassImage, guestFromClaim, guestScreenFrame,
   guestSpeech, joinTicket, knock, listBoards, loadLesson, markAttendance, noteRecording, pollGuest, pushCode, pushCodeLesson, recapFor, reportFromClass, reportHeard, reportSpeech, saveSnapshots, saveTranscript, setGuestLink, shareBoard, storeBoardImage,
   summarise, waitingGuests, validPushCode, type ClassGuest, type Lesson,
 } from "@/server/classroom";
@@ -155,7 +155,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/classroom/[
   if (op !== "push" && !sameOrigin(request)) return json({ ok: false, error: "This request came from another site." }, { status: 403 });
   if (!backendStatus().database) return notConnected();
   const ip = clientIp(request);
-  const body = await readJson<Record<string, unknown>>(request, op === "transcript" ? 25_000_000 : 12_500_000);
+  const body = await readJson<Record<string, unknown>>(request, 12_500_000);
   if (!body) return json({ ok: false, error: "That request was empty or too large." }, { status: 400 });
   try {
     switch (op) {
@@ -357,19 +357,38 @@ export async function POST(request: Request, ctx: RouteContext<"/api/classroom/[
       }
       case "transcript": {
         const user = await signedIn();
-        const stop = limited(`class-transcript:${user.id}`, 10, 10);
+        const stop = limited(`class-transcript:${user.id}`, 30, 10);
         if (stop) return stop;
-        const v = z
-          .object({ id, transcript: z.string().max(400_000), snapshots: z.array(z.object({ title: z.string().max(200), image: z.string().max(6_000_000), at: z.string().max(60) })).max(20) })
-          .safeParse(body);
+        const v = z.object({ id, transcript: z.string().max(400_000), part: z.string().regex(/^[a-z0-9]{4,20}$/), final: z.boolean().optional() }).safeParse(body);
         if (!v.success) return json({ ok: false, error: "There's nothing to save." }, { status: 400 });
         const lesson = await lessonOf(v.data.id);
-        await saveTranscript(user, lesson, v.data.transcript);
-        // Snapshots are read for contact details and the AI recap can take a while: both run after the answer.
-        after(async () => {
-          if (v.data.snapshots.length && storageReady()) await saveSnapshots(user, lesson, v.data.snapshots);
-          await summarise(lesson);
-        });
+        await saveTranscript(user, lesson, v.data.transcript, v.data.part);
+        // The AI recap can take a while: it's written after the answer, once the host leaves.
+        if (v.data.final) after(() => summarise(lesson));
+        return json({ ok: true });
+      }
+      case "snapshot": {
+        const user = await signedIn();
+        if (!storageReady()) return json({ ok: false, error: "File storage isn't connected yet." }, { status: 503 });
+        const stop = limited(`class-snapshot:${user.id}`, 40, 10);
+        if (stop) return stop;
+        const v = z.object({ id, title: z.string().max(200), at: z.string().max(60), image: z.string().max(4_400_000) }).safeParse(body);
+        if (!v.success) return json({ ok: false, error: "That snapshot is too large to save." }, { status: 400 });
+        const kept = await saveSnapshots(user, await lessonOf(v.data.id), [v.data]);
+        return kept ? json({ ok: true }) : json({ ok: false, error: "This snapshot wasn't saved: it shows contact details or couldn't be checked." }, { status: 422 });
+      }
+      case "remove-guest": {
+        const user = await signedIn();
+        const v = z.object({ id, identity: z.string().regex(/^guest-[0-9a-f]{12}$/) }).safeParse(body);
+        if (!v.success) return json({ ok: false, error: "Which guest?" }, { status: 400 });
+        await removeGuest(user, await lessonOf(v.data.id), v.data.identity);
+        return json({ ok: true });
+      }
+      case "recap-again": {
+        const user = await signedIn();
+        const stop = limited(`class-recap-again:${user.id}`, 5, 10);
+        if (stop) return stop;
+        await writeRecapAgain(user, await lessonOf(body.id));
         return json({ ok: true });
       }
       case "delete-recap": {

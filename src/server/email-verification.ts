@@ -6,6 +6,7 @@ import { CODE_MINUTES, codesThisHour, consumeCode, issueCode, MAX_CODE_TRIES } f
 import { escapeHtml, sendEmail } from "./email";
 import { env } from "./env";
 import { authAdmin } from "./auth-client";
+import { passwordIsRight } from "./local-auth";
 
 /*
  * First-time email verification with a 6-digit code (purpose "verify_email" in email_codes):
@@ -22,6 +23,7 @@ const MAX_CODES_PER_HOUR = 5;
 const WRONG_CODE = "That code isn't right or has expired. Use the code in the newest email, or ask for a new one.";
 
 class ConfirmFailed extends Error {}
+class WrongPassword extends Error {}
 
 /** Emails a verification code if the address belongs to an account that still needs one. Quietly does nothing otherwise. */
 export async function sendVerificationCode(email: string): Promise<void> {
@@ -52,8 +54,14 @@ export async function sendVerificationCode(email: string): Promise<void> {
   else console.error("[verify] couldn't email the verification code for account", user.id);
 }
 
-/** Checks the typed code and, only if it's right, confirms the account's email. */
-export async function verifyEmailCode(email: string, code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+/**
+ * Checks the typed code and, only if it's right, confirms the account's email. The password chosen at sign-up is
+ * needed too: the code proves who owns the mailbox, the password that this is their own sign-up. Otherwise
+ * someone could sign up with another person's address and wait for them to confirm it.
+ */
+export async function verifyEmailCode(email: string, code: string, password: string): Promise<{ ok: true } | { ok: false; error: string; code?: string }> {
+  // Checked first: if the sign-up is replaced meanwhile, its codes go with it and the code below no longer works.
+  const passwordOk = await passwordIsRight(email, password);
   try {
     return await transaction(async (tx): Promise<{ ok: true } | { ok: false; error: string }> => {
       const check = await consumeCode(tx, email, "verify_email", code);
@@ -62,6 +70,7 @@ export async function verifyEmailCode(email: string, code: string): Promise<{ ok
         else console.info("[verify] wrong verification code for account", check.userId, check.reason === "too_many" ? `(${MAX_CODE_TRIES} wrong tries; code cancelled)` : "");
         return { ok: false, error: WRONG_CODE };
       }
+      if (!passwordOk) throw new WrongPassword(); // rolls back, so the code still works with the right password
       const { error } = await authAdmin().auth.admin.updateUserById(check.userId, { email_confirm: true });
       if (error) {
         console.error("[verify] couldn't confirm the email for account", check.userId, "-", error.code ?? "", error.message);
@@ -71,6 +80,7 @@ export async function verifyEmailCode(email: string, code: string): Promise<{ ok
       return { ok: true };
     });
   } catch (e) {
+    if (e instanceof WrongPassword) return { ok: false, code: "wrong_password", error: "The code is right, but that isn't the password from the newest sign-up with this email. Try again, or sign up again to choose a new password." };
     if (e instanceof ConfirmFailed) return { ok: false, error: "We couldn't confirm your email just now. Please try again." };
     throw e;
   }

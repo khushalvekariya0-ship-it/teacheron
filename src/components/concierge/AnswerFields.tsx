@@ -1,13 +1,13 @@
 "use client";
 
 import { currencySymbol } from "@/lib/money";
-import { useViewerCurrency } from "@/lib/store/hooks";
+import { useViewerCountry, useViewerCurrency } from "@/lib/store/hooks";
 import * as React from "react";
 import { Controller, useWatch, type Control, type FieldErrors } from "react-hook-form";
 import { MapPin, Monitor, Shuffle, Users } from "lucide-react";
 import { GRADES, LANGUAGES, LEARNING_SUPPORT, TIMES_OF_DAY } from "@/lib/data/catalog";
-import { resolveLocation } from "@/lib/data/geo";
-import { isPostalCode, POSTAL_MAX_LENGTH } from "@/lib/postal";
+import { locationLabel, resolveLocation } from "@/lib/data/geo";
+import { findPlace } from "@/lib/find-place";
 import { Field, Input, Select } from "@/components/ui/Input";
 import { ChipGroup, RadioCards } from "@/components/ui/Controls";
 import { SubjectSelect, fieldDescribedBy } from "@/components/requirements/SubjectSelect";
@@ -23,7 +23,7 @@ export const ANSWER_LABEL: Record<AnswerKey, string> = {
   days: "Days",
   timesOfDay: "Time of day",
   mode: "Lesson format",
-  zip: "ZIP code",
+  zip: "City or postal code",
   minExperience: "Experience",
   language: "Language",
   support: "Learning needs",
@@ -56,12 +56,50 @@ const DAY_OPTIONS = DAY_ORDER.map((d) => ({ value: d as string, label: d }));
 const TIME_OPTIONS = TIMES_OF_DAY.map((t) => ({ value: t.value as TimeOfDay, label: <span>{t.label} <span className="font-normal opacity-70">{t.range}</span></span> }));
 const SUPPORT_OPTIONS = LEARNING_SUPPORT.map((s) => ({ value: s, label: s }));
 
+/** A city or postal code anywhere in the world: looked up when the person leaves the field. */
+function PlaceInput({ id, value, onChange, onBlur, error, required, optional }: { id: string; value: string; onChange: (v: string) => void; onBlur: () => void; error?: string; required: boolean; optional: boolean }) {
+  const country = useViewerCountry();
+  const [looking, setLooking] = React.useState(false);
+  const [problem, setProblem] = React.useState<string>();
+  const typed = React.useRef(value);
+  const point = value ? resolveLocation(value) : null;
+  const lookUp = async () => {
+    const text = value.trim();
+    onBlur();
+    if (!text || text.startsWith("@")) return;
+    setLooking(true);
+    const found = await findPlace(text, country);
+    setLooking(false);
+    if (typed.current.trim() !== text) return; // typed on in the meantime
+    if ("location" in found) onChange(found.location);
+    else setProblem(found.problem === "failed" ? "We couldn't look that up just now. Check your connection and try again." : "We couldn't find that place. Try a city name, e.g. “Ahmedabad” or “London”.");
+  };
+  const hint = looking ? "Finding that place…" : point ? `Near ${point.label}` : required ? "Required for in-person lessons." : "Used to check distance for in-person lessons.";
+  return (
+    <Field label={ANSWER_LABEL.zip} id={id} required={required} optional={optional} error={looking ? undefined : (problem ?? error)} hint={hint}>
+      <Input
+        id={id}
+        value={locationLabel(value)}
+        onChange={(e) => {
+          typed.current = e.target.value;
+          setProblem(undefined);
+          onChange(e.target.value.slice(0, 120));
+        }}
+        onBlur={() => void lookUp()}
+        autoComplete="postal-code"
+        icon={<MapPin />}
+        placeholder="Your city or postal code"
+        className="max-w-72"
+      />
+    </Field>
+  );
+}
+
 /** Renders one concierge answer as an editable control. */
 export function AnswerField({ name, control, errors, idPrefix = "cg", compact }: { name: AnswerKey; control: Control<Answers>; errors: FieldErrors<Answers>; idPrefix?: string; compact?: boolean }) {
   const id = `${idPrefix}-${name}`;
   const viewerCurrency = useViewerCurrency();
   const mode = useWatch({ control, name: "mode" });
-  const zip = useWatch({ control, name: "zip" });
   const err = (errors[name] as { message?: string } | undefined)?.message;
 
   switch (name) {
@@ -149,30 +187,16 @@ export function AnswerField({ name, control, errors, idPrefix = "cg", compact }:
           />
         </GroupField>
       );
-    case "zip": {
-      const point = /^\d{5}$/.test(zip) ? resolveLocation(zip) : null;
-      const hint = point ? `Near ${point.label.replace(/^\d{5} · near /, "")}` : mode === "in_person" ? "Required for in-person lessons." : "Used to check distance for in-person lessons.";
+    case "zip":
       return (
-        <Field label={ANSWER_LABEL.zip} id={id} required={mode === "in_person"} optional={mode !== "in_person" && !compact} error={err} hint={isPostalCode(zip) && !point ? "We can't place this ZIP yet — distance won't be scored." : hint}>
-          <Controller
-            control={control}
-            name="zip"
-            render={({ field }) => (
-              <Input
-                id={id}
-                {...field}
-                onChange={(e) => field.onChange(e.target.value.replace(/\D/g, "").slice(0, POSTAL_MAX_LENGTH))}
-                inputMode="numeric"
-                autoComplete="postal-code"
-                icon={<MapPin />}
-                placeholder="e.g. 11201"
-                className="max-w-48"
-              />
-            )}
-          />
-        </Field>
+        <Controller
+          control={control}
+          name="zip"
+          render={({ field }) => (
+            <PlaceInput id={id} value={field.value} onChange={field.onChange} onBlur={field.onBlur} error={err} required={mode === "in_person"} optional={mode !== "in_person" && !compact} />
+          )}
+        />
       );
-    }
     case "minExperience":
       return (
         <Field label="Minimum experience" id={id} optional={!compact}>

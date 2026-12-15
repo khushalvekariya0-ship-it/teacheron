@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   BadgeCheck, BookOpenCheck, BriefcaseBusiness, FlaskConical, GraduationCap, HeartHandshake, ImageUp, MapPin, Monitor, Pencil,
-  Plus, ScrollText, ShieldCheck, Star, Target, Trash2, Users, Clock3,
+  Plus, ScrollText, Star, Target, Trash2, Users, Clock3,
 } from "lucide-react";
 import type { User, WeeklyWindow } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -382,7 +382,7 @@ export function ModesStep({ formId, defaults, onValid, bindValues }: StepProps<M
       <AnimatePresence initial={false}>
         {inPerson && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
-            <Field label="Service radius" required hint="How far you're willing to travel from your ZIP code for in-person lessons." error={errors.serviceRadiusMiles?.message} className="max-w-xs pt-1">
+            <Field label="Service radius" required hint="How far you're willing to travel from your postal code for in-person lessons." error={errors.serviceRadiusMiles?.message} className="max-w-xs pt-1">
               <Input type="number" inputMode="numeric" min={1} max={50} suffix={<span className="pr-1 text-sm">miles</span>} {...register("serviceRadiusMiles", { valueAsNumber: true })} />
             </Field>
           </motion.div>
@@ -393,7 +393,7 @@ export function ModesStep({ formId, defaults, onValid, bindValues }: StepProps<M
         <div className="text-sm">
           <p className="font-medium text-ink">Location privacy</p>
           <p className="mt-1 leading-relaxed text-muted">
-            Families see your city and an approximate distance, never your address. For in-person lessons, you agree on a meeting place in messages after a booking is confirmed — we recommend a public place for first sessions.
+            Families see your city and an approximate distance, never your address. For in-person lessons, the meeting place is written on the lesson page after booking, where only you and the family see it. We recommend a public place for first sessions.
           </p>
         </div>
       </div>
@@ -712,10 +712,9 @@ export function ProfileStep({
 /* ─── 9 · Verification documents ────────────────────────────────────────────── */
 
 const CHECKS = [
-  { icon: BadgeCheck, title: "Identity", body: "A government-issued photo ID matched to your account. Required before your first payout." },
+  { icon: BadgeCheck, title: "Identity", body: "A government-issued photo ID matched to your account. It puts the “ID verified” badge on your profile." },
   { icon: GraduationCap, title: "Education", body: "Diplomas or transcripts for the degrees you listed." },
   { icon: ScrollText, title: "Certification", body: "Teaching licenses and certificates, checked with the issuer." },
-  { icon: ShieldCheck, title: "Background", body: "A background screening with your consent, recommended for working with minors." },
 ];
 
 export function VerificationStep({ formId, defaults, onValid, bindValues }: StepProps<VerificationValues>) {

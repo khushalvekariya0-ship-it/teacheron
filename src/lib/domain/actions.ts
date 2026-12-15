@@ -6,7 +6,7 @@ import type {
   WeeklyWindow,
 } from "@/lib/types";
 import {
-  CREDITS_PER_APPLICATION, FREE_PLAN_ID, PAY_METHOD_LABEL, findPlan, packPrice, planPrice, studyPackAmount,
+  CREDITS_PER_APPLICATION, FREE_PLAN_ID, PAY_METHOD_LABEL, activePlanId, findPlan, packPrice, planPrice, studyPackAmount,
   type BookingPolicy, type CreditPack, type Plan, type PlatformCurrency,
 } from "@/lib/data/platform";
 import { asCurrency, budgetLimits, currencyForCountry, CURRENCIES, formatMoney, fromDollarSetting, isCurrency, rateProblem, trialPriceMax, type Currency } from "@/lib/money";
@@ -14,18 +14,20 @@ import { SITE } from "@/lib/site";
 import { applyBps, formatDate, formatDateTime, percentOf, sessionPrice } from "@/lib/format";
 import { BLOCKING_STATUSES, generateSlots, overlaps, weeklyStarts } from "@/lib/time";
 import { isFlagOn } from "@/lib/flags";
+import { APPEAL_REASON } from "@/lib/safety";
 import { inSection, notePath } from "@/lib/nav-sections";
 import { readContactSafety, rulesOf, type ContactSafety } from "@/lib/safety-settings";
 import { resolveLocation } from "@/lib/data/geo";
-import { askToRescheduleProblem, canTransition, cancellationRefund, endMs, freeSwitchCredit, freeSwitchProblem, lateToReschedule, MAX_WEEKLY_LESSONS, openRescheduleRequest, openTutorMove, seriesOf, startMs, STATUS_META, type Actor } from "@/lib/booking";
+import { askToRescheduleProblem, canSetMeetingPlace, canTransition, cancellationRefund, endMs, freeSwitchCredit, freeSwitchProblem, lateToReschedule, MAX_WEEKLY_LESSONS, MEETING_PLACE_MAX, meetingPlaceOf, openRescheduleRequest, openTutorMove, seriesOf, startMs, STATUS_META, type Actor } from "@/lib/booking";
 import { checkPasscode, parseRecordingLink, parseVideoLink, VIDEO_PROVIDER_LABEL } from "@/lib/video-link";
 import { actorFor, hasPermission } from "@/lib/permissions";
 import { STARTER_SUBJECTS, STARTER_SUBJECT_CATEGORIES, slugify, subjectName } from "@/lib/data/catalog";
-import { ALL_PERMISSIONS } from "@/lib/data/users";
+import { ADMIN_ONLY_PERMISSIONS, ALL_PERMISSIONS } from "@/lib/data/users";
 import { parseIntroVideo } from "@/lib/video";
 import { isPostalCode, postalError, postalLabel, postalRequired } from "@/lib/postal";
 import { isCountryCode } from "@/lib/location";
-import { DAY_MS, payoutBalances } from "@/lib/earnings";
+import { DAY_MS, payoutBalances, refundedCents } from "@/lib/earnings";
+import { agreedRateCents } from "@/lib/agreed-rate";
 import { setContactRules, blockedMessage, contactIn, contactRules, fileNameContact, maskMatches, NAME_RULE, numberPiece, redactedExcerpt, scanContact, scanSplitMessages, splitAcrossReplies, type ContactKind } from "./contact";
 import { ABUSE_MESSAGE, abusiveIn } from "./respect";
 import {
@@ -43,6 +45,11 @@ import {
 /** Drops keys whose value is undefined, so a partial update never erases existing fields. */
 function definedOnly<T extends object>(obj: T): Partial<T> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
+
+/** Drops keys sent as null: the person emptied that field (see CLEARABLE in src/lib/store). */
+function withoutNulls<T extends object>(obj: T): T {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== null)) as T;
 }
 
 const uid = (p: string) => `${p}_${globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
@@ -96,7 +103,9 @@ export interface VerifiedPayment {
 /** Payment-provider (Stripe / Razorpay) calls an action needs; the engine makes them before anything is saved (a failure saves nothing). */
 export type ProviderOp =
   | { kind: "capture"; paymentId: string; amount: number; currency: Currency; bookingId: string }
-  | { kind: "refund"; paymentId: string; amount: number; currency: Currency; paymentRowId: string };
+  | { kind: "refund"; paymentId: string; amount: number; currency: Currency; paymentRowId: string }
+  /** Let go of a card hold that won't be taken (the request was declined, cancelled or ran out). */
+  | { kind: "release"; paymentId: string; amount: number; currency: Currency; bookingId: string };
 
 export interface DomainEnv {
   /** Card and UPI charges can only be taken once a payment provider (Stripe or Razorpay) is connected. */
@@ -170,6 +179,8 @@ export interface DomainActions {
   removeLessonVideo(bookingId: string): Result<Booking>;
   /** The tutor (or staff) adds or removes ("") the recording link of an online lesson once it has started. */
   setLessonRecording(bookingId: string, link: string): Result<Booking>;
+  /** Where an in-person lesson happens: written by the tutor or the person who booked, seen only by them. */
+  setMeetingPlace(bookingId: string, place: string): Result<Booking>;
   /** `currency`: the lesson's (the tutor's); fixed-amount codes only work in their own currency. */
   validateCoupon(code: string, subtotalCents: number, currency?: Currency): Result<{ coupon: Coupon; discountCents: number }>;
   /** Adds Study Credits to the signed-in learner's wallet, paid by card or UPI. */
@@ -252,6 +263,8 @@ export interface DomainActions {
   markPayoutFailed(id: string, reason: string): Result;
   // admin
   reviewVerification(id: string, decision: Extract<VerificationStatus, "verified" | "rejected" | "under_review">, note?: string): Result;
+  /** Run by the scheduler: a check past its date loses its badge. */
+  expireVerification(id: string): Result;
   setUserStatus(userId: string, status: User["status"], reason: string): Result;
   setReportStatus(id: string, status: Report["status"]): Result;
   moderateReview(id: string, status: Review["status"]): Result;
@@ -317,7 +330,7 @@ export interface DomainActions {
   deleteTestimonial(id: string): Result;
   // background jobs
   /** Expires stale requests and auto-completes finished lessons (run by the scheduler). */
-  runScheduledJobs(): Result<number>;
+  runScheduledJobs(onlyBookingId?: string): Result<number>;
 }
 
 export type DomainState = Data & DomainActions;
@@ -328,7 +341,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
   const flag = (key: string) => isFlagOn(get().flags, key, get().sessionUserId);
   /** Commission for a tutor comes from their plan; Starter-plan tutors pay the admin-configurable default. */
   const commissionBps = (tutorId: string) => {
-    const plan = get().subscriptions[tutorId]?.plan ?? FREE_PLAN_ID;
+    const plan = activePlanId(get().subscriptions[tutorId]);
     return plan === FREE_PLAN_ID ? get().platformFeeBps : (findPlan(get().pricing, plan)?.commissionBps ?? get().platformFeeBps);
   };
   /** Dates in notifications are written in the recipient's time zone. */
@@ -338,6 +351,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     if (!userId) return;
     set((s) => ({ notifications: [{ ...n, id: uid("ntf"), userId, createdAt: nowIso(), read: false }, ...s.notifications] }));
   };
+  /** Who blocked whom between a tutor and a family, in any of their conversations (the blocker's id). */
+  const pairBlock = (tutorId: string, userId: string) => get().conversations.find((c) => c.tutorId === tutorId && c.userId === userId && c.blockedBy)?.blockedBy;
   const tutorUserId = (tutorId: string) => get().users.find((u) => u.tutorId === tutorId)?.id;
   /**
    * An in-app alert (never emailed) to the staff who look after a section, shown as a count on that item
@@ -374,7 +389,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const at = nowIso();
       const minutesLeft = Math.max(1, Math.round((start - now) / 60_000));
       patches.set(b.id, kind === "hour" ? { reminded1hAt: at, reminded24hAt: b.reminded24hAt ?? at } : { reminded24hAt: at });
-      const where = b.mode === "online" ? (b.videoLink && flag("outside_meeting_links") ? "Join from the lesson page" : "Join the TutorLink classroom from the lesson page") : b.locationNote ? `Meeting place: ${b.locationNote}` : "In person";
+      const where = b.mode === "online" ? (b.videoLink && flag("outside_meeting_links") ? "Join from the lesson page" : "Join the TutorLink classroom from the lesson page") : meetingPlaceOf(b) ? `Meeting place: ${meetingPlaceOf(b)}` : "In person. Add the meeting place on the lesson page";
       const tutorUser = tutorUserId(b.tutorId);
       for (const to of [b.bookerId, tutorUser].filter((x): x is string => !!x)) {
         const when = formatDateTime(b.startUtc, tzOf(to));
@@ -551,6 +566,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     if (user.parentalConsent?.status === "pending") return fail("A parent or guardian needs to approve your account before you can book.");
     const tutor = resolveTutor(get(), input.tutorId);
     if (!tutor || tutor.hidden) return fail("This tutor isn't available right now.");
+    const tutorAccount = get().users.find((u) => u.tutorId === tutor.id);
+    if (!tutorAccount || tutorAccount.status !== "active") return fail("This tutor isn't available right now.");
     if (user.role === "parent" && !input.childId) return fail("Choose which child this lesson is for.");
     if (input.childId && !get().children.some((c) => c.id === input.childId && c.parentId === user.id)) return fail("Choose one of your children.");
     if (!tutor.modes.includes(input.mode)) return fail(`This tutor doesn't teach ${input.mode === "online" ? "online" : "in person"}.`);
@@ -584,7 +601,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     // own trial price applies again once payments are on).
     // Everything about this lesson's money is in the tutor's currency.
     const currency = asCurrency(tutor.currency);
-    const priceCents = input.type === "trial" ? (env.paymentsEnabled ? tutor.trial.priceCents : 0) : sessionPrice(tutor.hourlyRateCents, input.durationMin);
+    const priceCents = input.type === "trial" ? (env.paymentsEnabled ? tutor.trial.priceCents : 0) : sessionPrice(agreedRateCents(get(), user.id, tutor, input.subject, input.childId) ?? tutor.hourlyRateCents, input.durationMin);
     let discountCents = 0;
     let couponId: string | null = null;
     if (input.couponCode) {
@@ -607,10 +624,19 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     const hold = !instant && weeks === 1;
     return ok({ tutor, currency, priceCents, discountCents, couponId, charge, charges, total, starts, instant, hold, payWith });
   };
+  /** Lets go of a lesson's card hold (made by the payment service after this is saved). Call before its payment row changes. */
+  const releaseHold = (b: Booking) => {
+    const held = b.paymentStatus === "authorized" ? onlineCharge(b.id) : undefined;
+    if (held?.providerPaymentId && held.status === "pending") env.providerOps?.push({ kind: "release", paymentId: held.providerPaymentId, amount: held.amountCents, currency: asCurrency(b.currency), bookingId: b.id });
+  };
+  /** What can still be given back on a lesson: what was really taken, less what was already refunded. */
+  const refundableCents = (b: Booking) =>
+    b.paymentStatus === "paid" || b.paymentStatus === "partially_refunded" ? Math.max(0, b.priceCents - b.discountCents - refundedCents(b.id, get().payments)) : 0;
   const refundToWallet = (bookingId: string, userId: string, cents: number, description: string) => {
     const b = get().bookings.find((x) => x.id === bookingId);
     if (cents > 0 && paidFromWallet(bookingId)) addWalletTx({ userId, deltaCents: cents, currency: asCurrency(b?.currency), kind: "refund", description, bookingId });
   };
+  const FORMER_MEMBER = "Former member";
   /** Why an account can't be deleted yet, or null. */
   const removalProblem = (u: User, self: boolean): string | null => {
     if (u.role === "admin" || u.role === "support") return self ? "Staff accounts are removed by another administrator." : "Remove this account's staff access first.";
@@ -618,6 +644,16 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       return self ? "Cancel or complete your upcoming lessons before deleting your account." : "This account has upcoming lessons. Cancel or complete them first.";
     if (get().disputes.some((d) => d.openedBy === u.id && !["resolved", "rejected"].includes(d.status)))
       return self ? "You have an open dispute. We can delete your account once it's resolved." : "This account has an open dispute. Resolve it first.";
+    const mine = new Set(get().bookings.filter((b) => b.bookerId === u.id || (!!u.tutorId && b.tutorId === u.tutorId)).map((b) => b.id));
+    if (get().disputes.some((d) => mine.has(d.bookingId) && !["resolved", "rejected"].includes(d.status)))
+      return self ? "One of your lessons has an open dispute. We can delete your account once it's resolved." : "One of this account's lessons has an open dispute. Resolve it first.";
+    if (u.tutorId) {
+      const owed = payoutBalances(u.tutorId, get().bookings, get().payments, get().payouts, Date.now(), get().policy).filter((x) => x.available + x.clearing > 0);
+      if (owed.length) {
+        const sum = owed.map((x) => formatMoney(x.available + x.clearing, x.currency)).join(" and ");
+        return self ? `TutorLink still owes you ${sum}. You can delete your account once it has been paid out.` : `This tutor is still owed ${sum}. Record the payout first.`;
+      }
+    }
     return null;
   };
   /** Removes personal data. Booking and payment records are kept for tax and dispute obligations. */
@@ -630,6 +666,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const { [u.id]: _draft, ...onboarding } = s.onboarding;
       void _fav; void _jobs; void _prefs; void _profile; void _draft;
       const removedReqIds = new Set(s.requirements.filter((q) => q.ownerId === u.id).map((q) => q.id));
+      const theirs = new Set(s.bookings.filter((b) => b.bookerId === u.id).map((b) => b.id));
       return {
         users: s.users.filter((x) => x.id !== u.id),
         favorites, savedJobs, notificationPrefs, studentProfiles, onboarding,
@@ -638,6 +675,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         requirements: s.requirements.filter((q) => !removedReqIds.has(q.id)),
         applications: s.applications.filter((a) => !removedReqIds.has(a.requirementId)),
         notifications: s.notifications.filter((n) => n.userId !== u.id),
+        // Their reviews stay for other families, without the name.
+        reviews: s.reviews.map((x) => (theirs.has(x.bookingId) && x.authorName !== FORMER_MEMBER ? { ...x, authorName: FORMER_MEMBER } : x)),
       };
     });
   const findReview = (id: string) => get().reviews.find((x) => x.id === id);
@@ -645,6 +684,31 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     set((s) => ({ reviews: s.reviews.some((x) => x.id === rev.id) ? s.reviews.map((x) => (x.id === rev.id ? rev : x)) : [rev, ...s.reviews] }));
   const patchTutor = (tutorId: string, patch: Partial<Tutor>) =>
     set((s) => ({ tutorOverrides: { ...s.tutorOverrides, [tutorId]: { ...s.tutorOverrides[tutorId], ...patch } } }));
+
+  /**
+   * A tutor's public profile keeps its own copy of the name, place and time zone. When the account's change, the
+   * profile follows: weekly teaching hours keep their clock times, now read in the new time zone (lessons already
+   * booked don't move).
+   */
+  const syncTutorRecord = (u: User, patch: Partial<Pick<User, "firstName" | "lastName" | "timezone" | "country" | "city" | "state" | "zip">>) => {
+    const t = u.tutorId ? resolveTutor(get(), u.tutorId) : undefined;
+    if (!t) return;
+    const next: Partial<Tutor> = definedOnly({ firstName: patch.firstName || undefined, lastName: patch.lastName || undefined, timezone: patch.timezone || undefined });
+    const country = patch.country ?? t.country ?? "US";
+    const moved = country !== (t.country ?? "US");
+    // An emptied city in Settings doesn't blank the profile's, which families search by.
+    const city = patch.city || (moved ? "" : t.city);
+    const state = patch.state ?? (moved ? "" : t.state);
+    const zip = patch.zip ?? (moved ? "" : t.zip);
+    if (city && (moved || city !== t.city || state !== t.state || zip !== t.zip)) {
+      const p = country === "US" ? (resolveLocation(zip) ?? resolveLocation(`${city}, ${state}`)) : null;
+      // Outside the US the server looks the city up afterwards (src/server/geocode.ts).
+      Object.assign(next, { country, city, state, zip }, country === "US" ? (p ? { lat: p.lat, lng: p.lng } : {}) : { lat: 0, lng: 0 });
+    }
+    if (Object.keys(next).length) patchTutor(t.id, next);
+    const renamed = (next.firstName && next.firstName !== t.firstName) || (next.lastName && next.lastName !== t.lastName);
+    if (renamed && t.verification.identity === "verified") audit("tutor.renamed_after_id_check", "tutor", t.id, { from: `${t.firstName} ${t.lastName}`, to: `${next.firstName ?? t.firstName} ${next.lastName ?? t.lastName}` });
+  };
 
   const slotConflict = (tutorId: string, startUtc: string, durationMin: number, ignoreId?: string): boolean => {
     const tutor = resolveTutor(get(), tutorId)!;
@@ -680,7 +744,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     const series = seriesOf(b);
     const next: Booking = {
       ...b, id: newId, startUtc: start, status: confirmed ? "confirmed" : "pending", rescheduledFromId: b.id, rescheduleCount: (b.rescheduleCount ?? 0) + 1, reviewId: undefined,
-      meetingUrl: b.mode === "online" ? `/classroom/${newId}` : undefined, recordingUrl: undefined, idempotencyKey: `${b.idempotencyKey}_r${b.history.length}`,
+      meetingUrl: b.mode === "online" ? `/classroom/${newId}` : undefined, recordingUrl: undefined, reminded24hAt: undefined, reminded1hAt: undefined, idempotencyKey: `${b.idempotencyKey}_r${b.history.length}`,
       history: [{
         at: nowIso(), by, from: null, to: confirmed ? "confirmed" : "pending", note: `Rescheduled from ${formatDateTime(b.startUtc, tzOf(by))}`,
         ...(series ? { series } : {}), ...(byTutorAlone ? { movedByTutor: true, previousStartUtc: b.startUtc } : {}),
@@ -777,6 +841,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (p) addPayment({ bookingId: id, userId: b.bookerId, kind: "booking", amountCents: paid, currency: bookingCurrency, status: p.captured ? "succeeded" : "pending", description: "Payment for your lesson (paid again)", method: p.method, provider: p.provider, providerPaymentId: p.paymentId, providerOrderId: p.orderId });
     }
     if (b.paymentStatus === "authorized" && (to === "cancelled_by_student" || to === "cancelled_by_tutor")) {
+      releaseHold(b);
       patch.paymentStatus = "refunded"; // authorization released, nothing was charged
       set((s) => ({ payments: s.payments.map((p) => (p.bookingId === id && p.status === "pending" ? { ...p, status: "refunded", description: `${p.description} — authorization released` } : p)) }));
       refundToWallet(id, b.bookerId, paid, "Request cancelled — credits returned");
@@ -804,6 +869,23 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     return ok({ ...b, ...patch } as Booking);
   };
 
+  /** Opens a dispute on a lesson: it waits for our team, and no money moves until they decide. */
+  const fileDispute = (user: User, b: Booking, reason: Dispute["reason"], details: string, evidence: Dispute["evidence"]): Result<Dispute> => {
+    if (get().disputes.some((d) => d.bookingId === b.id && !["resolved", "rejected"].includes(d.status))) return fail("There's already an open dispute for this lesson.");
+    const d: Dispute = { id: uid("dsp"), bookingId: b.id, openedBy: user.id, reason, details, evidence, status: "open", adminNotes: [], createdAt: nowIso(), updatedAt: nowIso() };
+    set((s) => ({ disputes: [d, ...s.disputes] }));
+    patchBooking(b.id, { status: "disputed", history: [...b.history, { at: nowIso(), by: user.id, from: b.status, to: "disputed", note: reason.replace(/_/g, " ") }] });
+    const noShow = reason === "tutor_no_show" && user.id === b.bookerId;
+    notify(user.id === b.bookerId ? tutorUserId(b.tutorId) : b.bookerId, {
+      type: "booking_cancelled",
+      title: noShow ? "The family says you didn't join this lesson" : "A dispute was opened",
+      body: noShow ? "Our team is checking. If you were there, write to us from the Contact page with what happened." : "Our team will review and contact you.",
+      href: `/dashboard/bookings/${b.id}`,
+    });
+    notifyStaff("disputes.manage", { title: noShow ? "Tutor no-show reported" : "New dispute", body: `${reason.replace(/_/g, " ")} · ${subjectName(b.subject)} lesson`, href: `/admin/disputes/${d.id}` });
+    return ok(d);
+  };
+
   const actions: DomainActions = {
     /* ─── Account ──────────────────────────────────────────── */
     updateMe(patch) {
@@ -813,7 +895,9 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (contactIn(patch.firstName, patch.lastName).found) return fail(NAME_RULE, "contact_blocked");
       const badPlace = placeProblem(patch, r.data);
       if (badPlace) return fail(badPlace);
-      set((s) => ({ users: s.users.map((u) => (u.id === r.data.id ? { ...u, ...definedOnly({ ...patch, zip: patch.zip?.trim() }) } : u)) }));
+      const clean = definedOnly({ ...patch, zip: patch.zip?.trim() });
+      set((s) => ({ users: s.users.map((u) => (u.id === r.data.id ? { ...u, ...clean } : u)) }));
+      syncTutorRecord(r.data, clean);
       return ok(undefined);
     },
     saveStudentProfile(patch, opts) {
@@ -821,10 +905,10 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!r.ok) return r;
       const user = r.data;
       const current = get().studentProfiles[user.id] ?? emptyStudentProfile(user.id);
-      const next: StudentProfile = { ...current, ...definedOnly(patch), userId: user.id };
+      const next: StudentProfile = withoutNulls({ ...current, ...definedOnly(patch), userId: user.id });
       // Students aged 13–17 signed up with a parent's consent; their age has to match that.
       const teen = !!user.parentalConsent;
-      if (patch.age !== undefined && (!Number.isInteger(patch.age) || (teen ? patch.age < 13 || patch.age > 17 : patch.age < 18 || patch.age > 99)))
+      if (patch.age != null && (!Number.isInteger(patch.age) || (teen ? patch.age < 13 || patch.age > 17 : patch.age < 18 || patch.age > 99)))
         return fail(teen ? "You signed up as 13–17, so your age must be between 13 and 17." : "Enter an age between 18 and 99.");
       if (patch.photoUrl && !/^data:image\/(jpeg|png|webp);base64,/.test(patch.photoUrl)) return fail("Upload a PNG, JPG or WebP photo.");
       if (patch.photoUrl && patch.photoUrl.length > 1_500_000) return fail("That photo is too large. Choose one under 1 MB.");
@@ -942,6 +1026,9 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         languages: ["English"], preferences: "", details: "", status: "draft",
         createdAt: nowIso(), ...existing, ...definedOnly(editable), updatedAt: nowIso(),
       } as Requirement;
+      if (req.minExperienceYears === null) delete req.minExperienceYears;
+      // A new place gets a new map position after publishing.
+      if (existing && (existing.city !== req.city || existing.state !== req.state || existing.country !== req.country)) req.lat = req.lng = undefined;
       // A job's budget stays in the currency it was first saved in.
       req.currency = existing?.currency ?? currencyOfUser(r.data);
       // Owner and status can't be changed through a draft save.
@@ -1112,7 +1199,6 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
           paymentStatus: charge === 0 ? "unpaid" : taken ? "paid" : "authorized",
           // Online lessons happen in the built-in classroom page.
           meetingUrl: input.mode === "online" ? `/classroom/${id}` : undefined,
-          locationNote: input.mode === "in_person" ? `Meeting place is agreed in messages. Tutor serves within ${tutor.serviceRadiusMiles} mi of ${tutor.city}.` : undefined,
           notes: input.notes ? maskContactInfo(input.notes).text : undefined,
           idempotencyKey: k === 0 ? input.idempotencyKey : `${input.idempotencyKey}_w${k + 1}`,
           history: [
@@ -1140,6 +1226,11 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       });
       set((s) => ({ bookings: [...created, ...s.bookings] }));
       const first = created[0];
+      // A trial with a tutor who applied to their job shows on that application.
+      if (input.type === "trial") {
+        const mine = new Set(get().requirements.filter((x) => x.ownerId === user.id).map((x) => x.id));
+        set((s) => ({ applications: s.applications.map((a) => (a.tutorId === tutor.id && mine.has(a.requirementId) && ["applied", "viewed", "shortlisted", "contacted"].includes(a.status) ? { ...a, status: "trial_requested", updatedAt: nowIso() } : a)) }));
+      }
       // An instant booking (and weekly lessons) take a held payment straight away, whole.
       if (paidOnline && !paidOnline.captured && (instant || weekly)) env.providerOps?.push({ kind: "capture", paymentId: paidOnline.paymentId, amount: total, currency, bookingId: first.id });
       get().startConversation(tutor.id, { childId: input.childId, subject: input.subject });
@@ -1173,6 +1264,14 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!actor) return fail("You don't have access to this booking.");
       if (to === "rescheduled") return fail("Use reschedule to pick a new time.");
       if (to === "disputed") return fail("Open a dispute from the booking page.");
+      // "My tutor didn't show" is a report: the money goes back once our team has checked who was in the class.
+      if (to === "no_show_tutor" && actor === "booker") {
+        const check = canTransition(b, to, actor, Date.now(), get().policy);
+        if (!check.ok) return fail(check.reason);
+        const said = note?.trim() ? `\n\n${note.trim()}` : "";
+        const d = fileDispute(r.data, b, "tutor_no_show", `The tutor didn't join this lesson (reported from the lesson page).${said}`, []);
+        return d.ok ? ok(get().bookings.find((x) => x.id === id)!) : d;
+      }
       return applyTransition(r.data, b, actor, to, note);
     },
     rescheduleBooking(id, newStartUtc) {
@@ -1398,6 +1497,24 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (actor === "admin") audit("booking.video_link_removed", "booking", b.id);
       return ok({ ...b, videoLink: undefined, videoPasscode: undefined });
     },
+    setMeetingPlace(bookingId, place) {
+      const r = requireUser();
+      if (!r.ok) return r;
+      const b = get().bookings.find((x) => x.id === bookingId);
+      const actor = b && actorFor(r.data, b);
+      if (!b || !actor) return fail("Booking not found.");
+      if (actor !== "booker" && actor !== "tutor") return fail("Only the student, parent or tutor can set the meeting place.");
+      if (b.mode !== "in_person") return fail("This lesson is online.");
+      if (!canSetMeetingPlace(b)) return fail("This lesson's meeting place can't be changed any more.");
+      const text = place.trim().replace(/\s+/g, " ").slice(0, MEETING_PLACE_MAX);
+      if (text.length < 3) return fail("Write where you'll meet.");
+      // An address is what this is for; a phone number, email or app name isn't.
+      if (scanContact(text, "chat").kinds.some((k) => k === "phone" || k === "email" || k === "social" || k === "link")) return fail("Write only the place. Phone numbers, email addresses and links can't be shared on TutorLink.");
+      patchBooking(b.id, { locationNote: text });
+      const other = actor === "booker" ? tutorUserId(b.tutorId) : b.bookerId;
+      if (text !== b.locationNote) notify(other, { type: "reminder", title: meetingPlaceOf(b) ? "The meeting place changed" : "Meeting place added", body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(other))}. See it on the lesson page.`, href: `/dashboard/bookings/${b.id}` });
+      return ok({ ...b, locationNote: text });
+    },
     setLessonRecording(bookingId, link) {
       const check = lessonVideoAccess(bookingId);
       if (!check.ok) return check;
@@ -1476,6 +1593,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (opts.childId && !get().children.some((c) => c.id === opts.childId && c.parentId === r.data.id)) return fail("Choose one of your children.");
       const existing = get().conversations.find((c) => c.tutorId === tutorId && c.userId === r.data.id && (c.childId ?? null) === (opts.childId ?? null));
       if (existing) return ok(existing);
+      const block = pairBlock(tutorId, r.data.id);
+      if (block) return fail(block === r.data.id ? "You blocked this tutor. Unblock them in Messages to write to them." : "You can't message this tutor.");
       const paused = pausedMessage(r.data);
       if (paused) return fail(paused);
       const conv: Conversation = {
@@ -1509,6 +1628,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (learner.parentalConsent?.status === "pending") return fail("This student's parent hasn't approved their account yet, so they can't receive messages.");
       const existing = get().conversations.find((c) => c.tutorId === tutorId && c.userId === target.userId && (c.childId ?? null) === (target.childId ?? null));
       if (existing) return ok(existing);
+      const block = pairBlock(tutorId, target.userId);
+      if (block) return fail(block === tutorId ? "You blocked this family. Unblock them in Messages to write to them." : "You can't message this family.");
       const paused = pausedMessage(r.data);
       if (paused) return fail(paused);
       const conv: Conversation = {
@@ -1612,7 +1733,12 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!self) return fail("You're not part of this conversation.");
       if (c.blockedBy && c.blockedBy !== self) return fail("Only the person who blocked can unblock.");
       const blocked = !c.blockedBy;
-      set((s) => ({ conversations: s.conversations.map((x) => (x.id === conversationId ? { ...x, blockedBy: blocked ? self : undefined } : x)) }));
+      // Blocking is about the person: it covers every conversation between these two (one per child).
+      set((s) => ({
+        conversations: s.conversations.map((x) =>
+          x.tutorId !== c.tutorId || x.userId !== c.userId || (x.blockedBy && x.blockedBy !== self) ? x : { ...x, blockedBy: blocked ? self : undefined },
+        ),
+      }));
       return ok(blocked);
     },
     report(input) {
@@ -1620,10 +1746,20 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!r.ok) return r;
       if (input.reason.trim().length < 3) return fail("Choose a reason.");
       if (input.details.length > 2000) return fail("Keep the details under 2,000 characters.");
-      const rep: Report = { ...input, id: uid("rpt"), reporterId: r.data.id, status: "open", createdAt: nowIso() };
+      // A reported message is kept with the report: only from a conversation the reporter is part of.
+      let message: Message | undefined;
+      if (input.targetType === "message") {
+        message = get().messages.find((m) => m.id === input.targetId);
+        const c = message && get().conversations.find((x) => x.id === message!.conversationId);
+        if (!message || !c || (c.userId !== r.data.id && (!r.data.tutorId || c.tutorId !== r.data.tutorId))) return fail("Message not found.");
+      }
+      const rep: Report = {
+        ...input, id: uid("rpt"), reporterId: r.data.id, status: "open", createdAt: nowIso(),
+        ...(message ? { conversationId: message.conversationId, senderId: message.senderId, quote: (message.body || message.attachment?.name || "").slice(0, 1000) } : {}),
+      };
       set((s) => ({
         reports: [rep, ...s.reports],
-        conversations: input.targetType === "message" ? s.conversations.map((c) => (s.messages.some((m) => m.id === input.targetId && m.conversationId === c.id) ? { ...c, reported: true } : c)) : s.conversations,
+        conversations: message ? s.conversations.map((c) => (c.id === message.conversationId ? { ...c, reported: true } : c)) : s.conversations,
       }));
       notifyStaff("reports.moderate", { title: "New report", body: `${input.reason.trim().slice(0, 100)} · about a ${input.targetType}`, href: `/admin/reports?id=${rep.id}` }, r.data.id);
       return ok(rep);
@@ -1641,6 +1777,14 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const b = get().bookings.find((x) => x.id === bookingId);
       if (!b) return fail("Booking not found.");
       if (b.status === "payment_failed") return ok(undefined);
+      // The lesson is already over or cancelled (the payment service took long to answer): its status stays.
+      if (!["pending", "confirmed", "in_progress"].includes(b.status)) {
+        if (!onlineCharge(b.id) || b.paymentStatus !== "paid") return ok(undefined);
+        patchBooking(b.id, { paymentStatus: "failed" });
+        set((s) => ({ payments: s.payments.map((p) => (p.bookingId === b.id && p.amountCents > 0 && !!p.provider ? { ...p, status: "failed", description: `${p.description} — not taken` } : p)) }));
+        notifyStaff("payments.refund", { title: "A lesson's payment couldn't be taken", body: `${subjectName(b.subject)} · ${reason}`, href: "/admin/payments" });
+        return ok(undefined);
+      }
       const tutor = resolveTutor(get(), b.tutorId);
       // Weekly lessons share one payment: every one of them waits for it (each can be paid again on its own).
       const charge = onlineCharge(b.id);
@@ -1724,7 +1868,6 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const r = requireUser();
       if (!r.ok) return r;
       const prefs = get().notificationPrefs[r.data.id] ?? DEFAULT_NOTIFICATION_PREFS;
-      if (channel === "sms" && value && !flag("sms_notifications")) return fail("Text message notifications aren't available yet.");
       set((s) => ({ notificationPrefs: { ...s.notificationPrefs, [r.data.id]: { ...prefs, [group]: { ...prefs[group], [channel]: value } } } }));
       return ok(undefined);
     },
@@ -1740,7 +1883,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const existing = input.id ? get().children.find((c) => c.id === input.id) : undefined;
       if (input.id && (!existing || existing.parentId !== r.data.id)) return fail("Child not found.");
       if (!existing && get().children.filter((c) => c.parentId === r.data.id).length >= 10) return fail("You can add up to 10 children.");
-      const child: Child = { ...existing, ...input, id: existing?.id ?? uid("chd"), parentId: r.data.id, firstName: input.firstName.trim() };
+      const child: Child = withoutNulls({ ...existing, ...input, id: existing?.id ?? uid("chd"), parentId: r.data.id, firstName: input.firstName.trim() });
       set((s) => ({ children: existing ? s.children.map((c) => (c.id === child.id ? child : c)) : [...s.children, child] }));
       return ok(child);
     },
@@ -1898,6 +2041,11 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
           : {}),
         ...(patch.certifications ? { certifications: keepVerified(patch.certifications.map((c) => ({ ...c, name: maskContactInfo(c.name).text, issuer: maskContactInfo(c.issuer).text })), current.certifications, (a, b) => a.name === b.name && a.issuer === b.issuer && a.year === b.year) } : {}),
       };
+      // A new currency: the trial price keeps its proportion to the hourly rate ($10 of $40 → ₹200 of ₹800).
+      if (before && nextCurrency !== asCurrency(before.currency) && before.trial.priceCents > 0 && before.hourlyRateCents > 0) {
+        const price = Math.round((before.trial.priceCents / before.hourlyRateCents) * (patch.hourlyRateCents ?? 0) / 100) * 100;
+        clean.trial = { ...before.trial, priceCents: Math.min(trialPriceMax(nextCurrency), price) };
+      }
       patchTutor(r.data.tutorId, clean);
       return ok(undefined);
     },
@@ -1946,7 +2094,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const r = requireUser(["tutor"]);
       if (!r.ok) return r;
       const prev = get().onboarding[r.data.id];
-      set((s) => ({ onboarding: { ...s.onboarding, [r.data.id]: { step: Math.max(step, prev?.step ?? 0), data: { ...prev?.data, ...data }, updatedAt: nowIso(), submittedAt: prev?.submittedAt } } }));
+      set((s) => ({ onboarding: { ...s.onboarding, [r.data.id]: { step: Math.max(step, prev?.step ?? 0), data: withoutNulls({ ...prev?.data, ...data }), updatedAt: nowIso(), submittedAt: prev?.submittedAt } } }));
       return ok(undefined);
     },
     submitOnboarding() {
@@ -1992,7 +2140,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         education: (Array.isArray(d.education) ? (d.education as unknown as Tutor["education"]) : []).slice(0, 6).map((e) => ({ degree: maskContactInfo(str(e.degree, 80)).text, field: maskContactInfo(str(e.field, 80)).text, institution: maskContactInfo(str(e.institution, 120)).text, year: Number(e.year) || 0, verified: false })),
         certifications: (Array.isArray(d.certifications) ? (d.certifications as unknown as Tutor["certifications"]) : []).slice(0, 6).map((c) => ({ name: maskContactInfo(str(c.name, 120)).text, issuer: maskContactInfo(str(c.issuer, 120)).text, year: Number(c.year) || 0, verified: false })),
         languages: strs(d.languages).length ? strs(d.languages) : ["English"],
-        verification: { identity: d.idDocument ? "submitted" : "not_started", education: "not_started", certification: "not_started", background: "not_started" },
+        verification: { identity: d.idDocument ? "submitted" : "not_started", education: "not_started", certification: "not_started" },
         rating: null, reviewCount: 0, lessonsCompleted: 0, responseTimeHours: null,
         availability: (Array.isArray(d.availability) ? (d.availability as unknown as WeeklyWindow[]) : []).filter((w) => w && [0, 1, 2, 3, 4, 5, 6].includes(w.day) && /^\d\d:\d\d$/.test(w.start) && /^\d\d:\d\d$/.test(w.end) && w.start < w.end),
         exceptions: [], featured: false, joinedAt: nowIso(), tone: 2,
@@ -2023,10 +2171,14 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (documents.some((d) => !/\.(pdf|png|jpe?g|heic)$/i.test(d.name))) return fail("Upload PDF or image files only.");
       const tutorId = r.data.tutorId;
       const t = resolveTutor(get(), tutorId)!;
-      if (["submitted", "under_review", "verified"].includes(t.verification[kind])) return fail("This check is already in progress or complete.");
+      const open = get().verificationRequests.some((x) => x.tutorId === tutorId && x.kind === kind && (x.status === "submitted" || x.status === "under_review"));
+      // A degree or certificate added after the check was approved can be sent for review; the badge stays meanwhile.
+      const entries = kind === "education" ? t.education : kind === "certification" ? t.certifications : [];
+      const more = t.verification[kind] === "verified" && entries.some((e) => !e.verified);
+      if (open || (["submitted", "under_review", "verified"].includes(t.verification[kind]) && !more)) return fail("This check is already in progress or complete.");
       const req: VerificationRequest = { id: uid("vr"), tutorId, kind, status: "submitted", documents, submittedAt: nowIso() };
       set((s) => ({ verificationRequests: [req, ...s.verificationRequests] }));
-      patchTutor(tutorId, { verification: { ...t.verification, [kind]: "submitted" } });
+      if (!more) patchTutor(tutorId, { verification: { ...t.verification, [kind]: "submitted" } });
       notifyStaff("tutors.verify", { title: `New ${kind} check`, body: `${t.firstName} ${t.lastName.charAt(0)}. sent ${documents.length} document${documents.length === 1 ? "" : "s"}.`, href: `/admin/verification?id=${req.id}` });
       return ok(req);
     },
@@ -2164,17 +2316,12 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!b) return fail("Booking not found.");
       const actor = actorFor(r.data, b);
       if (actor !== "booker" && actor !== "tutor") return fail("Only the people in this lesson can open a dispute.");
-      if (get().disputes.some((d) => d.bookingId === bookingId && !["resolved", "rejected"].includes(d.status))) return fail("There's already an open dispute for this lesson.");
+      if (b.status === "no_show_tutor" && get().disputes.some((d) => d.bookingId === bookingId && d.resolution)) return fail("Our team has already checked this report. Write to us from the Contact page if something was missed.");
       if (details.trim().length < 30) return fail("Describe what happened in at least 30 characters.");
       if (details.trim().length > 4000) return fail("Keep the description under 4,000 characters.");
       const check = canTransition(b, "disputed", actor, Date.now(), get().policy);
       if (!check.ok) return fail(check.reason);
-      const d: Dispute = { id: uid("dsp"), bookingId, openedBy: r.data.id, reason, details: details.trim(), evidence, status: "open", adminNotes: [], createdAt: nowIso(), updatedAt: nowIso() };
-      set((s) => ({ disputes: [d, ...s.disputes] }));
-      patchBooking(bookingId, { status: "disputed", history: [...b.history, { at: nowIso(), by: r.data.id, from: b.status, to: "disputed", note: reason.replace(/_/g, " ") }] });
-      notify(actor === "booker" ? tutorUserId(b.tutorId) : b.bookerId, { type: "booking_cancelled", title: "A dispute was opened", body: "Our team will review and contact you.", href: `/dashboard/bookings/${bookingId}` });
-      notifyStaff("disputes.manage", { title: "New dispute", body: `${reason.replace(/_/g, " ")} · ${subjectName(b.subject)} lesson`, href: `/admin/disputes/${d.id}` });
-      return ok(d);
+      return fileDispute(r.data, b, reason, details.trim(), evidence);
     },
     addDisputeNote(id, body) {
       const r = requireStaff(["admin", "support"], "disputes.manage", "You don't have permission to manage disputes.");
@@ -2202,16 +2349,25 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const d = get().disputes.find((x) => x.id === id);
       if (!d || ["resolved", "rejected"].includes(d.status)) return fail("This dispute is already closed.");
       const b = get().bookings.find((x) => x.id === d.bookingId)!;
-      const paid = b.priceCents - b.discountCents;
+      const left = refundableCents(b);
       if (outcome !== "no_refund" && outcome !== "credit" && !hasPermission(r.data, "payments.refund")) return fail("Refunds require the payments.refund permission.");
       const disputeCurrency = asCurrency(b.currency);
-      if (!Number.isInteger(amountCents) || amountCents < 0 || (outcome !== "credit" && amountCents > paid)) return fail(`Refund must be between ${formatMoney(0, disputeCurrency)} and ${formatMoney(paid, disputeCurrency)}.`);
+      const noShowCredit = fromDollarSetting(get().policy.tutorNoShowCreditCents, disputeCurrency);
+      const max = outcome === "credit" ? Math.max(b.priceCents - b.discountCents, noShowCredit) : left;
+      if (!Number.isInteger(amountCents) || amountCents < 0 || (outcome !== "full_refund" && amountCents > max)) return fail(`${outcome === "credit" ? "Credit" : "Refund"} must be between ${formatMoney(0, disputeCurrency)} and ${formatMoney(max, disputeCurrency)}${outcome === "partial_refund" && left < b.priceCents - b.discountCents ? " (the rest was already refunded)" : ""}.`);
+      if (outcome === "partial_refund" && amountCents === 0) return fail("Enter the amount to refund.");
       if (note.trim().length < 10) return fail("Explain the decision (10+ characters).");
-      const amount = outcome === "full_refund" ? paid : amountCents;
+      const amount = outcome === "full_refund" ? left : amountCents;
+      // The family's "my tutor didn't show" report, found to be right.
+      const noShowConfirmed = outcome === "full_refund" && d.reason === "tutor_no_show" && d.openedBy === b.bookerId;
       set((s) => ({ disputes: s.disputes.map((x) => (x.id === id ? { ...x, status: outcome === "no_refund" ? "rejected" : "resolved", resolution: { outcome, amountCents: amount, note: note.trim() }, updatedAt: nowIso() } : x)) }));
       if (b.status === "disputed") {
-        const to: BookingStatus = outcome === "full_refund" || outcome === "partial_refund" ? "refunded" : "completed";
-        patchBooking(b.id, { status: to, paymentStatus: outcome === "full_refund" ? "refunded" : outcome === "partial_refund" ? "partially_refunded" : b.paymentStatus, history: [...b.history, { at: nowIso(), by: r.data.id, from: "disputed", to, note: `Dispute ${outcome.replace("_", " ")}` }] });
+        // Part of the money back: the lesson still counts, and the tutor is owed the rest. A report that isn't
+        // upheld puts a no-show back as it was.
+        const before = [...b.history].reverse().find((e) => e.to === "disputed")?.from;
+        const to: BookingStatus = noShowConfirmed ? "no_show_tutor" : outcome === "full_refund" ? "refunded" : outcome === "no_refund" && (before === "no_show_student" || before === "no_show_tutor") ? before : "completed";
+        const paymentStatus = amount > 0 && outcome !== "credit" ? (amount >= left ? ("refunded" as const) : ("partially_refunded" as const)) : b.paymentStatus;
+        patchBooking(b.id, { status: to, paymentStatus, history: [...b.history, { at: nowIso(), by: r.data.id, from: "disputed", to, note: `Dispute ${outcome.replace("_", " ")}` }] });
       }
       if ((outcome === "full_refund" || outcome === "partial_refund") && amount > 0) {
         const description = `Dispute refund (${outcome.replace("_", " ")})`;
@@ -2221,6 +2377,10 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         }
       }
       if (outcome === "credit" && amount > 0) addWalletTx({ userId: b.bookerId, deltaCents: amount, currency: disputeCurrency, kind: "credit", description: "Platform credit — dispute decision", bookingId: b.id });
+      if (noShowConfirmed && noShowCredit > 0) {
+        addWalletTx({ userId: b.bookerId, deltaCents: noShowCredit, currency: disputeCurrency, kind: "credit", description: "Platform credit — tutor didn't show", bookingId: b.id });
+        notify(b.bookerId, { type: "refund", title: "We're sorry your tutor didn't show", body: `${formatMoney(noShowCredit, disputeCurrency)} platform credit has been added to your account.`, href: `/dashboard/bookings/${b.id}` });
+      }
       audit("dispute.resolve", "dispute", id, { outcome, amountCents: amount });
       notify(b.bookerId, { type: "refund", title: "Dispute resolved", body: outcome === "no_refund" ? "No refund was issued. See details in your booking." : outcome === "credit" ? `${formatMoney(amount, disputeCurrency)} platform credit added to your Study Credits.` : `${formatMoney(amount, disputeCurrency)} refund issued.`, href: `/dashboard/bookings/${b.id}` });
       notify(tutorUserId(b.tutorId), { type: "booking_cancelled", title: "Dispute resolved", body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(tutorUserId(b.tutorId)))}`, href: `/dashboard/bookings/${b.id}` });
@@ -2234,13 +2394,34 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const vr = get().verificationRequests.find((x) => x.id === id);
       if (!vr) return fail("Request not found.");
       if (decision === "rejected" && (!note || note.trim().length < 10)) return fail("Explain why the documents were rejected so the tutor can fix it.");
-      const t = resolveTutor(get(), vr.tutorId)!;
+      const t = resolveTutor(get(), vr.tutorId);
+      if (!t) return fail("This tutor no longer exists.");
+      const withdraw = vr.status === "verified" && decision === "rejected";
+      if (!["submitted", "under_review"].includes(vr.status) && !withdraw) return fail("This request is already decided.");
       set((s) => ({
-        verificationRequests: s.verificationRequests.map((x) => (x.id === id ? { ...x, status: decision, reviewedBy: r.data.id, reviewedAt: nowIso(), note, ...(decision === "verified" ? { expiresAt: new Date(Date.now() + 730 * 86_400_000).toISOString() } : {}) } : x)),
+        verificationRequests: s.verificationRequests.map((x) => (x.id === id ? { ...x, status: decision, reviewedBy: r.data.id, reviewedAt: nowIso(), note, ...(withdraw ? { expiresAt: undefined } : {}), ...(decision === "verified" ? { expiresAt: new Date(Date.now() + 730 * 86_400_000).toISOString() } : {}) } : x)),
       }));
-      patchTutor(vr.tutorId, { verification: { ...t.verification, [vr.kind]: decision } });
-      audit(`verification.${decision === "verified" ? "approve" : decision === "rejected" ? "reject" : "start_review"}`, "verification", id, { kind: vr.kind, tutor: vr.tutorId });
-      notify(tutorUserId(vr.tutorId), { type: "verification", title: `${vr.kind[0].toUpperCase()}${vr.kind.slice(1)} verification ${decision.replace("_", " ")}`, body: note ?? "", href: "/dashboard/verification" });
+      // Extra documents for a check that's already verified: a "no" to them doesn't take the badge away.
+      const extra = t.verification[vr.kind] === "verified" && !withdraw;
+      const marked = <T extends { verified: boolean }>(list: T[]) => (decision === "verified" ? list.map((x) => ({ ...x, verified: true })) : withdraw ? list.map((x) => ({ ...x, verified: false })) : list);
+      patchTutor(vr.tutorId, {
+        ...(extra && decision !== "verified" ? {} : { verification: { ...t.verification, [vr.kind]: decision } }),
+        // The degrees or certificates on the profile were compared with the documents: they carry the result.
+        ...(vr.kind === "education" ? { education: marked(t.education) } : vr.kind === "certification" ? { certifications: marked(t.certifications) } : {}),
+      });
+      audit(`verification.${decision === "verified" ? "approve" : withdraw ? "withdraw" : decision === "rejected" ? "reject" : "start_review"}`, "verification", id, { kind: vr.kind, tutor: vr.tutorId, ...(note ? { reason: note } : {}) });
+      notify(tutorUserId(vr.tutorId), { type: "verification", title: `${vr.kind[0].toUpperCase()}${vr.kind.slice(1)} verification ${withdraw ? "withdrawn" : decision.replace("_", " ")}`, body: note ?? "", href: "/dashboard/verification" });
+      return ok(undefined);
+    },
+    expireVerification(id) {
+      const vr = get().verificationRequests.find((x) => x.id === id);
+      const t = vr && resolveTutor(get(), vr.tutorId);
+      if (!vr || vr.status !== "verified" || !vr.expiresAt || new Date(vr.expiresAt).getTime() > Date.now()) return ok(undefined);
+      set((s) => ({ verificationRequests: s.verificationRequests.map((x) => (x.id === id ? { ...x, status: "expired" } : x)) }));
+      // A newer approval of the same check keeps the badge.
+      if (!t || t.verification[vr.kind] !== "verified" || get().verificationRequests.some((x) => x.tutorId === vr.tutorId && x.kind === vr.kind && x.status === "verified")) return ok(undefined);
+      patchTutor(vr.tutorId, { verification: { ...t.verification, [vr.kind]: "expired" } });
+      notify(tutorUserId(vr.tutorId), { type: "verification", title: `Your ${vr.kind} check has expired`, body: "Send current documents to get the badge back.", href: "/dashboard/verification" });
       return ok(undefined);
     },
     setUserStatus(userId, status, reason) {
@@ -2260,6 +2441,14 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!r.ok) return r;
       const before = get().reports.find((x) => x.id === id);
       if (!before) return fail("Report not found.");
+      // Accepting an appeal gives the account back; that needs the permission to change accounts.
+      const account = before.reason === APPEAL_REASON && status === "actioned" ? get().users.find((u) => u.id === before.targetId) : undefined;
+      if (account?.status === "suspended") {
+        if (!hasPermission(r.data, "users.write")) return fail("Reactivating an account needs the users.write permission. Ask an administrator to decide this appeal.");
+        if ((account.role === "admin" || account.role === "support") && r.data.role !== "admin") return fail("Only an administrator can change a staff account.");
+        set((s) => ({ users: s.users.map((u) => (u.id === account.id ? { ...u, status: "active" as const } : u)) }));
+        audit("user.reactivate", "user", account.id, { reason: `Appeal accepted (report ${id})` });
+      }
       set((s) => ({ reports: s.reports.map((x) => (x.id === id ? { ...x, status } : x)) }));
       audit("report.status", "report", id, { status });
       // The person who reported hears the outcome, never details about the other person. Reports by the system,
@@ -2711,6 +2900,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (role !== "none" && target.tutorId) return fail("This account has a tutor profile. Staff need a separate account.");
       if (role !== "none" && target.status !== "active") return fail("Reactivate the account before giving it staff access.");
       const perms = role === "none" ? [] : [...new Set(permissions)].filter((p): p is Permission => ALL_PERMISSIONS.includes(p));
+      const adminOnly = role === "support" ? perms.filter((p) => ADMIN_ONLY_PERMISSIONS.includes(p)) : [];
+      if (adminOnly.length) return fail(`Only administrators can have ${adminOnly.join(", ")}.`);
       if (role !== "none" && !perms.length) return fail("Choose at least one permission.");
       // Never leave the platform without an administrator who can manage staff.
       const managers = get().users.filter((u) => u.role === "admin" && u.status === "active" && u.permissions?.includes("users.write"));
@@ -2739,6 +2930,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const badPlace = placeProblem(clean, target);
       if (badPlace) return fail(badPlace);
       set((s) => ({ users: s.users.map((u) => (u.id === userId ? { ...u, ...clean } : u)) }));
+      syncTutorRecord(target, clean);
       audit("user.update", "user", userId, { fields: Object.keys(clean).join(",") });
       return ok(undefined);
     },
@@ -2904,6 +3096,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const reminders = sendLessonReminders(now);
       if (!expired.length && !completed.length) return ok(reminders);
       const at = nowIso();
+      for (const b of expired) releaseHold(b);
       const expiredIds = new Set(expired.map((b) => b.id));
       const completedIds = new Set(completed.map((b) => b.id));
       set((s) => ({

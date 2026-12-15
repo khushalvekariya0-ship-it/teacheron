@@ -95,7 +95,10 @@ export function KeywordField({ value, onCommit, compact }: { value: string | und
   );
 }
 
-export function LocationField({ value, onCommit }: { value: string | undefined; onCommit: (loc: string | undefined) => void }) {
+/** A place still being looked up, so a button next to the filters can wait for it. */
+export type PendingPlace = React.RefObject<Promise<void> | null>;
+
+export function LocationField({ value, onCommit, pendingRef }: { value: string | undefined; onCommit: (loc: string | undefined) => void; pendingRef?: PendingPlace }) {
   const [text, setText] = React.useState(locationLabel(value));
   const [prev, setPrev] = React.useState(value);
   const [error, setError] = React.useState<string | undefined>();
@@ -129,6 +132,16 @@ export function LocationField({ value, onCommit }: { value: string | undefined; 
     else setError(looksPostal(v, country) ? `We couldn't find this ${codeText}. Try your city name, or choose Online.` : "We couldn't find that place. Try a city name, e.g. “Ahmedabad” or “London”.");
   };
 
+  const start = () => {
+    const p = commit();
+    if (pendingRef) {
+      pendingRef.current = p;
+      void p.finally(() => {
+        if (pendingRef.current === p) pendingRef.current = null;
+      });
+    }
+  };
+
   return (
     <Field label={`${code} or city`} error={error} hint={looking ? "Finding that place…" : !error && resolved ? `Searching near ${resolved.label}` : !error ? "Used for in-person lessons and distance." : undefined}>
       <Input
@@ -141,11 +154,11 @@ export function LocationField({ value, onCommit }: { value: string | undefined; 
           setText(e.target.value);
           if (error) setError(undefined);
         }}
-        onBlur={() => void commit()}
+        onBlur={start}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            void commit();
+            start();
           }
         }}
       />
@@ -275,11 +288,13 @@ export function FilterPanel({
   onChange,
   className,
   defaultOpen = ["subject", "location", "price"],
+  pendingRef,
 }: {
   value: TutorSearch;
   onChange: (next: TutorSearch) => void;
   className?: string;
   defaultOpen?: FilterGroupKey[];
+  pendingRef?: PendingPlace;
 }) {
   const set = (patch: Patch) => onChange(applyPatch(value, patch));
   // Main subjects here; their topics are searched in "Specialty" (there are thousands).
@@ -341,7 +356,7 @@ export function FilterPanel({
                 ]}
               />
             </div>
-            <LocationField value={value.location} onCommit={(location) => set(location ? { location } : { location: undefined, radius: undefined })} />
+            <LocationField pendingRef={pendingRef} value={value.location} onCommit={(location) => set(location ? { location } : { location: undefined, radius: undefined })} />
             <Field label="Distance" hint={value.location ? (value.mode === "in_person" ? "Only in-person tutors within this distance." : "Online tutors are always included.") : "Add your city or postal code to filter by distance."}>
               <Select
                 value={value.radius ? String(value.radius) : ""}

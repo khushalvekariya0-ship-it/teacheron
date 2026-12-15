@@ -191,9 +191,14 @@ async function cookieStore() {
   return cookies();
 }
 
+/** Names the social sign-in this browser started (10 minutes). */
+const FLOW_COOKIE = "tl_flow";
+/** Cookies go over https only, except on a site run on http://localhost. On Vercel always, even if the address setting is missing. */
+const secureCookies = () => env.siteUrl.startsWith("https://") || !!process.env.VERCEL;
+
 async function setSessionCookie(value: string | null) {
   const store = await cookieStore();
-  const secure = env.siteUrl.startsWith("https://");
+  const secure = secureCookies();
   if (!value) store.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 0 });
   else store.set(SESSION_COOKIE, value, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: SESSION_DAYS * 86400 });
 }
@@ -397,6 +402,26 @@ async function removeAccount(userId: string) {
   });
 }
 
+/**
+ * Someone signs up with an address whose earlier sign-up was never confirmed: the old one is removed with its
+ * password, codes and answers, so only the newest sign-up can be confirmed. An account that was ever used stays.
+ */
+export async function removeUnconfirmedAccount(email: string): Promise<boolean> {
+  const d = await db();
+  const lower = email.trim().toLowerCase();
+  const acc = await d.findOne("auth_accounts", { email: lower }, { projection: { user_id: 1, email_confirmed_at: 1 } });
+  if (!acc || acc.email_confirmed_at) return false;
+  const user = await d.findOne("users", { id: String(acc.user_id) }, { projection: { last_login_at: 1, email_verified: 1, status: 1, role: 1 } });
+  if (user && (user.last_login_at || user.email_verified || user.status === "suspended" || user.role === "admin" || user.role === "support")) return false;
+  await removeAccount(String(acc.user_id));
+  return true;
+}
+
+/** Signs an account out on every browser and device (a suspended account, for example). */
+export async function endAllSessions(userId: string): Promise<void> {
+  await (await db()).deleteMany("auth_sessions", { user_id: userId });
+}
+
 /* ─── The request client: this browser's sign-in ────────────────────────────── */
 
 export function authForRequestClient() {
@@ -498,7 +523,18 @@ export function authForRequestClient() {
       if (!state) return { data: none, error: err("bad_oauth_state", "OAuth state missing", 400) };
       const d = await db();
       const flow = await d.findOneAndDelete<{ provider: Provider; verifier: string; redirect_to: string; link_user_id: string | null; origin: string; expires_at: string }>("auth_flows", { _id: state });
+      const store = await cookieStore();
+      const startedHere = store.get(FLOW_COOKIE)?.value === state;
+      store.delete({ name: FLOW_COOKIE, path: "/auth/callback" });
       if (!flow || flow.expires_at <= nowIso()) return { data: none, error: err("flow_state_expired", "OAuth state has expired", 400) };
+      // Only the browser that started a sign-in can finish it: a link to someone else's sign-in is refused.
+      if (!startedHere) return { data: none, error: err("flow_other_browser", "This sign-in was started in another browser", 400) };
+      if (flow.link_user_id) {
+        // Connecting a sign-in: still the same account. Apple answers with a post from its own site, which
+        // doesn't carry the sign-in cookie, so there the check above is the one that counts.
+        const s = await requestSession();
+        if (s ? s.user_id !== flow.link_user_id : flow.provider !== "apple") return { data: none, error: err("flow_other_account", "Signed in to a different account", 400) };
+      }
       let profile: ProviderProfile;
       try {
         profile = await fetchProfile(flow.provider, code, flow.verifier, flow.origin, appleUser);
@@ -571,6 +607,9 @@ async function startFlow(provider: Provider, redirectTo: string, linkUserId: str
   await (await db()).insertOne("auth_flows", {
     _id: state, provider, verifier, redirect_to: redirectTo, link_user_id: linkUserId, origin, created_at: nowIso(), expires_at: expires.toISOString(), expires_at_date: expires,
   });
+  // Apple posts its answer from its own site, which only a SameSite=None cookie (https) comes along with.
+  const secure = secureCookies();
+  (await cookieStore()).set(FLOW_COOKIE, state, { httpOnly: true, sameSite: provider === "apple" && secure ? "none" : "lax", secure, path: "/auth/callback", maxAge: 600 });
   return { data: { url: authorizeUrl(provider, origin, state, challenge) }, error: null };
 }
 

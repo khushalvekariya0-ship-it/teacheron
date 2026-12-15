@@ -21,6 +21,7 @@ import { AboutSection, ExperienceSection, SubjectsSection } from "./ProfileSecti
 import { AvailabilitySection } from "./AvailabilitySection";
 import { ReviewsSection } from "./ReviewsSection";
 import { TrustSection } from "./TrustSection";
+import { useAgreedTutor } from "./useAgreedTutor";
 import { BookingPanel, MobileBookingBar, type BookingSelection } from "./BookingPanel";
 
 /**
@@ -98,27 +99,29 @@ function TutorNotFound() {
   );
 }
 
-function Profile({ tutor }: { tutor: Tutor }) {
+function Profile({ tutor: profile }: { tutor: Tutor }) {
   const hydrated = useHydrated();
   const me = useSession();
   // Study Credits in the tutor's currency (only those can pay this tutor).
-  const balance = useWalletBalance(tutor.currency);
+  const balance = useWalletBalance(profile.currency);
   const bookings = useApp((s) => s.bookings);
   const allChildren = useApp((s) => s.children);
   const createBooking = useApp((s) => s.createBooking);
   const instantFlag = useFlag("instant_booking");
   const trialFlag = useFlag("trial_lessons");
   const onlineFlag = useFlag("online_lessons");
-  const instant = !tutor.rules.requiresApproval && instantFlag;
-  const trialOffered = tutor.trial.enabled && trialFlag;
+  const instant = !profile.rules.requiresApproval && instantFlag;
+  const trialOffered = profile.trial.enabled && trialFlag;
 
   // What the learner has picked in the booking panel: lesson type, length, subject and start time.
   const [selection, setSelection] = React.useState<BookingSelection>(() => ({
-    type: tutor.trial.enabled ? "trial" : "regular",
-    duration: tutor.rules.sessionLengths[0] ?? 60,
-    subject: tutor.subjects[0] ?? "",
+    type: profile.trial.enabled ? "trial" : "regular",
+    duration: profile.rules.sessionLengths[0] ?? 60,
+    subject: profile.subjects[0] ?? "",
     startUtc: null,
   }));
+  // A tutor hired from a job is paid the rate agreed there.
+  const tutor = useAgreedTutor(profile, selection.subject);
   const select = React.useCallback((patch: Partial<BookingSelection>) => setSelection((s) => ({ ...s, ...patch })), []);
 
   const isLearner = me?.role === "student" || me?.role === "parent";
@@ -234,7 +237,7 @@ function Profile({ tutor }: { tutor: Tutor }) {
         </div>
       </div>
 
-      <MobileBookingBar tutor={tutor} type={type} total={total} hasTime={!!selection.startUtc} onPickTime={scrollToCalendar} onCheckout={oneTap ? quickBook : openCheckout} />
+      <MobileBookingBar tutor={tutor} type={type} total={total} hasTime={!!selection.startUtc} oneTap={oneTap} booking={booking} onPickTime={scrollToCalendar} onCheckout={oneTap ? quickBook : openCheckout} />
       <BookingFlow tutor={tutor} open={flowOpen} onOpenChange={setFlowOpen} request={request} />
       <BookingSuccessSheet tutor={tutor} booking={booked} onClose={() => setBooked(null)} />
       <React.Suspense fallback={null}>

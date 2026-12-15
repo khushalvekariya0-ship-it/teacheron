@@ -42,7 +42,6 @@ const KIND_OPTIONS: { value: "all" | VerificationKind; label: string }[] = [
   { value: "identity", label: "Identity" },
   { value: "education", label: "Education" },
   { value: "certification", label: "Teaching certification" },
-  { value: "background", label: "Background screening" },
 ];
 
 const isOpen = (s: VerificationStatus) => s === "submitted" || s === "under_review";
@@ -141,7 +140,7 @@ function VerificationInner() {
     <>
       <PageHeader
         title="Verification"
-        description={`Review identity, education, certification and background documents. Oldest first; requests waiting over ${REVIEW_TARGET_HOURS} hours are flagged.`}
+        description={`Review identity, education and certification documents. Oldest first; requests waiting over ${REVIEW_TARGET_HOURS} hours are flagged.`}
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -266,7 +265,7 @@ function ClaimList({ tutor, kind }: { tutor: Tutor; kind: VerificationKind }) {
       />
     );
   }
-  return <p className="text-[13px] leading-relaxed text-muted">Background screening runs with the tutor&apos;s signed consent through the screening provider in production. Confirm the consent form is complete and signed before approving.</p>;
+  return null;
 }
 
 function ReviewDetail({ request }: { request: VerificationRequest }) {
@@ -286,9 +285,9 @@ function ReviewDetail({ request }: { request: VerificationRequest }) {
       const action = e.action.split(".")[1];
       items.push({
         key: e.id,
-        title: action === "approve" ? "Approved" : action === "reject" ? "Rejected" : action === "start_review" ? "Review started" : e.action,
+        title: action === "approve" ? "Approved" : action === "reject" ? "Rejected" : action === "withdraw" ? "Verification withdrawn" : action === "start_review" ? "Review started" : e.action,
         meta: `${dir.name(e.actorId)} · ${formatDateTime(e.createdAt, tz)}`,
-        tone: action === "approve" ? "success" : action === "reject" ? "danger" : "warning",
+        tone: action === "approve" ? "success" : action === "reject" || action === "withdraw" ? "danger" : "warning",
       });
     }
     // Decisions recorded before the audit trail existed still show from the request itself.
@@ -396,22 +395,6 @@ function ReviewActions({ request }: { request: VerificationRequest }) {
   const name = dir.name(request.tutorId);
   const label = VERIFICATION_LABEL[request.kind];
 
-  if (!isOpen(request.status)) {
-    if (request.status === "verified") {
-      return (
-        <InlineAlert tone="success" title="Verified">
-          Approved {request.reviewedAt ? `${formatDate(request.reviewedAt, tz)} by ${dir.name(request.reviewedBy)}` : ""}
-          {request.expiresAt ? ` · expires ${formatDate(request.expiresAt, tz)}` : ""}.
-        </InlineAlert>
-      );
-    }
-    return (
-      <InlineAlert tone={request.status === "rejected" ? "danger" : "warning"} title={humanStatus(request.status)}>
-        {request.status === "rejected" ? "The tutor can resubmit new documents from their verification page." : "The tutor needs to resubmit documents."}
-      </InlineAlert>
-    );
-  }
-
   const run = async (decision: "verified" | "rejected" | "under_review", note?: string) => {
     setBusy(true);
     const res = await review(request.id, decision, note);
@@ -425,6 +408,40 @@ function ReviewActions({ request }: { request: VerificationRequest }) {
     });
     return true;
   };
+
+  if (!isOpen(request.status)) {
+    if (request.status === "verified") {
+      return (
+        <div className="space-y-3">
+        <InlineAlert tone="success" title="Verified">
+          Approved {request.reviewedAt ? `${formatDate(request.reviewedAt, tz)} by ${dir.name(request.reviewedBy)}` : ""}
+          {request.expiresAt ? ` · expires ${formatDate(request.expiresAt, tz)}` : ""}.
+        </InlineAlert>
+        <PermissionButton permission="tutors.verify" variant="danger-outline" size="sm" onClick={() => setReject(true)}>
+          <CircleX /> Withdraw verification
+        </PermissionButton>
+        <ReasonDialog
+          open={reject}
+          onOpenChange={setReject}
+          title={`Withdraw ${label.toLowerCase()}?`}
+          description={`The badge leaves ${name}'s profile at once. They see this note and can send new documents.`}
+          label="Note to the tutor"
+          hint="At least 10 characters. Shared with the tutor and kept in the audit log."
+          placeholder="e.g. The issuer told us this certificate was cancelled."
+          minLength={10}
+          confirmLabel="Withdraw verification"
+          tone="danger"
+          onConfirm={(note) => run("rejected", note)}
+        />
+        </div>
+      );
+    }
+    return (
+      <InlineAlert tone={request.status === "rejected" ? "danger" : "warning"} title={humanStatus(request.status)}>
+        {request.status === "rejected" ? "The tutor can resubmit new documents from their verification page." : "The tutor needs to resubmit documents."}
+      </InlineAlert>
+    );
+  }
 
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">

@@ -121,7 +121,7 @@ export function PlanDialog({ plan, open, onOpenChange }: { plan: Plan | null; op
               <Input id="plan-credits" value={credits} onChange={change(setCredits)} inputMode="numeric" autoComplete="off" className="tabular-nums sm:max-w-40" />
             </Field>
             <Field label="What's included" optional hint="One per line, up to 8. The commission and monthly credits are listed automatically.">
-              <Textarea id="plan-features" value={features} onChange={change(setFeatures)} rows={4} placeholder={"Everything in Professional\nPriority support"} />
+              <Textarea id="plan-features" value={features} onChange={change(setFeatures)} rows={4} placeholder={"Everything in Professional\nOur lowest commission"} />
             </Field>
             <div className="space-y-3">
               <Checkbox id="plan-highlighted" checked={highlighted} onCheckedChange={(v) => setHighlighted(v === true)} label="Recommended" description="Highlighted on the pricing page. Only one plan can be recommended." />

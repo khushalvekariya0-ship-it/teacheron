@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Check, IdCard, Laptop, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, IdCard, Laptop, UserRound, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
@@ -11,7 +11,6 @@ const REQUIREMENTS: { icon: LucideIcon; title: string; body: string; tag?: strin
   { icon: UserRound, title: "Be 18 or older", body: "Tutors must be adults. You'll confirm your legal name during identity verification." },
   { icon: IdCard, title: "A government-issued photo ID", body: "Used only to verify your identity — never shown to families." },
   { icon: BadgeCheck, title: "Real expertise in what you teach", body: "A degree, a teaching certification or demonstrable experience in each subject you list. Only verified credentials earn badges." },
-  { icon: ShieldCheck, title: "Consent to background screening", body: "For example when you work with minors, you'll be asked to complete a background screening.", tag: "Where applicable" },
   { icon: Laptop, title: "A reliable setup", body: "Online: a stable connection, camera and microphone. In person: a service area you can reliably cover." },
 ];
 

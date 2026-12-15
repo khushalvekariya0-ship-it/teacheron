@@ -8,7 +8,7 @@ import { ArrowLink, CtaBand, Section, SectionHeading } from "@/components/market
 import { CreditPacks, PlanCards, PlanComparison } from "@/components/marketing/Pricing";
 import { EarningsCalculator } from "@/components/marketing/EarningsCalculator";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/Disclosure";
-import { listedTutors, publishedFaqs, sitePricing } from "@/server/public";
+import { listedTutors, publishedFaqs, sitePolicy, sitePricing } from "@/server/public";
 import { CREDITS_PER_APPLICATION, offeredPlans, starterPlan } from "@/lib/data/platform";
 import { applyBps } from "@/lib/format";
 import { CURRENCIES, formatMoney } from "@/lib/money";
@@ -64,7 +64,7 @@ const PRICING_SECTIONS = [
 ];
 
 export default async function PricingPage() {
-  const [tutors, pricing] = await Promise.all([listedTutors(), sitePricing()]);
+  const [tutors, pricing, policy] = await Promise.all([listedTutors(), sitePricing(), sitePolicy()]);
   // Listed rates, one group per currency tutors charge in (never mixed or converted).
   const rates = ratesByCurrency(tutors);
   const starter = starterPlan(pricing);
@@ -80,7 +80,7 @@ export default async function PricingPage() {
     { q: "Is there a booking fee on top of the tutor's rate?", a: "No. The lesson price is the tutor's hourly rate for the length you choose. TutorLink's commission is deducted from the tutor's earnings, not added to your bill." },
     { q: "Who sets tutor rates?", a: `Each tutor sets their own rate, in their own currency. Rates listed today range from ${rates.length ? rates.map((r) => `${formatMoney(r.min, r.currency)} to ${formatMoney(r.max, r.currency)}`).join(" and from ") : "tutor to tutor"} per hour.` },
     { q: "When is commission charged to tutors?", a: "Commission is calculated on each paid lesson. There's nothing to pay on a free trial, because nothing is charged." },
-    { q: "Does a paid plan improve my ranking?", a: "No. Search order and match scores use the same factors for every tutor. Premium tutors are eligible for featured placement in highlighted spots, which is labelled and does not change ranking." },
+    { q: "Does a paid plan improve my ranking?", a: "No. Search order and match scores use the same factors for every tutor. A plan changes your commission and how many job credits you get each month, nothing else." },
     { q: `What if I don't need job credits?`, a: `You don't have to use them. Families can always contact you directly for free. Credits are only used when you apply to a student job (${CREDITS_PER_APPLICATION} credit per application). The ${starter.name} plan includes ${starter.monthlyLeadCredits} a month.` },
     ...(await publishedFaqs()).filter((f) => f.audience === "payments"),
   ];
@@ -288,7 +288,7 @@ export default async function PricingPage() {
           Plans change. <span className="text-gradient">Here&rsquo;s what you get back.</span>
         </h3>
         <Reveal>
-          <RefundCalculator exampleCents={exampleRate} />
+          <RefundCalculator exampleCents={exampleRate} policy={policy} />
         </Reveal>
         <p className="mt-4 text-[13px] text-muted">
           These are our current defaults. The exact policy for your booking is always shown before you pay.

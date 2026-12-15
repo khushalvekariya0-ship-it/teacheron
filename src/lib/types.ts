@@ -199,7 +199,7 @@ export type VerificationStatus =
   | "rejected"
   | "expired";
 
-export type VerificationKind = "identity" | "education" | "certification" | "background";
+export type VerificationKind = "identity" | "education" | "certification";
 
 export type TutorCategory =
   | "certified_teacher"
@@ -336,6 +336,9 @@ export interface Requirement {
   city: string;
   state: string;
   zip: string;
+  /** Map position of the city, for jobs outside the US (worked out by the server after publishing). */
+  lat?: number;
+  lng?: number;
   days: string[]; // "Mon" ...
   timesOfDay: ("morning" | "afternoon" | "evening")[];
   sessionsPerWeek: number;
@@ -681,6 +684,10 @@ export interface Report {
   targetId: ID;
   reason: string;
   details: string;
+  /** A reported message: its conversation, who wrote it and its text, kept so staff can see what was reported. */
+  conversationId?: ID;
+  senderId?: ID;
+  quote?: string;
   status: "open" | "reviewing" | "actioned" | "dismissed";
   createdAt: ISODate;
 }

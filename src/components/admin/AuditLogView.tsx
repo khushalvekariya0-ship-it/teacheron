@@ -307,7 +307,7 @@ function AuditInner() {
     <>
       <PageHeader
         title="Audit log"
-        description="Every privileged action taken by staff, newest first. Entries are append-only — they can't be edited or deleted."
+        description="Every privileged action taken by staff, newest first: the latest 500 are shown here. Entries can't be edited or deleted."
         actions={
           <ExportButton
             filename="tutorlink-audit-log"

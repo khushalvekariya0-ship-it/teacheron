@@ -70,7 +70,7 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/probl
 | POST | `/me/consent/resend` | Student | Resend the consent email (rate limited). |
 | GET · PATCH · DELETE | `/me` | Session | Profile (`firstName`, `lastName`, `phone`, `city`, `state`, `zip`, `timezone`). DELETE = deletion request; blocked while the caller has pending/confirmed bookings (as booker **or** tutor); anonymizes rather than hard-deletes. |
 | GET | `/me/login-events` | Session | Recent sign-ins (hashed IP, device). |
-| GET · PUT | `/me/notification-preferences` | Session | Matrix of `category × channel`. SMS requires a verified phone and the `sms_notifications` flag. |
+| GET · PUT | `/me/notification-preferences` | Session | Matrix of `category × channel`. Today only the email switch exists: every update also appears on the site, and there is no SMS. |
 | GET | `/me/export` | Session | Async data export (emailed link). |
 | GET · POST · PATCH · DELETE | `/me/children[/:id]` | Parent | `{ firstName, grade, birthYear?, learningGoals[], subjects[], notes? }`. Delete blocked while the child has upcoming lessons. |
 
@@ -176,8 +176,8 @@ Errors use [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/probl
 | POST | `/payments/setup-intent` | Student, Parent | Save a card for later off-session charges. |
 | GET · DELETE | `/me/payment-methods[/:id]` | Session | Brand + last4 only. |
 | GET | `/me/payments` | Session | Receipts, refunds (negative lines). |
-| GET | `/me/credit-balance` | Student, Parent | Platform credit (dispute credits, referrals). |
-| GET · POST | `/me/referral` · `/referrals/claim` | Session | Requires `referrals` flag. |
+| GET | `/me/credit-balance` | Student, Parent | Platform credit (dispute and no-show credits). |
+| GET · POST | `/me/referral` · `/referrals/claim` | Session | Not built; the flag was removed. |
 | POST | `/uploads` | Session | `{ purpose, fileName, contentType, sizeBytes }` → `{ fileId, url, fields, expiresAt }` presigned POST. |
 | POST | `/uploads/:fileId/complete` | Owner | Triggers malware scan; the file becomes attachable when `scanStatus = clean`. |
 | GET | `/files/:fileId` | Authorized by purpose | `302` to a short-lived signed URL. |
@@ -233,7 +233,7 @@ All webhook routes read the raw body, verify the provider signature, insert into
 | `POST /v1/webhooks/zoom` | `x-zm-signature` HMAC, `ZOOM_WEBHOOK_SECRET_TOKEN` (+ URL validation challenge) | `meeting.participant_joined`, `meeting.participant_left`, `meeting.ended` → `session_attendance` |
 | `POST /v1/webhooks/twilio` | `X-Twilio-Signature` | Message status callbacks → `notification_deliveries`; `STOP` opt-outs → preferences |
 | `POST /v1/webhooks/resend` | Svix signature, `RESEND_WEBHOOK_SECRET` | `email.delivered`, `email.bounced`, `email.complained` → suppress channel |
-| `POST /v1/webhooks/background-check` | Vendor HMAC | Report completed → `verification_requests` (`background`) |
+| `POST /v1/webhooks/background-check` | Vendor HMAC | Not built: TutorLink runs no background checks today |
 | `POST /v1/webhooks/file-scan` | Internal (SNS/EventBridge, IAM) | Scan result → `files.scanStatus`, promote or delete |
 
 Outbound: the CMS module calls the web app's revalidation route handler (`POST /api/revalidate`, `REVALIDATE_SECRET`) with cache tags.

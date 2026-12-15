@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, Check, CheckCheck, Info, Mail, MessageSquareText, MonitorSmartphone } from "lucide-react";
-import type { AppNotification, Channel, NotificationPrefs, User } from "@/lib/types";
+import { Bell, Check, CheckCheck, Info } from "lucide-react";
+import type { AppNotification, NotificationPrefs, User } from "@/lib/types";
 import { PageHeader } from "@/components/dashboard/Shell";
 import { AnimatePresence, motion } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
@@ -14,17 +13,10 @@ import { Select } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
 import { DEFAULT_NOTIFICATION_PREFS, useApp } from "@/lib/store";
-import { useFlag, useNow, useSession } from "@/lib/store/hooks";
-import { cn } from "@/lib/utils";
+import { useNow, useSession } from "@/lib/store/hooks";
 import { NOTIFICATION_CATEGORIES, NotificationRow } from "./notificationMeta";
 
 type Group = keyof NotificationPrefs;
-
-const CHANNELS: { key: Channel; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { key: "in_app", label: "In-app", icon: MonitorSmartphone },
-  { key: "email", label: "Email", icon: Mail },
-  { key: "sms", label: "SMS", icon: MessageSquareText },
-];
 
 function groupsFor(role: User["role"]): { key: Group; label: string; description: string }[] {
   const tutor = role === "tutor";
@@ -172,15 +164,13 @@ function Inner({ me }: { me: User }) {
 function Preferences({ me }: { me: User }) {
   const stored = useApp((s) => s.notificationPrefs[me.id]);
   const setPref = useApp((s) => s.setNotificationPref);
-  const smsEnabled = useFlag("sms_notifications");
   const prefs = stored ?? DEFAULT_NOTIFICATION_PREFS;
   const groups = groupsFor(me.role);
   const [saved, setSaved] = React.useState(0);
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const smsBlockedReason = !smsEnabled ? "SMS isn't available yet" : !me.phone ? "Add a mobile number first" : null;
-
-  const change = (group: Group, channel: Channel, value: boolean) => {
-    setPref(group, channel, value);
+  const change = async (group: Group, value: boolean) => {
+    const res = await setPref(group, "email", value);
+    if (!res.ok) return toast.error(res.error);
     setSaved((n) => n + 1);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setSaved(0), 1800);
@@ -193,8 +183,8 @@ function Preferences({ me }: { me: User }) {
   return (
     <Card className="xl:sticky xl:top-20">
       <CardHeader
-        title="Delivery preferences"
-        description="Choose where each kind of update reaches you."
+        title="Email preferences"
+        description="Every update appears on this page. Choose which ones are also emailed to you."
         action={
           <AnimatePresence>
             {saved > 0 && (
@@ -205,67 +195,18 @@ function Preferences({ me }: { me: User }) {
           </AnimatePresence>
         }
       />
-      <div className="mt-4 overflow-x-auto">
-        <table className="w-full text-sm">
-          <caption className="sr-only">Notification channels for each type of update</caption>
-          <thead>
-            <tr className="border-y border-line bg-canvas">
-              <th scope="col" className="px-5 py-2.5 text-left text-xs font-medium text-muted">
-                Notification
-              </th>
-              {CHANNELS.map((c) => (
-                <th key={c.key} scope="col" className={cn("w-16 px-1 py-2.5 text-center text-xs font-medium", c.key === "sms" && smsBlockedReason ? "text-subtle" : "text-muted")}>
-                  <span className="inline-flex flex-col items-center gap-1">
-                    <c.icon className="size-3.5" aria-hidden />
-                    {c.label}
-                  </span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {groups.map((g) => (
-              <tr key={g.key} className="border-b border-line last:border-0">
-                <th scope="row" className="px-5 py-3 text-left font-normal">
-                  <span className="block text-[13.5px] font-medium text-ink">{g.label}</span>
-                  <span className="block text-[12px] leading-snug text-muted">{g.description}</span>
-                </th>
-                {CHANNELS.map((c) => {
-                  const blocked = c.key === "sms" && !!smsBlockedReason;
-                  const checked = blocked ? false : prefs[g.key][c.key];
-                  return (
-                    <td key={c.key} className="px-1 py-3 text-center">
-                      <Switch
-                        size="sm"
-                        checked={checked}
-                        disabled={blocked}
-                        onCheckedChange={(v) => change(g.key, c.key, v)}
-                        aria-label={`${g.label} by ${c.label}${blocked ? ` (${smsBlockedReason})` : ""}`}
-                      />
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul className="mt-4 border-t border-line">
+        {groups.map((g) => (
+          <li key={g.key} className="flex items-center gap-4 border-b border-line px-5 py-3 last:border-0">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium text-ink">{g.label}</span>
+              <span className="block text-[12px] leading-snug text-muted">{g.description}</span>
+            </span>
+            <Switch size="sm" checked={prefs[g.key].email} onCheckedChange={(v) => void change(g.key, v)} aria-label={`${g.label} by email`} />
+          </li>
+        ))}
+      </ul>
       <div className="space-y-2 border-t border-line px-5 py-4 text-[12.5px] leading-relaxed text-muted">
-        {smsBlockedReason && (
-          <p className="flex items-start gap-2">
-            <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-subtle" aria-hidden />
-            {!smsEnabled ? (
-              <span>Text message notifications aren&apos;t available on TutorLink yet. Your other channels keep working as normal.</span>
-            ) : (
-              <span>
-                <Link href="/dashboard/settings" className="font-medium text-ink hover:underline">
-                  Add a mobile number
-                </Link>{" "}
-                in Settings to get text messages.
-              </span>
-            )}
-          </p>
-        )}
         <p className="flex items-start gap-2">
           <Info className="mt-0.5 size-3.5 shrink-0 text-subtle" aria-hidden />
           <span>Security alerts, such as password changes, are always sent by email.</span>

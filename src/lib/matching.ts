@@ -166,7 +166,7 @@ export function scoreTutor(tutor: Tutor, c: MatchCriteria, weights = DEFAULT_WEI
     if (!tutor.modes.includes("in_person")) {
       push("location", 0, "Teaches online only");
       disqualified = true;
-    } else if (dist == null) push("location", 0.6, "Teaches in person — add a ZIP to check distance");
+    } else if (dist == null) push("location", 0.6, "Teaches in person — add a city or postal code to check distance");
     else if (dist <= Math.max(tutor.serviceRadiusMiles, c.maxDistanceMiles ?? 0)) push("location", 1, `In-person within ~${Math.max(1, Math.round(dist))} mi`);
     else push("location", 0, `About ${Math.round(dist)} mi away — outside the tutor's service area`);
   } else if (wantsInPerson && wantsOnline) {

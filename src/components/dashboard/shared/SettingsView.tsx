@@ -21,10 +21,11 @@ import { InlineAlert } from "@/components/ui/States";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Disclosure";
 import { toast } from "@/components/ui/Toast";
 import { DEFAULT_NOTIFICATION_PREFS, useApp } from "@/lib/store";
-import { useNow, useSession } from "@/lib/store/hooks";
+import { useNow, useSession, useWalletBalances } from "@/lib/store/hooks";
 import { resolveTutor } from "@/lib/store";
 import { ROLE_LABEL } from "@/lib/data/users";
 import { allTimeZones, currentZoneName } from "@/lib/timezones";
+import { formatMoney } from "@/lib/money";
 import { formatDate, formatDateTime, formatRelative, tzAbbrev } from "@/lib/format";
 import { formatPhone, phonePlaceholder, phoneProblem, typePhone } from "@/lib/phone";
 import { PasswordInput, PasswordStrengthMeter } from "@/components/auth/PasswordField";
@@ -225,7 +226,7 @@ function ProfileTab({ me, methods }: { me: User; methods: MethodsState }) {
             control={form.control}
             name="phone"
             render={({ field }) => (
-              <Field label="Mobile phone" optional error={errors.phone?.message} hint="Used for lesson reminders by text when SMS is available.">
+              <Field label="Mobile phone" optional error={errors.phone?.message} hint="Only the TutorLink team can see it. It's never shown to other members.">
                 <Input
                   type="tel"
                   inputMode="tel"
@@ -301,6 +302,11 @@ function TimezoneTab({ me }: { me: User }) {
     <Card className="max-w-3xl">
       <CardHeader title="Time zone" description="Lesson times, reminders, calendars and receipts are shown in this time zone." />
       <CardContent className="space-y-5">
+        {me.tutorId && (
+          <InlineAlert tone="info" className="mb-4">
+            Your weekly teaching hours keep their clock times and are read in this time zone (10:00 stays 10:00). Lessons already booked don&apos;t move.
+          </InlineAlert>
+        )}
         <Field label="Your time zone">
           <Select value={tz} onChange={(e) => setTz(e.target.value)} options={options} className="sm:max-w-md" searchable searchLabel="Search time zones (country, city or GMT+5:30)" />
         </Field>
@@ -814,6 +820,7 @@ function exportMyData(me: User) {
 function PrivacyTab({ me }: { me: User }) {
   const router = useRouter();
   const deleteMyAccount = useApp((s) => s.deleteMyAccount);
+  const credits = useWalletBalances().filter((x) => x.amount > 0).map((x) => formatMoney(x.amount, x.currency)).join(" and ");
   const [open, setOpen] = React.useState(false);
   const [typed, setTyped] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
@@ -868,7 +875,7 @@ function PrivacyTab({ me }: { me: User }) {
             </li>
             <li className="flex gap-2">
               <span className="mt-2 size-1 shrink-0 rounded-full bg-muted" aria-hidden />
-              Payment records are kept for accounting, as required by law.
+              Lesson and payment records are kept for accounting, as required by law. Reviews you wrote stay without your name.
             </li>
           </ul>
         </CardContent>
@@ -908,6 +915,11 @@ function PrivacyTab({ me }: { me: User }) {
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
                 You&apos;ll lose access to your lessons, messages, saved tutors and searches.
               </p>
+              {credits && (
+                <InlineAlert tone="warning" title={`You still have ${credits} in Study Credits`}>
+                  They are lost when the account is deleted. Use them for a lesson first, or contact support.
+                </InlineAlert>
+              )}
               <Field label={<>Type <span className="font-mono">DELETE</span> to confirm</>}>
                 <Input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
               </Field>

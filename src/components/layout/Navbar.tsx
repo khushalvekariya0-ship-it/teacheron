@@ -111,7 +111,7 @@ export function Navbar() {
         scrolled ? "glass border-line" : "border-line/60 bg-page",
       )}
     >
-      <div className="container-page flex h-16 items-center gap-8">
+      <div className="container-page flex h-16 items-center gap-5 2xl:gap-8">
         <Logo />
 
         <nav aria-label="Main" className="hidden xl:block">

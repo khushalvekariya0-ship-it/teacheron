@@ -27,7 +27,7 @@ import { modeSummary } from "@/components/tutor-profile/ProfileHeader";
 
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
-const KINDS: VerificationKind[] = ["identity", "education", "certification", "background"];
+const KINDS: VerificationKind[] = ["identity", "education", "certification"];
 
 /** A measured reply time in whole hours, at least 1 ("within 1 hour" rather than "within 0 hours"). */
 const replyHours = (h: number) => Math.max(1, Math.round(h));

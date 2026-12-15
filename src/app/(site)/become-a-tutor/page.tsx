@@ -46,7 +46,7 @@ const ONBOARDING_PHASES: { title: string; steps: { icon: LucideIcon; title: stri
   {
     title: "Go live",
     steps: [
-      { icon: BadgeCheck, title: "Submit verification", body: "Upload documents for identity, education and certifications, and complete background screening where applicable." },
+      { icon: BadgeCheck, title: "Submit verification", body: "Upload documents for identity, education and certifications. Each is reviewed by our team." },
       { icon: Landmark, title: "Connect payouts", body: "Add your bank account so earnings from completed lessons (after TutorLink's fee) can be paid out to you." },
     ],
   },
@@ -344,7 +344,7 @@ export default async function BecomeATutorPage() {
               <ol className="mt-6 space-y-3.5">
                 {[
                   "Keep communication and payment on TutorLink",
-                  "Never share or ask for personal contact details before a booking",
+                  "Never share or ask for phone numbers, emails or social media",
                   "Show up on time, and cancel early if you must",
                   "Follow the safeguards for lessons with minors",
                   "List only qualifications you can verify",
@@ -374,7 +374,7 @@ export default async function BecomeATutorPage() {
         <SectionHeading
           eyebrow="Verification"
           title="Every check has a status you can see."
-          description="Identity, education, certification and background screening are reviewed separately. A badge appears only when a check reaches Verified."
+          description="Identity, education and certification are reviewed separately. A badge appears only when a check reaches Verified."
           action={
             <ArrowLink href="/trust-safety#verification">How we verify</ArrowLink>
           }

@@ -13,7 +13,7 @@ import { contactIn, NAME_RULE } from "@/lib/domain/contact";
 import { isPostalCode, POSTAL_CODE, postalError } from "@/lib/postal";
 import { isCountryCode } from "@/lib/location";
 import { db, nowIso } from "@/server/db";
-import type { Provider } from "@/server/local-auth";
+import { removeUnconfirmedAccount, type Provider } from "@/server/local-auth";
 import { emailReady } from "@/server/email";
 import { cleanCode, isCodeShape } from "@/server/email-codes";
 import { sendVerificationCode, verifyEmailCode } from "@/server/email-verification";
@@ -36,7 +36,7 @@ const newAccountAlert = (id: string, first: unknown, last: unknown, role: string
  *   POST /api/auth/sign-up    { role, firstName, lastName, email, password, zip?, ageBand?, parentEmail?, next? }
  *                             → creates the account unconfirmed and emails a 6-digit code (verifyBy "code"); without the site's
  *                               own email, the account is confirmed and signed in straight away
- *   POST /api/auth/verify-email { email, code }        → checks the code, then confirms the email (no sign-in; same answer for every failure)
+ *   POST /api/auth/verify-email { email, code, password } → checks the code, then confirms the email (no sign-in; same answer for every failure)
  *   POST /api/auth/sign-out
  *   POST /api/auth/forgot     { email }                 → emails a 15-minute, single-use reset code + link (same answer for unknown emails)
  *   POST /api/auth/reset-code { email, code }           → swaps the emailed 6-digit code for a link token (same answer for every failure)
@@ -80,6 +80,8 @@ const signUpSchema = z.object({
   zip: z.union([z.string().trim().regex(POSTAL_CODE), z.literal("")]).optional(),
   ageBand: z.enum(["18+", "13-17", "under13"]).optional(),
   parentEmail: z.union([email, z.literal("")]).optional(),
+  /** A parent or tutor confirms being 18 or older. */
+  adult: z.boolean().optional(),
   // A student's class or level, and a tutor's years of experience (asked at sign-up, saved for their setup).
   grade: z.string().refine((v) => GRADES.some((g) => g.value === v), "Choose your class or level.").optional(),
   experienceYears: z.number().int().min(0).max(60).optional(),
@@ -133,6 +135,11 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!parsed.success) return fail("Enter your email and password.");
         const limit = rateLimit(`signin:${ip}:${parsed.data.email}`, 8, 10 * 60_000);
         if (!limit.ok) return tooMany(limit.retryAfterSec);
+        // One address trying many accounts, and one account tried from many addresses.
+        const perIp = rateLimit(`signin-ip:${ip}`, 50, 10 * 60_000);
+        if (!perIp.ok) return tooMany(perIp.retryAfterSec);
+        const perAccount = rateLimit(`signin-account:${parsed.data.email}`, 40, 30 * 60_000);
+        if (!perAccount.ok) return tooMany(perAccount.retryAfterSec);
         const { data, error } = await authClient.auth.signInWithPassword(parsed.data);
         const confirmFirst = emailReady() ? "Please confirm your email address first: enter the 6-digit code we emailed you." : "Please confirm your email address first — use the link we sent you.";
         if (error || !data.user) {
@@ -302,6 +309,8 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the form and try again.");
         const input = parsed.data;
         if (contactIn(input.firstName, input.lastName).found) return fail(NAME_RULE);
+        if (input.role === "student" && !input.ageBand) return fail("Tell us your age range.");
+        if (input.role !== "student" && input.adult !== true) return fail("Please confirm that you're 18 or older.");
         if (input.role === "student" && input.ageBand === "under13") return fail("Students under 13 can't create an account. A parent can sign up and add them as a child.");
         const teen = input.role === "student" && input.ageBand === "13-17";
         if (teen && !input.parentEmail) return fail("Students under 18 need a parent or guardian's email.");
@@ -310,22 +319,20 @@ export async function POST(request: Request, ctx: Ctx) {
         const origin = siteOrigin(request);
         const meta = {
           role: input.role, first_name: input.firstName, last_name: input.lastName, country: input.country ?? "US", zip: input.zip ?? "", timezone: input.timezone ?? "",
-          age_band: input.role === "student" ? (input.ageBand ?? "18+") : undefined, parent_email: teen ? input.parentEmail : undefined,
+          age_band: input.role === "student" ? input.ageBand : undefined, parent_email: teen ? input.parentEmail : undefined,
         };
         if (emailReady()) {
           // The site confirms the email itself with a 6-digit code: the account is
           // created unconfirmed, and sign-in is refused until the code is entered (verify-email).
           const admin = authAdmin();
+          const perEmail = rateLimit(`signup-email:${input.email.toLowerCase()}`, 6, 60 * 60_000);
+          if (!perEmail.ok) return tooMany(perEmail.retryAfterSec);
+          // An earlier sign-up with this address that was never confirmed makes way for this one (password and answers).
+          const replaced = await removeUnconfirmedAccount(input.email);
           const created = await admin.auth.admin.createUser({ email: input.email, password: input.password, email_confirm: false, user_metadata: meta });
           if (created.error || !created.data.user) {
             const err = created.error;
             if (err?.code === "email_exists" || /already (been )?registered|already exists/i.test(err?.message ?? "")) {
-              // An earlier sign-up that was never confirmed gets a new code; a confirmed account is told to sign in.
-              const existing = await (await db()).findOne("users", { email: input.email }, { projection: { id: 1, email_verified: 1 } });
-              if (existing && !existing.email_verified) {
-                after(() => sendVerificationCode(input.email).catch((e) => console.error("[verify] send", e)));
-                return json({ ok: true, needsConfirmation: true, verifyBy: "code", email: input.email });
-              }
               return fail("An account with this email already exists. Try signing in.", 409);
             }
             if (err?.code === "weak_password") return fail("Choose a stronger password — longer is better.");
@@ -339,7 +346,7 @@ export async function POST(request: Request, ctx: Ctx) {
             consent = r.ok ? { sent: true } : { sent: false, error: r.error };
           }
           after(() => sendVerificationCode(input.email).catch((e) => console.error("[verify] send", e)));
-          after(() => newAccountAlert(created.data.user!.id, input.firstName, input.lastName, input.role, "email"));
+          if (!replaced) after(() => newAccountAlert(created.data.user!.id, input.firstName, input.lastName, input.role, "email"));
           return json({ ok: true, needsConfirmation: true, verifyBy: "code", email: input.email, consent });
         }
         // Without the site's own email, no code can be sent: the account is confirmed and signed in straight away.
@@ -367,12 +374,13 @@ export async function POST(request: Request, ctx: Ctx) {
       }
 
       case "verify-email": {
-        const parsed = z.object({ email, code: z.string().max(40).transform(cleanCode) }).safeParse(body);
+        const parsed = z.object({ email, code: z.string().max(40).transform(cleanCode), password: z.string().max(200).default("") }).safeParse(body);
         if (!parsed.success || !isCodeShape(parsed.data.code)) return fail("Enter the 6-digit code from the email.");
+        if (!parsed.data.password) return fail("Enter the password you chose when you signed up.", 400, { code: "wrong_password" });
         const limit = rateLimit(`verify-email:${ip}`, 10, 15 * 60_000);
         if (!limit.ok) return tooMany(limit.retryAfterSec);
-        const result = await verifyEmailCode(parsed.data.email, parsed.data.code);
-        return result.ok ? json({ ok: true }) : fail(result.error);
+        const result = await verifyEmailCode(parsed.data.email, parsed.data.code, parsed.data.password);
+        return result.ok ? json({ ok: true }) : fail(result.error, 400, result.code ? { code: result.code } : undefined);
       }
 
       case "sign-out": {
@@ -494,6 +502,8 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!limit.ok) return tooMany(limit.retryAfterSec);
         const r = await finishAddEmail(session.user.id, parsed.data.code);
         if (!r.ok) return fail(r.error);
+        // The old address could have been someone else's way in: every other device signs in again.
+        await authClient.auth.signOut({ scope: "others" }).catch(() => {});
         await auditDirect(session.user.id, "security.email_changed", "user", session.user.id, { from: maskEmail(r.previous), to: maskEmail(r.email) });
         await notifyDirect(session.user.id, { title: "Your sign-in email was changed", body: `You now sign in with ${r.email}. If this wasn't you, reset your password straight away and contact us.`, href: securityHref(session.user.role) }, siteOrigin(request));
         if (r.previous && r.previous.toLowerCase() !== r.email) {
@@ -557,6 +567,7 @@ export async function POST(request: Request, ctx: Ctx) {
             role: z.enum(["student", "parent", "tutor"]),
             ageBand: z.enum(["18+", "13-17", "under13"]).optional(),
             parentEmail: z.string().trim().max(200).optional(),
+            adult: z.boolean().optional(),
             country: z.string().max(2),
             zip: z.string().trim().max(12).optional(),
             // The same short questions as the email sign-up: a student's class, a tutor's years of experience.
@@ -569,6 +580,7 @@ export async function POST(request: Request, ctx: Ctx) {
         if (!parsed.success) return fail(parsed.error.issues[0]?.path[0] === "terms" ? "Please accept the Terms of Service and Privacy Policy." : "Check the form and try again.");
         const limit = rateLimit(`complete-signup:${session.user.id}`, 10, 15 * 60_000);
         if (!limit.ok) return tooMany(limit.retryAfterSec);
+        if (parsed.data.role !== "student" && parsed.data.adult !== true) return fail("Please confirm that you're 18 or older.");
         const r = await completeSignup(session.user.id, parsed.data);
         if (!r.ok) {
           if (r.deleted) await authClient.auth.signOut({ scope: "local" }).catch(() => {});

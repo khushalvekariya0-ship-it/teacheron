@@ -189,7 +189,7 @@ export function MatchingWeights() {
           </div>
         </div>
         <p className="border-t border-line bg-canvas px-6 py-3 text-[12.5px] leading-relaxed text-muted sm:px-7">
-          Default weights out of 100: {(Object.keys(DEFAULT_WEIGHTS) as FactorKey[]).map((k) => `${FACTOR_NAME[k]} ${DEFAULT_WEIGHTS[k]}`).join(" · ")}. Administrators can adjust them; they always stay visible next to results.
+          Default weights out of 100: {(Object.keys(DEFAULT_WEIGHTS) as FactorKey[]).map((k) => `${FACTOR_NAME[k]} ${DEFAULT_WEIGHTS[k]}`).join(" · ")}. They are the same for every tutor and always shown next to results.
         </p>
       </div>
 

@@ -5,12 +5,12 @@ import { fail, ok, type CreateBookingInput, type Result } from "@/lib/domain/dat
 import type { VerifiedPayment } from "@/lib/domain/actions";
 import { asCurrency, currencyForCountry, type Currency } from "@/lib/money";
 import type { AppNotification, User } from "@/lib/types";
-import { db, nowIso } from "./db";
+import { ago, db, nowIso } from "./db";
 import { runAction } from "./engine";
 import { loadPricing } from "./pricing";
 import { env, type PaymentProvider } from "./env";
-import { checkoutScriptUrl, createOrder, fetchPayment, methodLabel, razorpayKeyId, refundPayment, validPaymentSignature } from "./razorpay";
-import { cancelPaymentIntent, createCheckoutSession, createRefund, fetchCheckoutSession, stripeMethodLabel, stripePublishableKey, type StripePaymentIntent } from "./stripe";
+import { checkoutScriptUrl, createOrder, fetchPayment, listRefunds, methodLabel, razorpayKeyId, refundPayment, validPaymentSignature } from "./razorpay";
+import { cancelPaymentIntent, createCheckoutSession, createRefund, fetchCheckoutSession, listRefunds as listStripeRefunds, stripeMethodLabel, stripePublishableKey, type StripePaymentIntent } from "./stripe";
 
 /*
  * Paying on the site through Stripe's embedded Checkout (./stripe.ts) or Razorpay Checkout (./razorpay.ts),
@@ -232,7 +232,17 @@ export async function finishCheckout(
     console.info("[checkout] paid", orderId.slice(0, 12), kind);
     return ok({ kind, resultId: resultIdOf(r.data) });
   }
-  // It couldn't be used (the time was just taken, a code ran out…): give the money back straight away.
+  // It couldn't be used (the time was just taken, a code ran out…): give the money back straight away. The
+  // reason is saved first, so if the server stops here the scheduler gives the money back and doesn't start over.
+  await d.updateOne("payment_orders", { id: orderId }, { $set: { giving_back: r.error, updated_at: nowIso() } });
+  const message = `${r.error} ${await giveBack(orderId, provider, payment)}`;
+  await done("failed", null, message);
+  console.info("[checkout] not completed", orderId.slice(0, 12), kind, r.error);
+  return fail(message);
+}
+
+/** Returns a payment that couldn't be used; safe to repeat. Returns the sentence to tell the person. */
+async function giveBack(orderId: string, provider: PaymentProvider, payment: VerifiedPayment): Promise<string> {
   let after = "Your payment wasn't taken: the hold is released automatically.";
   if (!payment.captured && provider === "stripe") {
     // Release the card hold now rather than in about 7 days.
@@ -240,17 +250,47 @@ export async function finishCheckout(
   }
   if (payment.captured) {
     try {
-      if (provider === "stripe") await createRefund(payment.paymentId, payment.amount, { order: orderId, reason: "could not complete" });
-      else if (provider === "demo") { /* no money moved */ }
-      else await refundPayment(payment.paymentId, payment.amount, { order: orderId, reason: "could not complete" });
+      if (provider === "stripe") {
+        if (!(await listStripeRefunds(payment.paymentId)).length) await createRefund(payment.paymentId, payment.amount, { order: orderId, row: orderId, reason: "could not complete" });
+      } else if (provider === "demo") { /* no money moved */ }
+      else if (!(await listRefunds(payment.paymentId)).length) await refundPayment(payment.paymentId, payment.amount, { order: orderId, reason: "could not complete" });
       after = "Your payment has been refunded.";
     } catch (e) {
       console.error("[checkout] couldn't refund an unused payment", orderId.slice(0, 12), (e as Error).message);
       after = "We'll refund your payment; if you don't see it in a few days, contact us.";
     }
   }
-  const message = `${r.error} ${after}`;
-  await done("failed", null, message);
-  console.info("[checkout] not completed", orderId.slice(0, 12), kind, r.error);
-  return fail(message);
+  return after;
+}
+
+/**
+ * Orders left half done because the server stopped while finishing them: if what was paid for was saved, the
+ * order is marked done; if the money was being given back, that's finished; otherwise it's done now.
+ */
+export async function finishStuckOrders(onNotified?: (list: AppNotification[]) => void): Promise<number> {
+  const d = await db();
+  const rows = await d.find("payment_orders", { status: "processing", updated_at: { $lt: ago(10 * 60) }, created_at: { $gt: ago(3 * 86_400) } }, { limit: 20 });
+  for (const o of rows) {
+    const orderId = String(o.id);
+    try {
+      // Only one server works on it (the old time is part of the filter).
+      if (!(await d.updateOne("payment_orders", { id: orderId, status: "processing", updated_at: o.updated_at }, { $set: { updated_at: nowIso() } }))) continue;
+      const paid = o.payment_id ? await d.findOne("payments", { provider_payment_id: o.payment_id, amount_cents: { $gt: 0 } }, { projection: { id: 1, booking_id: 1 } }) : null;
+      if (paid) {
+        await d.updateOne("payment_orders", { id: orderId }, { $set: { status: "done", result_id: paid.booking_id ?? paid.id, updated_at: nowIso() } });
+      } else if (o.giving_back) {
+        const provider = o.provider as PaymentProvider;
+        const { payment } = await checkPayment(provider, orderId, String(o.payment_id ?? ""), Number(o.amount), String(o.currency), o.hold === true);
+        // A hold that was already let go can't be read as a payment any more: nothing is left to return.
+        const after = payment ? await giveBack(orderId, provider, payment) : "Your payment wasn't taken.";
+        await d.updateOne("payment_orders", { id: orderId }, { $set: { status: "failed", error: `${o.giving_back} ${after}`, updated_at: nowIso() } });
+      } else {
+        await d.updateOne("payment_orders", { id: orderId }, { $set: { status: "created", updated_at: nowIso() } });
+        await finishCheckout(orderId, String(o.payment_id ?? ""), { onNotified });
+      }
+    } catch (e) {
+      console.error("[checkout] stuck order", orderId.slice(0, 12), (e as Error).message);
+    }
+  }
+  return rows.length;
 }

@@ -386,11 +386,6 @@ function PolicyField({
               Edited
             </Badge>
           )}
-          {def.previewNote && (
-            <Badge tone="outline" size="sm">
-              Partly simulated
-            </Badge>
-          )}
         </span>
       }
       error={error}

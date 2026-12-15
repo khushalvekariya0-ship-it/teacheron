@@ -21,3 +21,6 @@ export const ROLE_LABEL: Record<Role, string> = {
 export function userName(u: { firstName: string; lastName: string }): string {
   return `${u.firstName} ${u.lastName}`;
 }
+
+/** Permissions whose screens and actions are for administrators: support accounts can't hold them. */
+export const ADMIN_ONLY_PERMISSIONS: Permission[] = ["content.manage", "settings.manage", "flags.manage"];

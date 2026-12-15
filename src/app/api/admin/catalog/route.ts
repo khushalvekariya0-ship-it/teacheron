@@ -22,7 +22,7 @@ export async function GET() {
   try {
     const { session } = await authState();
     const user = session?.user;
-    if (!user || !(user.role === "admin" || hasPermission(user, "content.manage"))) return json({ error: "Only admins can open the full catalog." }, { status: 403 });
+    if (!user || user.role !== "admin" || !hasPermission(user, "content.manage")) return json({ error: "Only administrators who manage content can open the full catalog." }, { status: 403 });
     const rows = await catalogRows(await db());
     const categories = rows.categories.map((r) => spec("subject_categories").fromRow!(r) as SubjectCategory);
     // The standard summary is left out, as in /api/state (buildCatalog puts it back).

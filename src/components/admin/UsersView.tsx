@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { BadgeCheck, CircleSlash, CircleX, KeyRound, Mail, Megaphone, MoreHorizontal, Pencil, RotateCcw, Send, ShieldCheck, ShieldOff, Trash2, UserRoundX, Users } from "lucide-react";
 import type { Permission, Role, User } from "@/lib/types";
 import { useApp } from "@/lib/store";
+import { ADMIN_ONLY_PERMISSIONS } from "@/lib/data/users";
 import { useNow, useViewerTimezone } from "@/lib/store/hooks";
 import { ROLE_LABEL } from "@/lib/data/users";
 import { subjectName } from "@/lib/data/catalog";
@@ -681,14 +682,14 @@ function StaffAccessDialog({ user, open, onOpenChange }: { user: User; open: boo
     setWasOpen(open);
     if (open) {
       setRole(current);
-      setPerms(user.permissions?.length ? user.permissions : SUPPORT_DEFAULT);
+      setPerms(user.permissions?.length ? user.permissions.filter((p) => current === "admin" || !ADMIN_ONLY_PERMISSIONS.includes(p)) : SUPPORT_DEFAULT);
       setError(null);
     }
   }
   const pickRole = (r: typeof role) => {
     setRole(r);
     if (r === "admin" && current !== "admin") setPerms(ALL_PERMISSIONS);
-    if (r === "support" && current !== "support") setPerms(SUPPORT_DEFAULT);
+    if (r === "support") setPerms((list) => (current === "support" ? list.filter((p) => !ADMIN_ONLY_PERMISSIONS.includes(p)) : SUPPORT_DEFAULT));
   };
   const toggle = (p: Permission, on: boolean) => setPerms((list) => (on ? [...new Set([...list, p])] : list.filter((x) => x !== p)));
 
@@ -720,7 +721,7 @@ function StaffAccessDialog({ user, open, onOpenChange }: { user: User; open: boo
             <fieldset>
               <legend className="mb-2 text-sm font-medium text-ink">Permissions</legend>
               <div className="grid gap-3 sm:grid-cols-2">
-                {ALL_PERMISSIONS.map((p) => (
+                {ALL_PERMISSIONS.filter((p) => role === "admin" || !ADMIN_ONLY_PERMISSIONS.includes(p)).map((p) => (
                   <Checkbox key={p} checked={perms.includes(p)} onCheckedChange={(v) => toggle(p, v === true)} label={PERMISSION_META[p].label} description={PERMISSION_META[p].description} />
                 ))}
               </div>

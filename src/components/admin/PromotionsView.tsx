@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { z } from "zod";
-import { Gift, Pencil, Plus, Tag, ToggleLeft } from "lucide-react";
+import { Gift, Pencil, Plus, Tag } from "lucide-react";
 import type { Coupon } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useFlag, useNow, useViewerTimezone } from "@/lib/store/hooks";
@@ -73,7 +73,6 @@ function PromotionsInner() {
   const coupons = useApp((s) => s.coupons);
   const saveCoupon = useApp((s) => s.saveCoupon);
   const couponsOn = useFlag("coupons");
-  const referralsOn = useFlag("referrals");
   const { me, can } = useStaff();
   const tz = useViewerTimezone();
   const now = useNow(60_000);
@@ -294,27 +293,6 @@ function PromotionsInner() {
       />
 
       <div className="mt-8 grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title="Referral program"
-            description="Referral codes and credits for families and tutors."
-            action={referralsOn ? <StatusPill tone="success">Flag on</StatusPill> : <StatusPill tone="neutral">Disabled</StatusPill>}
-          />
-          <CardContent className="space-y-3 text-[13.5px] text-ink-2">
-            {referralsOn ? (
-              <p>The <span className="font-mono text-[12px]">referrals</span> flag is on. Referral codes and credit tracking aren&apos;t built yet, so no referral activity is recorded.</p>
-            ) : (
-              <p>
-                Off — the <span className="font-mono text-[12px]">referrals</span> feature flag is disabled, so no referral codes are issued or redeemed. There&apos;s no referral activity to report.
-              </p>
-            )}
-            <Button asChild variant="secondary" size="sm">
-              <Link href="/admin/feature-flags">
-                <ToggleLeft /> Manage in Feature flags
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
         <Card>
           <CardHeader title="How codes are checked" description="Rules applied at checkout, in order." />
           <CardContent>

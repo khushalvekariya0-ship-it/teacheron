@@ -7,7 +7,7 @@ import { Panel } from "@/components/marketing/Section";
 
 export const metadata: Metadata = {
   title: "Find a tutor",
-  description: `Search tutors by subject, grade, schedule, budget and location. Online and in-person tutoring across the U.S. on ${SITE.name}.`,
+  description: `Search tutors by subject, grade, schedule, budget and location. Online and in-person tutoring on ${SITE.name}.`,
   alternates: { canonical: "/tutors" },
 };
 

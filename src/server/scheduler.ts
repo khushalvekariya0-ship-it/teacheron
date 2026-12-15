@@ -1,14 +1,18 @@
 import "server-only";
 import { closeFinishedClassrooms, forgetOldSafetyRecords, liftExpiredRestrictions } from "./classroom";
 import { checkCatalogCopy } from "./catalog-cache";
-import { placeTutor } from "./geocode";
+import { placeJob, placeTutor } from "./geocode";
+import type { AppNotification } from "@/lib/types";
 import { ago, db, nowIso } from "./db";
 import { runAction } from "./engine";
+import { dueBookings } from "./plan";
 import { env } from "./env";
 import { emailNotifications } from "./notify-email";
-import { retryPendingRefunds } from "./payment-ops";
+import { finishStuckOrders } from "./checkout";
+import { retryHoldOps, retryPendingRefunds } from "./payment-ops";
 import { checkSearchAlerts } from "./search-alerts";
 import { refreshTutorStats } from "./tutor-stats";
+import { removeUnattachedFiles } from "./file-cleanup";
 
 /*
  * Lifecycle jobs (expire unanswered booking requests, auto-complete finished lessons). They run every
@@ -17,10 +21,57 @@ import { refreshTutorStats } from "./tutor-stats";
  * 5 minutes after a page load — whichever server instance claims the slot first runs them.
  */
 
+/**
+ * Expires unanswered requests, finishes lessons and sends reminders: all due lessons in one go, and if that
+ * fails, one at a time, so a single lesson with a problem can't hold up everyone else's.
+ */
+async function runLessonJobs(): Promise<number> {
+  const run = async (args: unknown[]) => {
+    const emails: Promise<number>[] = [];
+    const r = await runAction("runScheduledJobs", args, { userId: null }, (created) => void emails.push(emailNotifications(created)));
+    await Promise.all(emails);
+    if (!r.ok) throw new Error(r.error);
+    return r.data as number;
+  };
+  try {
+    return await run([]);
+  } catch (e) {
+    console.error("[scheduler] lessons, all together:", (e as Error).message);
+  }
+  let done = 0;
+  const due = await (await db()).find("bookings", dueBookings(), { limit: 500, projection: { id: 1 } });
+  for (const b of due) {
+    try {
+      done += await run([b.id]);
+    } catch (e) {
+      console.error("[scheduler] lesson", b.id, (e as Error).message);
+    }
+  }
+  return done;
+}
+
+/** Checks past their date (two years after approval) lose their badge, and the tutor is asked to renew. */
+async function expireVerifications(): Promise<number> {
+  const d = await db();
+  const due = await d.find("verification_requests", { status: "verified", expires_at: { $ne: null, $lt: nowIso() } }, { limit: 200, projection: { id: 1 } });
+  const emails: Promise<number>[] = [];
+  for (const v of due) await runAction("expireVerification", [v.id], { userId: null }, (created) => void emails.push(emailNotifications(created)));
+  await Promise.all(emails);
+  return due.length;
+}
+
+async function finishPayments(): Promise<number> {
+  const emails: Promise<number>[] = [];
+  const onNotified = (created: AppNotification[]) => void emails.push(emailNotifications(created));
+  const { tried, failedCaptures } = await retryHoldOps();
+  for (const f of failedCaptures) await runAction("markPaymentFailed", [f.bookingId, f.reason], { userId: null }, onNotified);
+  const orders = await finishStuckOrders(onNotified);
+  await Promise.all(emails);
+  return tried + orders;
+}
+
 export async function runScheduler(): Promise<number> {
-  let emails: Promise<number> = Promise.resolve(0);
-  const r = await runAction("runScheduledJobs", [], { userId: null }, (created) => (emails = emailNotifications(created)));
-  await emails;
+  const lessons = await runLessonJobs();
   // Live classrooms of finished lessons are closed, so a room can't be kept open after the lesson.
   const closed = await closeFinishedClassrooms().catch((e) => (console.error("[scheduler] classrooms", e), 0));
   // Tutors outside the US whose city couldn't be placed on the map when they saved it (a few per run).
@@ -28,8 +79,17 @@ export async function runScheduler(): Promise<number> {
     .then((d) => d.find("tutors", { country: { $nin: [null, "US"] }, lat: 0, lng: 0, city: { $nin: [null, ""] } }, { limit: 5, projection: { id: 1 } }))
     .catch(() => []);
   for (const t of unplaced) await placeTutor(t.id as string);
+  // The same for open jobs (the newest first; a place that can't be found isn't tried for ever).
+  const jobs = await db()
+    .then((d) => d.find("requirements", { status: "published", country: { $nin: [null, "US"] }, lat: null, city: { $nin: [null, ""] }, published_at: { $gt: ago(60 * 24 * 3600) } }, { sort: { published_at: -1 }, limit: 5, projection: { id: 1 } }))
+    .catch(() => []);
+  for (const r of jobs) await placeJob(r.id as string);
   // Card / UPI refunds that couldn't be sent to Stripe / Razorpay when they were made (each is sent once, never twice).
-  const refunds = env.stripeSecretKey || (env.razorpayKeyId && env.razorpayKeySecret) || env.paymentProvider === "demo" ? await retryPendingRefunds().catch((e) => (console.error("[scheduler] refunds", e), 0)) : 0;
+  const canPay = env.stripeSecretKey || (env.razorpayKeyId && env.razorpayKeySecret) || env.paymentProvider === "demo";
+  const refunds = canPay ? await retryPendingRefunds().catch((e) => (console.error("[scheduler] refunds", e), 0)) : 0;
+  // Payments that stopped half way: held cards still to take or let go, and orders that were never finished.
+  const payments = canPay ? await finishPayments().catch((e) => (console.error("[scheduler] payments", e), 0)) : 0;
+  const expired = await expireVerifications().catch((e) => (console.error("[scheduler] verification dates", e), 0));
   // Class audio pauses whose time is up (the person's own page normally ends them first), and protection
   // records older than the retention period (Admin → Chat safety → Settings).
   const lifted = await liftExpiredRestrictions().catch((e) => (console.error("[scheduler] restrictions", e), 0));
@@ -38,9 +98,11 @@ export async function runScheduler(): Promise<number> {
   const stats = await refreshTutorStats().catch((e) => (console.error("[scheduler] tutor stats", e), 0));
   // New tutors and jobs for people's saved searches (at once, daily or weekly, as each person chose).
   const alerts = await checkSearchAlerts().catch((e) => (console.error("[scheduler] search alerts", e), 0));
+  // Once a day: uploads that were never attached to a message, homework, job or profile.
+  await removeUnattachedFiles().catch((e) => console.error("[scheduler] files", e));
   // The quick copy of the subject catalog, made again once a day.
   await db().then(checkCatalogCopy).catch((e) => console.error("[scheduler] catalog copy", e));
-  return (r.ok ? (r.data as number) : 0) + closed + refunds + lifted + forgotten + stats + alerts;
+  return lessons + closed + refunds + payments + lifted + forgotten + stats + alerts + expired;
 }
 
 export async function maybeRunScheduler(): Promise<void> {

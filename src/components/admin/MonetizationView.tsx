@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, Check, Coins, Pencil, Plus, Receipt, Trash2 } from 
 import type { LeadTransaction, Payment, Subscription } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useFlag, useNow, usePricing, useTutors, useViewerTimezone } from "@/lib/store/hooks";
-import { CREDITS_PER_APPLICATION, FREE_PLAN_ID, findPlan, packPrice, planFeatureLines, planPrice, starterPlan, type CreditPack, type Plan } from "@/lib/data/platform";
+import { CREDITS_PER_APPLICATION, FREE_PLAN_ID, activePlanId, findPlan, packPrice, planFeatureLines, planPrice, starterPlan, type CreditPack, type Plan } from "@/lib/data/platform";
 import { formatDateTime, formatRelative, pluralize } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -93,7 +93,7 @@ function MonetizationInner() {
       if (!sub) {
         counts.free.active++;
         counts.free.implicit++;
-      } else (counts[sub.plan] ??= empty())[sub.status]++;
+      } else (counts[activePlanId(sub)] ??= empty())[activePlanId(sub) === sub.plan ? sub.status : "active"]++;
     }
     return { counts, total: ids.size };
   }, [tutors, subs, pricing]);
@@ -116,7 +116,7 @@ function MonetizationInner() {
       const sub = subs[tutorId];
       return {
         tutorId,
-        plan: findPlan(pricing, sub?.plan ?? FREE_PLAN_ID) ?? starterPlan(pricing),
+        plan: findPlan(pricing, activePlanId(sub)) ?? starterPlan(pricing),
         subStatus: sub?.status ?? null,
         balance: list.reduce((a, t) => a + t.delta, 0),
         granted: list.filter((t) => t.delta > 0 && !PURCHASE.test(t.reason)).reduce((a, t) => a + t.delta, 0),

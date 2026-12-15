@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowUpRight, CircleCheck, CircleSlash, ClipboardList, Eye, Flag, GraduationCap, MessageSquare, Paperclip, RotateCcw, Star, UserRound, UserRoundX } from "lucide-react";
 import type { Message, Report, User } from "@/lib/types";
+import { APPEAL_REASON } from "@/lib/safety";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useNow, useViewerTimezone } from "@/lib/store/hooks";
@@ -103,7 +104,9 @@ function useTargetSummary() {
       switch (r.targetType) {
         case "message": {
           const m = msgById.get(r.targetId);
-          return m ? { text: `${dir.name(m.senderId)}: “${clip(m.body, 80)}”`, missing: false } : { text: `Message ${r.targetId} — no longer exists`, missing: true };
+          if (m) return { text: `${dir.name(m.senderId)}: “${clip(m.body, 80)}”`, missing: false };
+          // The report keeps the message's own text; the chat itself is opened separately, with a reason.
+          return r.conversationId ? { text: `${r.senderId ? `${dir.name(r.senderId)}: ` : ""}${r.quote ? `“${clip(r.quote, 80)}”` : "a file"}`, missing: false } : { text: `Message ${r.targetId} — no longer exists`, missing: true };
         }
         case "review": {
           const v = revById.get(r.targetId);
@@ -284,12 +287,13 @@ function ReportDetail({ report }: { report: Report }) {
   const now = useNow(60_000);
 
   const message = report.targetType === "message" ? messages.find((m) => m.id === report.targetId) : undefined;
+  const conversationId = report.conversationId ?? message?.conversationId;
   const reporter = dir.userById.get(report.reporterId);
 
   const related = React.useMemo(() => {
     const needle = report.id.toLowerCase();
     const targets = new Set<string>([report.targetId]);
-    if (message) targets.add(message.conversationId);
+    if (conversationId) targets.add(conversationId);
     if (report.targetType === "tutor") {
       const account = dir.tutorUser.get(report.targetId);
       if (account) targets.add(account.id);
@@ -302,7 +306,7 @@ function ReportDetail({ report }: { report: Report }) {
           Object.values(a.meta ?? {}).some((v) => typeof v === "string" && v.toLowerCase().includes(needle)),
       ),
     ).slice(0, 10);
-  }, [auditLogs, report, message, dir]);
+  }, [auditLogs, report, conversationId, dir]);
 
   return (
     <div className="divide-y divide-line">
@@ -347,10 +351,10 @@ function ReportDetail({ report }: { report: Report }) {
         <TargetPreview report={report} message={message} />
       </Section>
 
-      {message && (
+      {conversationId && (
         <Section title="Conversation" description="The rest of the thread stays private until you log a reason for access.">
-          <ConversationAccess key={`${report.id}:${message.conversationId}`} conversationId={message.conversationId} context={`report ${report.id}`}>
-            {() => <Transcript conversationId={message.conversationId} highlightId={message.id} />}
+          <ConversationAccess key={`${report.id}:${conversationId}`} conversationId={conversationId} context={`report ${report.id}`}>
+            {() => <Transcript conversationId={conversationId} highlightId={report.targetId} />}
           </ConversationAccess>
         </Section>
       )}
@@ -398,7 +402,19 @@ function MessageTarget({ report, message }: { report: Report; message?: Message 
   const conversations = useApp((s) => s.conversations);
   const dir = useDirectory();
   const tz = useViewerTimezone();
-  if (!message) return <Missing>Message <Mono>{report.targetId}</Mono> no longer exists, so its content can&apos;t be shown.</Missing>;
+  if (!message) {
+    // Until staff open the conversation (below), only the reported message itself is shown.
+    if (!report.conversationId) return <Missing>Message <Mono>{report.targetId}</Mono> no longer exists, so its content can&apos;t be shown.</Missing>;
+    const href = report.senderId ? personHref(report.senderId, dir) : undefined;
+    return (
+      <figure className="rounded-lg border border-warning-200 bg-warning-50/60 px-4 py-3">
+        <blockquote className="whitespace-pre-wrap break-words text-[14px] leading-relaxed text-ink">{report.quote ? `“${report.quote}”` : "The message has no text (a file only)."}</blockquote>
+        <figcaption className="mt-2 text-[12.5px] text-muted">
+          Written by {href ? <TextLink href={href}>{dir.name(report.senderId)}</TextLink> : dir.name(report.senderId)}
+        </figcaption>
+      </figure>
+    );
+  }
   const conv = conversations.find((c) => c.id === message.conversationId);
   const senderHref = personHref(message.senderId, dir);
   return (
@@ -665,12 +681,29 @@ const CLOSE_COPY: Record<"actioned" | "dismissed", { title: string; description:
   },
 };
 
+/** An appeal against a suspension: accepting it reactivates the account. */
+const APPEAL_COPY: typeof CLOSE_COPY = {
+  actioned: {
+    title: "Accept this appeal?",
+    description: "The account becomes active again and the person is told. You can suspend it again later from Users.",
+    confirm: "Accept and reactivate",
+    toast: "Appeal accepted — account active again",
+  },
+  dismissed: {
+    title: "Keep the suspension?",
+    description: "The account stays suspended and the person is told that the decision stays.",
+    confirm: "Keep suspended",
+    toast: "Appeal closed — account stays suspended",
+  },
+};
+
 function ReportActions({ report }: { report: Report }) {
   const setReportStatus = useApp((s) => s.setReportStatus);
   const dir = useDirectory();
   const [confirm, setConfirm] = React.useState<"actioned" | "dismissed" | null>(null);
   const shown = useSticky(confirm);
   const closed = report.status === "actioned" || report.status === "dismissed";
+  const copy = report.reason === APPEAL_REASON ? APPEAL_COPY : CLOSE_COPY;
 
   const apply = async (status: Status, message: string) => {
     const res = await setReportStatus(report.id, status);
@@ -699,21 +732,21 @@ function ReportActions({ report }: { report: Report }) {
             </PermissionButton>
           )}
           <PermissionButton permission="reports.moderate" variant="secondary" onClick={() => setConfirm("dismissed")}>
-            <CircleSlash /> Dismiss
+            <CircleSlash /> {copy === APPEAL_COPY ? "Keep suspended" : "Dismiss"}
           </PermissionButton>
           <PermissionButton permission="reports.moderate" onClick={() => setConfirm("actioned")}>
-            <CircleCheck /> Action taken
+            <CircleCheck /> {copy === APPEAL_COPY ? "Accept appeal" : "Action taken"}
           </PermissionButton>
         </>
       )}
       <ConfirmDialog
         open={!!confirm}
         onOpenChange={(o) => !o && setConfirm(null)}
-        title={shown ? CLOSE_COPY[shown].title : "Close report"}
-        description={shown ? CLOSE_COPY[shown].description : undefined}
-        confirmLabel={shown ? CLOSE_COPY[shown].confirm : "Confirm"}
+        title={shown ? copy[shown].title : "Close report"}
+        description={shown ? copy[shown].description : undefined}
+        confirmLabel={shown ? copy[shown].confirm : "Confirm"}
         onConfirm={async () => {
-          if (confirm && (await apply(confirm, CLOSE_COPY[confirm].toast))) setConfirm(null);
+          if (confirm && (await apply(confirm, copy[confirm].toast))) setConfirm(null);
         }}
       >
         <p className="text-[13px] text-ink-2">

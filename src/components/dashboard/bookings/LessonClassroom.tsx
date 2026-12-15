@@ -6,6 +6,7 @@ import type { Booking } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
 import { useViewerTimezone } from "@/lib/store/hooks";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/Overlay";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
 import { GuestLinkBox } from "@/components/classroom/live/LiveClassroom";
 import { prefetchSpeechReader } from "@/components/classroom/live/deviceSpeech";
@@ -38,6 +39,7 @@ interface Recap {
   transcript: string | null;
   summary: string | null;
   summaryAt: string | null;
+  summaryState: "writing" | "failed" | "done" | "none" | null;
   snapshots: { title: string; at: string; url: string }[];
   aiRecap: boolean;
 }
@@ -55,6 +57,7 @@ export function LessonClassroomCard({ booking }: { booking: Booking }) {
   const [showTranscript, setShowTranscript] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [reload, setReload] = React.useState(0);
+  const [ask, setAsk] = React.useState<{ op: string; body: Record<string, unknown>; title: string; text: string } | null>(null);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -150,7 +153,7 @@ export function LessonClassroomCard({ booking }: { booking: Booking }) {
                       </p>
                     </div>
                     {info.isHost && (
-                      <Button size="sm" variant="ghost" aria-label={`Remove ${b.title}`} onClick={() => void post("delete-board", { boardId: b.id })}>
+                      <Button size="sm" variant="ghost" aria-label={`Remove ${b.title}`} onClick={() => setAsk({ op: "delete-board", body: { boardId: b.id }, title: "Remove this whiteboard?", text: `"${b.title}" and its picture are deleted for both of you. This can't be undone.` })}>
                         <Trash2 />
                       </Button>
                     )}
@@ -177,7 +180,16 @@ export function LessonClassroomCard({ booking }: { booking: Booking }) {
                   <FileText className="size-4 text-brand" aria-hidden /> {showTranscript ? "Hide the transcript" : "Show the transcript"}
                 </button>
                 {showTranscript && <pre className="mt-2 max-h-72 overflow-y-auto whitespace-pre-wrap border border-line bg-canvas p-3 font-sans text-[13px] leading-relaxed text-ink-2">{recap.transcript}</pre>}
-                {!recap.summary && <p className="mt-1 text-[12px] text-muted">{recap.aiRecap ? "The AI recap is being written. Check back in a minute." : "AI recaps aren't switched on."}</p>}
+                {!recap.summary && recap.aiRecap && (
+                  <p className="mt-1 text-[12px] text-muted">
+                    {recap.summaryState === "writing" ? "The AI recap is being written. Check back in a minute." : recap.summaryState === "failed" ? "The AI recap couldn't be written." : "There's no AI recap yet."}{" "}
+                    {recap.summaryState !== "writing" && info.isHost && (
+                      <button type="button" className="font-semibold text-ink underline underline-offset-4" onClick={() => void post("recap-again", {})}>
+                        Write it now
+                      </button>
+                    )}
+                  </p>
+                )}
               </div>
             )}
             {recap.snapshots.length > 0 && (
@@ -194,13 +206,25 @@ export function LessonClassroomCard({ booking }: { booking: Booking }) {
               </div>
             )}
             {info.isHost && (
-              <Button size="sm" variant="ghost" onClick={() => void post("delete-recap", {})}>
+              <Button size="sm" variant="ghost" onClick={() => setAsk({ op: "delete-recap", body: {}, title: "Delete the transcript and snapshots?", text: "They're deleted for both of you, with the recap. This can't be undone." })}>
                 <Trash2 /> Delete the transcript and snapshots
               </Button>
             )}
           </section>
         )}
       </CardContent>
+      <ConfirmDialog
+        open={!!ask}
+        onOpenChange={(o) => !o && setAsk(null)}
+        title={ask?.title ?? ""}
+        description={ask?.text}
+        confirmLabel="Delete"
+        tone="danger"
+        onConfirm={async () => {
+          if (ask) await post(ask.op, ask.body);
+          setAsk(null);
+        }}
+      />
     </Card>
   );
 }

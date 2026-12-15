@@ -2,8 +2,8 @@ import { z } from "zod";
 import { asCurrency, budgetLimits, formatMoney, type Currency } from "@/lib/money";
 import type { Grade, TeachingMode, Tutor } from "@/lib/types";
 import { GRADE_LABEL, LANGUAGES, LEARNING_SUPPORT, getSubject, subjectName } from "@/lib/data/catalog";
-import { resolveLocation } from "@/lib/data/geo";
-import { isPostalCode, POSTAL_ERROR } from "@/lib/postal";
+import { locationLabel, resolveLocation } from "@/lib/data/geo";
+import { isPostalCode } from "@/lib/postal";
 import { rankTutors, type MatchCriteria } from "@/lib/matching";
 import { toQueryString, type TutorSearch } from "@/lib/search";
 import { daysSummary, timesSummary, type TimeOfDay } from "@/components/jobs/jobUtils";
@@ -47,13 +47,13 @@ export const answersSchemaFor = (currency: Currency) => {
     days: z.array(z.string()),
     timesOfDay: z.array(z.enum(["morning", "afternoon", "evening"])),
     mode: z.enum(["", "online", "in_person", "either"]),
-    zip: z.string().refine((v) => v === "" || isPostalCode(v), POSTAL_ERROR),
+    zip: z.string().refine((v) => v === "" || !!resolveLocation(v), "Choose a city or postal code we can find."),
     minExperience: z.string(),
     language: z.string(),
     support: z.array(z.string()),
   })
   .superRefine((v, ctx) => {
-    if (v.mode === "in_person" && !v.zip) ctx.addIssue({ code: "custom", path: ["zip"], message: "Add your ZIP code so we can check who's within reach." });
+    if (v.mode === "in_person" && !v.zip) ctx.addIssue({ code: "custom", path: ["zip"], message: "Add your city or postal code so we can check who's within reach." });
   });
 };
 /** US dollars; the concierge uses answersSchemaFor(the visitor's currency). */
@@ -132,7 +132,7 @@ export function paramsToAnswers(p: URLSearchParams): Answers {
     days: (p.get("days") ?? "").split(",").filter((d) => DAYS.includes(d)),
     timesOfDay: (p.get("times") ?? "").split(",").filter((t): t is TimeOfDay => TIMES.includes(t as TimeOfDay)),
     mode: ["online", "in_person", "either"].includes(mode) ? (mode as ModeChoice) : "",
-    zip: isPostalCode(zip) ? zip : "",
+    zip: resolveLocation(zip) ? zip : "",
     minExperience: /^\d{1,2}$/.test(exp) ? exp : "",
     language: LANGUAGES.includes(lang) ? lang : "",
     support: (p.get("support") ?? "").split(",").filter((s) => LEARNING_SUPPORT.includes(s)),
@@ -163,7 +163,13 @@ export function postRequirementHref(a: Answers): string {
   if (a.subject) p.set("subject", a.subject);
   if (a.grade) p.set("grade", a.grade);
   if (a.mode) p.set("mode", a.mode === "either" ? "both" : a.mode);
-  if (a.zip) p.set("zip", a.zip);
+  if (isPostalCode(a.zip)) p.set("zip", a.zip);
+  if (a.budgetMax) p.set("budgetMax", a.budgetMax);
+  if (a.days.length) p.set("days", a.days.join(","));
+  if (a.timesOfDay.length) p.set("times", a.timesOfDay.join(","));
+  if (a.minExperience) p.set("exp", a.minExperience);
+  if (a.language) p.set("lang", a.language);
+  if (a.support.length) p.set("support", a.support.join(","));
   if (a.goal.trim()) p.set("goal", a.goal.trim());
   const qs = p.toString();
   return qs ? `/post-requirement?${qs}` : "/post-requirement";
@@ -183,8 +189,7 @@ export function summarize(a: Answers, currency: Currency = "USD"): { key: Answer
   if (a.grade) out.push({ key: "grade", label: GRADE_LABEL[a.grade] });
   if (a.mode) out.push({ key: "mode", label: MODE_CHOICE_LABEL[a.mode] });
   if (a.zip) {
-    const p = resolveLocation(a.zip);
-    out.push({ key: "zip", label: p ? `Near ${a.zip}` : `ZIP ${a.zip}` });
+    out.push({ key: "zip", label: `Near ${locationLabel(a.zip)}` });
   }
   if (a.budgetMax) out.push({ key: "budgetMax", label: `Up to ${formatMoney(Number(a.budgetMax) * 100, currency)}/hr` });
   if (a.days.length) out.push({ key: "days", label: daysSummary(a.days) });

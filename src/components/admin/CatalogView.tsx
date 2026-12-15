@@ -198,7 +198,7 @@ function CatalogInner({ publicRoutes, tab }: { publicRoutes: string[] | null; ta
       {tab === "subjects" ? (
         <>
           <InlineAlert tone="info" title="What you add here shows on the website" className="mb-6">
-            Subjects and sub-categories you add, rename, reorder or hide update the website&rsquo;s menus, search, filters, subject pages, tutor profiles and every subject picker. Until the database is connected, changes are saved in this browser only.
+            Subjects and sub-categories you add, rename, reorder or hide update the website&rsquo;s menus, search, filters, subject pages, tutor profiles and every subject picker.
           </InlineAlert>
           {catalog.allCategories.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line-strong bg-surface">

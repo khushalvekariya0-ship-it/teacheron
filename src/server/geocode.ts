@@ -48,6 +48,22 @@ export async function pointOf(place: string, country?: string): Promise<Point | 
   return point;
 }
 
+/** Gives a job outside the US the coordinates of its city, so tutors nearby find it by distance. */
+export async function placeJob(requirementId: string): Promise<boolean> {
+  const d = await db();
+  const r = await d.findOne<{ country: string | null; city: string | null; state: string | null; lat?: number | null }>("requirements", { id: requirementId }, { projection: { country: 1, city: 1, state: 1, lat: 1 } });
+  if (!r || !r.country || r.country === "US" || !r.city || r.lat != null) return false;
+  try {
+    const p = await pointOf(`${r.city}${r.state ? `, ${r.state}` : ""}`, r.country);
+    if (!p) return false;
+    await d.updateOne("requirements", { id: requirementId, city: r.city, state: r.state }, { $set: { lat: p.lat, lng: p.lng } });
+    return true;
+  } catch (e) {
+    console.warn("[geocode] couldn't place job", requirementId, (e as Error)?.message);
+    return false;
+  }
+}
+
 /** Gives a tutor outside the US the coordinates of their city (US tutors are placed offline already). */
 export async function placeTutor(tutorId: string): Promise<boolean> {
   const d = await db();

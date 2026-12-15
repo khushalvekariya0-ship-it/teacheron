@@ -108,7 +108,7 @@ export function JobPosting({
       <dl className="mt-7 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line lg:grid-cols-4">
         <Fact icon={<Wallet />} label="Budget" value={<span className="tabular-nums">{budgetRange(job)}</span>} />
         <Fact icon={job.modes.length === 1 && inPerson ? <Users /> : <Monitor />} label="Format" value={modesLabel(job.modes)} />
-        <Fact icon={<MapPin />} label="Location" value={locationLabel(job)} sub={inPerson && job.zip ? `ZIP ${job.zip}` : undefined} />
+        <Fact icon={<MapPin />} label="Location" value={locationLabel(job)} sub={inPerson && job.zip ? job.zip : undefined} />
         <Fact icon={<CalendarDays />} label="Frequency" value={`${job.sessionsPerWeek}× per week`} />
       </dl>
 
@@ -186,7 +186,7 @@ export function JobPosting({
 
         <p className="flex items-start gap-2.5 rounded-xl bg-canvas px-4 py-3 text-[13px] leading-relaxed text-ink-2">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
-          For privacy, tutors see only the city{inPerson ? " and ZIP code" : ""} — never the family&apos;s name, email, phone number or street address.
+          For privacy, tutors see only the city{inPerson ? " and postal code" : ""} — never the family&apos;s name, email, phone number or street address.
         </p>
       </div>
     </article>

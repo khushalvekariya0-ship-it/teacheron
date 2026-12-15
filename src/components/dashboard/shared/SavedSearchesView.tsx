@@ -104,10 +104,9 @@ function Inner({ me }: { me: User }) {
           const filters = parseJobFilters(params);
           const point = jobFilterPoint(filters);
           const count = requirements.filter((r) => r.status === "published" && jobMatches(r, filters, point, now)).length;
-          const base = isTutor ? "/dashboard/jobs" : "/tutor-jobs";
-          return { search: s, chips: jobChips(s.query), count, noun: "open job", href: `${base}${params.size ? `?${params}` : ""}` };
+          return { search: s, chips: jobChips(s.query), count, noun: "open job", href: `/tutor-jobs${params.size ? `?${params}` : ""}` };
         }),
-    [saved, me.id, tutors, currency, requirements, isTutor, now],
+    [saved, me.id, tutors, currency, requirements, now],
   );
 
   const setFrequency = async (s: SavedSearch, frequency: AlertFrequency) => {

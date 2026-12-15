@@ -38,7 +38,7 @@ export function SubscriptionView() {
   const { me, tutor } = useMyTutor();
   const tz = useViewerTimezone();
   const now = useNow(60_000);
-  const { plan: current, status, renewsAt } = useMyPlan(tutor?.id);
+  const { plan: current, status, renewsAt, endedPlan } = useMyPlan(tutor?.id);
   const payments = useApp((s) => s.payments);
   const pricing = usePricing();
   const changePlan = useApp((s) => s.changePlan);
@@ -105,6 +105,12 @@ export function SubscriptionView() {
   return (
     <div className="space-y-8">
       <PageHeader title="Subscription" description="Choose the plan that fits how much you teach. Plans never change your match score in search." />
+
+      {endedPlan && (
+        <InlineAlert tone="warning" title={`Your ${endedPlan.name} month has ended`}>
+          You&apos;re on Starter now, so new lessons use Starter&apos;s commission. Pay for {endedPlan.name} again below to get it back. Your credits stay.
+        </InlineAlert>
+      )}
 
       {/* Current plan */}
       <Card className="overflow-hidden">

@@ -152,7 +152,7 @@ function DisputeInner({ id }: { id: string }) {
                   </ul>
                 )}
                 <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted">
-                  <Lock className="size-3 shrink-0" aria-hidden /> Files open from secure storage in production; access is logged.
+                  <Lock className="size-3 shrink-0" aria-hidden /> Files are private: only staff and the two people in the dispute can open them.
                 </p>
               </div>
             </CardContent>
@@ -172,6 +172,7 @@ function DisputeInner({ id }: { id: string }) {
                       { label: "Payment", value: <PaymentStatusBadge status={b.paymentStatus} /> },
                     ]}
                   />
+                  {b.mode === "online" && <Attendance bookingId={b.id} tz={tz} ownLink={!!b.videoLink} />}
                   <div>
                     <h3 className="mb-3 text-[13px] font-medium text-ink">Booking history</h3>
                     <Timeline items={bookingHistoryItems(b, dir, tz)} />
@@ -319,7 +320,7 @@ function DisputeInner({ id }: { id: string }) {
         </aside>
       </div>
 
-      {b && <ResolveDialog open={resolveOpen} onOpenChange={setResolveOpen} dispute={d} booking={b} />}
+      {b && <ResolveDialog open={resolveOpen} onOpenChange={setResolveOpen} dispute={d} booking={b} refunded={refundedCents(related.rows)} />}
     </>
   );
 }
@@ -357,6 +358,55 @@ function auditItem(a: AuditLog, actor: string, tz: string, currency: Currency) {
       title = humanize(a.action);
   }
   return { key: a.id, title, tone, body, meta: `${actor} · ${formatDateTime(a.createdAt, tz)}` };
+}
+
+interface Attended {
+  name: string;
+  role: string;
+  firstSeen: string;
+  lastSeen: string;
+  minutes: number;
+  joins: number;
+}
+
+/** Who was in the TutorLink classroom, and for how long: what decides a no-show report. */
+function Attendance({ bookingId, tz, ownLink }: { bookingId: string; tz: string; ownLink: boolean }) {
+  const [rows, setRows] = React.useState<Attended[] | "error" | null>(null);
+  React.useEffect(() => {
+    let live = true;
+    fetch(`/api/classroom/info?id=${encodeURIComponent(bookingId)}`, { cache: "no-store" })
+      .then(async (r) => (r.ok ? ((await r.json()) as { attendance?: Attended[] }).attendance ?? [] : ("error" as const)))
+      .catch(() => "error" as const)
+      .then((x) => live && setRows(x));
+    return () => {
+      live = false;
+    };
+  }, [bookingId]);
+  return (
+    <div>
+      <h3 className="mb-2 text-[13px] font-medium text-ink">Who was in the class</h3>
+      {rows === null ? (
+        <p className="text-[13px] text-muted">Loading…</p>
+      ) : rows === "error" ? (
+        <p className="text-[13px] text-danger">The attendance couldn&apos;t be loaded. Refresh the page to try again.</p>
+      ) : rows.length === 0 ? (
+        <p className="text-[13px] text-muted">Nobody opened the TutorLink classroom.{ownLink ? " This lesson had an outside meeting link, which TutorLink can't see: ask both sides." : ""}</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          {rows.map((a) => (
+            <li key={`${a.name}-${a.firstSeen}`} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 px-3.5 py-2.5 text-[13px]">
+              <span className="font-medium text-ink">
+                {a.name} <span className="font-normal text-muted">· {a.role}</span>
+              </span>
+              <span className="tabular-nums text-muted">
+                {a.minutes < 1 ? "under a minute" : `${a.minutes} min`} · {formatDateTime(a.firstSeen, tz)} to {formatDateTime(a.lastSeen, tz)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function MessageList({ conversationId }: { conversationId: string }) {
@@ -482,7 +532,7 @@ function ResolutionSummary({ dispute: d, tz, currency }: { dispute: Dispute; tz:
 
 /* ─── Resolve dialog ─────────────────────────────────────────────────────────── */
 
-function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: boolean; onOpenChange: (o: boolean) => void; dispute: Dispute; booking: Booking }) {
+function ResolveDialog({ open, onOpenChange, dispute: d, booking: b, refunded }: { open: boolean; onOpenChange: (o: boolean) => void; dispute: Dispute; booking: Booking; refunded: number }) {
   const resolve = useApp((s) => s.resolveDispute);
   const policy = useApp((s) => s.policy);
   const { can } = useStaff();
@@ -490,7 +540,14 @@ function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: b
   const currency = asCurrency(b.currency);
   const fmt = (minor: number) => formatMoney(minor, currency);
   const canRefund = can("payments.refund");
-  const refundable = canRefund && paid > 0;
+  // What was really taken, less what was already given back.
+  const left = b.paymentStatus === "paid" || b.paymentStatus === "partially_refunded" ? Math.max(0, paid - refunded) : 0;
+  const refundable = canRefund && left > 0;
+  // The family says the tutor didn't come: agreeing closes it as a tutor no-show (also for a free lesson).
+  const noShowReport = d.reason === "tutor_no_show" && d.openedBy === b.bookerId;
+  const fullAllowed = canRefund && (left > 0 || noShowReport);
+  const noShowCredit = fromDollarSetting(policy.tutorNoShowCreditCents, currency);
+  const creditMax = Math.max(paid, noShowCredit);
 
   const [outcome, setOutcome] = React.useState<Outcome | undefined>(undefined);
   const [amount, setAmount] = React.useState("");
@@ -513,14 +570,15 @@ function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: b
     if (!needsAmount) return undefined;
     if (!parsed.ok) return parsed.error;
     if (parsed.cents <= 0) return `Enter an amount greater than ${fmt(0)}.`;
-    if (outcome === "partial_refund" && parsed.cents > paid) return `A refund can't exceed the ${fmt(paid)} that was paid.`;
-    if (outcome === "partial_refund" && parsed.cents === paid) return "That's the full amount — choose Full refund instead.";
+    if (outcome === "partial_refund" && parsed.cents > left) return `A refund can't be more than the ${fmt(left)} left on this payment.`;
+    if (outcome === "credit" && parsed.cents > creditMax) return `Credit can't be more than ${fmt(creditMax)}.`;
+    if (outcome === "partial_refund" && parsed.cents === left) return "That's the full amount — choose Full refund instead.";
     return undefined;
   })();
-  const outcomeError = !outcome ? "Choose an outcome." : (outcome === "full_refund" || outcome === "partial_refund") && !refundable ? "Refunds aren't available for this dispute." : undefined;
+  const outcomeError = !outcome ? "Choose an outcome." : (outcome === "full_refund" && !fullAllowed) || (outcome === "partial_refund" && !refundable) ? "Refunds aren't available for this dispute." : undefined;
   const noteError = note.trim().length < 10 ? "Explain the decision in at least 10 characters." : undefined;
 
-  const cents = outcome === "full_refund" ? paid : needsAmount && parsed.ok ? parsed.cents : 0;
+  const cents = outcome === "full_refund" ? left : needsAmount && parsed.ok ? parsed.cents : 0;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -537,7 +595,8 @@ function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: b
     onOpenChange(false);
   };
 
-  const bookingAfter = b.status === "disputed" ? (outcome === "full_refund" || outcome === "partial_refund" ? "refunded" : "completed") : null;
+  const before = [...b.history].reverse().find((e) => e.to === "disputed")?.from;
+  const bookingAfter = b.status === "disputed" ? (outcome === "full_refund" ? (noShowReport ? "no_show_tutor" : "refunded") : outcome === "no_refund" && (before === "no_show_student" || before === "no_show_tutor") ? before : "completed") : null;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -549,7 +608,8 @@ function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: b
                 You can record platform credit or no refund, or escalate the dispute to an administrator. Full and partial refunds require
               </PermissionNotice>
             )}
-            {canRefund && paid === 0 && <InlineAlert tone="info">Nothing was charged for this lesson, so there&apos;s nothing to refund.</InlineAlert>}
+            {canRefund && left === 0 && <InlineAlert tone="info">{paid > 0 && refunded >= paid ? "This lesson was already refunded in full, so there's nothing left to refund." : "Nothing was charged for this lesson, so there's nothing to refund."}</InlineAlert>}
+            {refunded > 0 && left > 0 && <InlineAlert tone="info">{fmt(refunded)} of {fmt(paid)} was already refunded. Up to {fmt(left)} is left.</InlineAlert>}
             {paid > 0 && b.paymentStatus === "authorized" && (
               <InlineAlert tone="info">The card for this booking was authorized but no charge was captured. Check the payment records before choosing a refund.</InlineAlert>
             )}
@@ -566,8 +626,8 @@ function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: b
                   setTouched((t) => ({ ...t, outcome: true }));
                 }}
                 options={[
-                  { value: "full_refund", label: "Full refund", description: refundable ? `Return ${fmt(paid)} to the original payment method.` : !canRefund ? "Requires payments.refund." : "Nothing to refund.", disabled: !refundable },
-                  { value: "partial_refund", label: "Partial refund", description: refundable ? "Return part of the payment to the card." : !canRefund ? "Requires payments.refund." : "Nothing to refund.", disabled: !refundable },
+                  { value: "full_refund", label: noShowReport ? "Tutor didn't come" : "Full refund", description: fullAllowed ? `${left > 0 ? `Return ${fmt(left)} to the original payment method.` : "Nothing was charged."}${noShowReport && noShowCredit > 0 ? ` The booker also gets ${fmt(noShowCredit)} platform credit.` : ""}` : !canRefund ? "Requires payments.refund." : "Nothing to refund.", disabled: !fullAllowed },
+                  { value: "partial_refund", label: "Partial refund", description: refundable ? "Return part of the payment. The lesson counts as completed and the tutor is paid the rest." : !canRefund ? "Requires payments.refund." : "Nothing to refund.", disabled: !refundable },
                   { value: "credit", label: "Platform credit", description: "Record credit for the booker instead of a card refund." },
                   { value: "no_refund", label: "No refund", description: "Reject the claim. The dispute closes as rejected." },
                 ]}
@@ -587,7 +647,7 @@ function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: b
                 hint={
                   outcome === "credit"
                     ? `Booking policy credit for a tutor no-show: ${fmt(fromDollarSetting(policy.tutorNoShowCreditCents, currency))}. Added to the booker's Study Credits.`
-                    : `Up to ${fmt(paid)}.`
+                    : `Up to ${fmt(left)}.`
                 }
               >
                 <Input
@@ -623,7 +683,7 @@ function ResolveDialog({ open, onOpenChange, dispute: d, booking: b }: { open: b
                   </li>
                   <li>
                     {outcome === "full_refund" || outcome === "partial_refund"
-                      ? `${cents ? fmt(cents) : "The amount above"} is refunded to the original payment method and recorded under Payments.`
+                      ? cents || outcome === "partial_refund" ? `${cents ? fmt(cents) : "The amount above"} is refunded to the original payment method and recorded under Payments.` : "No refund is needed: nothing was charged."
                       : outcome === "credit"
                         ? `${cents ? fmt(cents) : "The amount above"} is recorded as platform credit. No card refund is made.`
                         : "No money is returned."}

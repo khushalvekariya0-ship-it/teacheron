@@ -236,7 +236,7 @@ export function searchTutors(tutors: Tutor[], s: TutorSearch, currency: Currency
     if (s.category && t.category !== s.category) return false;
     if (s.support && !t.learningSupport.includes(s.support)) return false;
     if (s.verified && t.verification.identity !== "verified") return false;
-    if (s.certified && !t.certifications.some((c) => c.verified)) return false;
+    if (s.certified && (t.verification.certification !== "verified" || !t.certifications.some((c) => c.verified))) return false;
     if (s.trial && !t.trial.enabled) return false;
     if (s.instant && t.rules.requiresApproval) return false;
     if (!availableIn(t, days, times)) return false;

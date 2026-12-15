@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useForm, type DefaultValues, type FieldValues, type UseFormReturn } from "react-hook-form";
+import { useForm, type DefaultValues, type FieldValues, type Resolver, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { ArrowRight, Check, Lock, Search } from "lucide-react";
@@ -43,13 +43,13 @@ function ProfilePart<T extends FieldValues>({
   title: string;
   description: string;
   rows: SummaryRow[];
-  schema: z.ZodTypeAny;
+  schema: z.ZodType<T, T>;
   values: () => T;
   onSave: (v: T) => Promise<Result<unknown>>;
   render: (form: UseFormReturn<T>) => React.ReactNode;
 }) {
   const ed = useEditor();
-  const form = useForm<T>({ resolver: zodResolver(schema), mode: "onTouched", defaultValues: values() as DefaultValues<T> });
+  const form = useForm<T>({ resolver: zodResolver(schema) as unknown as Resolver<T>, mode: "onTouched", defaultValues: values() as DefaultValues<T> });
   return (
     <Section
       id={id}

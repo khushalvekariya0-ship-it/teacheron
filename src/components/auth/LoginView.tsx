@@ -137,10 +137,11 @@ export function LoginView() {
         <div className="mt-8">
           <EmailCodeForm
             email={confirming}
+            password={form.getValues("password")}
             submitLabel="Confirm and log in"
-            onVerified={async () => {
+            onVerified={async (password) => {
               // Confirmed: finish this sign-in with the password already typed (two-step login still applies).
-              const r = await signIn(confirming, form.getValues("password"));
+              const r = await signIn(confirming, password);
               setConfirming(null);
               if (!r.ok) {
                 setError({ title: r.error, detail: "" });

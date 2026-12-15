@@ -3,7 +3,7 @@ export const SITE = {
   legalName: "TutorLink, Inc.",
   tagline: "Find the Right Tutor. Learn With Confidence.",
   description:
-    "Connect with qualified tutors for personalized online and in-person learning across the United States.",
+    "Connect with qualified tutors for personalized online and in-person learning, wherever you are.",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   /** Shown after "your local emergency number", for members in any country. */
   emergencyNumbers: "112 in India and Europe, 999 in the UK, 911 in the US and Canada",

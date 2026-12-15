@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { BadgeCheck, Clock3, ExternalLink, FileSearch, GraduationCap, ScrollText, ShieldCheck, Upload } from "lucide-react";
+import { BadgeCheck, Clock3, ExternalLink, FileSearch, GraduationCap, ScrollText, Upload } from "lucide-react";
 import type { VerificationKind, VerificationRequest, VerificationStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/store";
@@ -21,7 +21,7 @@ import { FileList, FilePicker, NeedsTutorProfile, formatKb, toPicked, validateDo
 import { useMyTutor } from "./hooks";
 import { uploadAll } from "@/lib/upload";
 
-const KINDS: VerificationKind[] = ["identity", "education", "certification", "background"];
+const KINDS: VerificationKind[] = ["identity", "education", "certification"];
 
 const COPY: Record<VerificationKind, { icon: React.ComponentType<{ className?: string }>; involves: string; upload: string }> = {
   identity: {
@@ -38,11 +38,6 @@ const COPY: Record<VerificationKind, { icon: React.ComponentType<{ className?: s
     icon: ScrollText,
     involves: "We check teaching licenses and certificates with the issuing organization, including the dates they're valid.",
     upload: "Certificate or license showing your name, the issuer and the date issued.",
-  },
-  background: {
-    icon: ShieldCheck,
-    involves: "A background screening run with your written consent. Recommended for anyone working with students under 18.",
-    upload: "Your signed background check consent form.",
   },
 };
 
@@ -100,7 +95,7 @@ export function VerificationView() {
       <div className="grid gap-4 lg:grid-cols-2">
         {KINDS.map((kind, i) => (
           <motion.div key={kind} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: EASE, delay: i * 0.05 }}>
-            <CheckCard kind={kind} status={tutor.verification[kind]} latest={requests.find((r) => r.kind === kind)} tz={tz} onSubmit={(docs) => submit(kind, docs)} />
+            <CheckCard kind={kind} status={tutor.verification[kind]} latest={requests.find((r) => r.kind === kind)} more={(kind === "education" ? tutor.education : kind === "certification" ? tutor.certifications : []).some((e) => !e.verified)} tz={tz} onSubmit={(docs) => submit(kind, docs)} />
           </motion.div>
         ))}
       </div>
@@ -122,12 +117,15 @@ function CheckCard({
   kind,
   status,
   latest,
+  more,
   tz,
   onSubmit,
 }: {
   kind: VerificationKind;
   status: VerificationStatus;
   latest?: VerificationRequest;
+  /** An entry added to the profile after this check was verified: its documents can be sent too. */
+  more: boolean;
   tz: string;
   onSubmit: (docs: { name: string; sizeKb: number; path: string }[]) => Promise<{ ok: true } | { ok: false; error: string }>;
 }) {
@@ -135,7 +133,9 @@ function CheckCard({
   const [files, setFiles] = React.useState<PickedFile[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const canSubmit = CAN_SUBMIT.includes(status);
+  const pending = latest?.status === "submitted" || latest?.status === "under_review";
+  const adding = status === "verified" && more && !pending;
+  const canSubmit = CAN_SUBMIT.includes(status) || adding;
   const inputId = `verify-${kind}`;
   const errorId = `${inputId}-error`;
 
@@ -176,10 +176,10 @@ function CheckCard({
       </div>
 
       <div className="mt-4 flex-1 border-t border-line pt-4">
-        {status === "verified" ? (
+        {status === "verified" && !adding ? (
           <p className="text-sm text-ink-2">
-            Verified{latest?.reviewedAt ? ` on ${formatDate(latest.reviewedAt, tz)}` : ""}.
-            {latest?.expiresAt ? ` Renew before ${formatDate(latest.expiresAt, tz)} to keep your badge.` : ""}
+            Verified{!pending && latest?.reviewedAt ? ` on ${formatDate(latest.reviewedAt, tz)}` : ""}.
+            {pending ? " Your new documents are waiting for review." : latest?.expiresAt ? ` Valid until ${formatDate(latest.expiresAt, tz)}.` : ""}
           </p>
         ) : status === "submitted" || status === "under_review" ? (
           <p className="flex items-start gap-2 text-sm text-ink-2">
@@ -191,6 +191,7 @@ function CheckCard({
           </p>
         ) : (
           <div className="space-y-3">
+            {adding && <p className="text-[13.5px] text-ink-2">Verified. You have added an entry since: send its document to verify it too.</p>}
             {status === "rejected" && (
               <InlineAlert tone="danger" title="Documents weren't accepted">
                 {latest?.note ?? "Please upload clearer or different documents."}

@@ -10,8 +10,11 @@ import { ArrowLink, CtaBand, PageHero, Section, SectionHeading } from "@/compone
 import { CardGrid, Split } from "@/components/marketing/Split";
 import { MessageVignette, ReviewVignette, VerificationVignette } from "@/components/marketing/Vignettes";
 import { VerificationChecksGrid, VerificationFlow } from "@/components/marketing/Verification";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { sitePolicy } from "@/server/public";
 import { SafetyForm } from "@/components/content/SafetyForm";
+
+/** The booking rules quoted here follow Admin → Settings (checked at most once a minute). */
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "Trust & safety",
@@ -48,12 +51,13 @@ const STEPS_IF_BROKEN = [
   { icon: <Gavel />, title: "Removal", body: "Serious or repeated harm closes the account for good, and we report it to the authorities when the law requires." },
 ];
 
-export default function TrustSafetyPage() {
+export default async function TrustSafetyPage() {
+  const policy = await sitePolicy();
   const disputeSteps = [
-    { icon: <Flag />, title: "Open a dispute", body: `From the lesson page, within ${DEFAULT_POLICY.disputeWindowDays} days of the lesson. Choose a reason and add details or files.` },
+    { icon: <Flag />, title: "Open a dispute", body: `From the lesson page, within ${policy.disputeWindowDays} days of the lesson. Choose a reason and add details or files.` },
     { icon: <FileSearch />, title: "We review both sides", body: "Our team looks at the booking history, messages about the lesson and anything either side provides. We may ask for more information." },
     { icon: <Scale />, title: "A clear outcome", body: "A full or partial refund, a credit, or confirmation of the charge — with a note explaining the decision." },
-    { icon: <Wallet />, title: "Payouts wait for the window", body: `Tutor earnings become available only after the ${DEFAULT_POLICY.disputeWindowDays}-day window closes, so refunds never depend on chasing a payment.` },
+    { icon: <Wallet />, title: "Payouts wait for the window", body: `Tutor earnings become available only after the ${policy.disputeWindowDays}-day window closes, so refunds never depend on chasing a payment.` },
   ];
 
   return (
@@ -143,9 +147,9 @@ export default function TrustSafetyPage() {
         <CardGrid
           items={[
             { icon: <UserPlus />, title: "Parents hold the account", body: "Children under 13 learn through a child profile on a parent account. Teens need a parent or guardian's consent." },
-            { icon: <Eye />, title: "Parents see messages", body: "Conversations about a minor are visible to the parent account, labelled with the child's name." },
+            { icon: <Eye />, title: "Parents hold the conversation", body: "When a parent books for a child, the messages with the tutor are in the parent's account, labelled with the child's name." },
             { icon: <MapPin />, title: "No home addresses", body: "In-person tutors show an approximate service area. Families choose where lessons happen." },
-            { icon: <Link2 />, title: "Private lesson links", body: `Online meeting links appear ${DEFAULT_POLICY.meetingLinkVisibleMinutesBefore} minutes before a lesson, on the lesson page only.` },
+            { icon: <Link2 />, title: "Private lesson links", body: `Online meeting links appear ${policy.meetingLinkVisibleMinutesBefore} minutes before a lesson, on the lesson page only.` },
             { icon: <ClipboardList />, title: "A record of every lesson", body: "Attendance, notes and homework are kept on the platform, so parents always know what happened." },
             { icon: <ShieldAlert />, title: "Zero tolerance", body: "Any sign of grooming, exploitation or abuse leads to immediate suspension and a report to the appropriate authorities." },
           ]}
@@ -180,7 +184,7 @@ export default function TrustSafetyPage() {
       </Section>
 
       <Section id="disputes" tone="canvas" className="scroll-mt-16">
-        <SectionHeading eyebrow="Disputes" title="When a lesson goes wrong." description={`A confirmed tutor no-show is refunded in full. For anything else, open a dispute within ${DEFAULT_POLICY.disputeWindowDays} days.`} />
+        <SectionHeading eyebrow="Disputes" title="When a lesson goes wrong." description={`A confirmed tutor no-show is refunded in full. For anything else, open a dispute within ${policy.disputeWindowDays} days.`} />
         <Stagger as="ol" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" stagger={0.08}>
           {disputeSteps.map((s, i) => (
             <StaggerItem as="li" key={s.title} className="relative h-full">
@@ -207,8 +211,8 @@ export default function TrustSafetyPage() {
             <Stagger className="space-y-4" stagger={0.07}>
               {[
                 { t: "From a conversation", b: "Open the conversation menu and choose Report or Block." },
-                { t: "From a lesson page", b: `Report a no-show after ${DEFAULT_POLICY.noShowGraceMinutes} minutes, or open a dispute within ${DEFAULT_POLICY.disputeWindowDays} days.` },
-                { t: "From a profile, review or job post", b: "Use the Report link on the item itself." },
+                { t: "From a lesson page", b: `Report a no-show after ${policy.noShowGraceMinutes} minutes, or open a dispute within ${policy.disputeWindowDays} days.` },
+                { t: "From a tutor's profile", b: "Choose Report this profile. Use it for a review shown there too." },
                 { t: "Anything else, or without an account", b: "Use the form below. No login needed." },
               ].map((r) => (
                 <StaggerItem key={r.t} className="rounded-xl border border-line bg-surface p-4">

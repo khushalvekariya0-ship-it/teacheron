@@ -150,16 +150,52 @@ interface ClassInfo {
  */
 function LessonGate({ booking, me, actor, lessonHref, lessonLink, now }: { booking: Booking; me: User; actor: "booker" | "tutor" | "admin"; lessonHref: string; lessonLink: React.ReactNode; now: number }) {
   const [info, setInfo] = React.useState<ClassInfo | null>(null);
+  // The check failed (offline, or the server didn't answer): say so and try again, rather than open a class the
+  // other side isn't in.
+  const [failed, setFailed] = React.useState<string | null>(null);
+  const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
     let cancelled = false;
-    void fetch(`/api/classroom/info?id=${encodeURIComponent(booking.id)}`)
-      .then((r) => r.json())
-      .then((d: Partial<ClassInfo> & { ok?: boolean }) => !cancelled && setInfo({ ready: !!d.ready && d.ok !== false, endedAt: d.endedAt ?? null }))
-      .catch(() => !cancelled && setInfo({ ready: false, endedAt: null }));
+    void (async () => {
+      try {
+        const r = await fetch(`/api/classroom/info?id=${encodeURIComponent(booking.id)}`, { signal: AbortSignal.timeout(20_000) });
+        const d = (await r.json().catch(() => null)) as (Partial<ClassInfo> & { ok?: boolean; error?: string }) | null;
+        if (cancelled) return;
+        if (!r.ok || !d || d.ok === false) setFailed(d?.error ?? "The server didn't answer. Please try again.");
+        else setInfo({ ready: !!d.ready, endedAt: d.endedAt ?? null });
+      } catch {
+        if (!cancelled) setFailed("Check your internet connection and try again.");
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [booking.id]);
+  }, [booking.id, attempt]);
+
+  if (failed && !info) {
+    return (
+      <Gate>
+        <EmptyState
+          icon={<CalendarX2 />}
+          title="Couldn't open the class"
+          description={failed}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                onClick={() => {
+                  setFailed(null);
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                Try again
+              </Button>
+              {lessonLink}
+            </div>
+          }
+        />
+      </Gate>
+    );
+  }
 
   const ended = (
     <Gate>

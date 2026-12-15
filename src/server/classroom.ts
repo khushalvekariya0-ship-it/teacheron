@@ -10,10 +10,11 @@ import { auditDirect, notifyDirect } from "./auth";
 import { ago, db, duplicateIndex, nowIso } from "./db";
 import { deleteCascade } from "./cascade";
 import { accountById } from "./session";
+import { endAllSessions } from "./local-auth";
 import { env, liveVideoReady } from "./env";
 import { broadcastToRoom, closeRoom, mintToken, removeFromRoom, setPublishAllowed } from "./livekit";
 import { contactSafety } from "./safety-settings";
-import { fileStamp, signedDownload, storePrivateBytes } from "./media";
+import { PRIVATE_BUCKET, fileStamp, removeFile, signedDownload, storePrivateBytes } from "./media";
 import { checkImageBytes, checkScreenFrame } from "./scan";
 import { qrKinds } from "@/lib/domain/qr";
 import { readTextWithAI } from "./ai-read";
@@ -202,6 +203,10 @@ export async function closeFinishedClassrooms(): Promise<number> {
     if (!(await d.updateOne("class_sessions", { _id: id, ended_at: null }, { $set: { ended_at: now, ended_by: "system", updated_at: now } }))) continue;
     await closeRoom(roomFor(id));
     closed++;
+    // The tutor closed the page instead of leaving the class: the recap is written from what was saved.
+    const row = env.geminiKey ? await d.findOne("class_sessions", { _id: id }, { projection: { transcript: 1, summary: 1 } }) : null;
+    const lesson = row?.transcript && !row.summary ? await loadLesson(id) : null;
+    if (lesson) await summarise(lesson);
   }
   return closed;
 }
@@ -209,6 +214,8 @@ export async function closeFinishedClassrooms(): Promise<number> {
 /* ─── What the classroom and lesson pages show ─────────────────────────────── */
 
 export async function classInfo(user: User, lesson: Lesson, origin: string) {
+  // Staff who only handle disputes see who was there, not the class itself.
+  if (!roleOf(user, lesson) && hasPermission(user, "disputes.manage")) return { attendance: await attendanceOf(lesson) };
   const role = requireRole(user, lesson);
   const host = isHostRole(role);
   const w = windowOf(lesson);
@@ -283,6 +290,7 @@ export async function markAttendance(who: { user: User; guest?: undefined } | { 
     ],
     { upsert: true },
   );
+  if (who.guest) await guestWithoutHost(who.guest, lesson);
 }
 
 export interface AttendanceRow {
@@ -376,6 +384,28 @@ export async function decideGuest(user: User, lesson: Lesson, guestId: string, a
   const row = await (await db()).findOneAndUpdate("class_guests", { _id: guestId, booking_id: lesson.booking.id, status: "pending" }, { $set: { status: admit ? "approved" : "denied", decided_by: user.id, decided_at: nowIso() } });
   if (!row) throw new ClassError("That request has expired.", 404);
   await auditDirect(user.id, admit ? "classroom.guest_admit" : "classroom.guest_deny", "booking", lesson.booking.id, { guest: row.name });
+}
+
+/** The host takes a guest out of the class. To come back they have to knock and be let in again. */
+export async function removeGuest(user: User, lesson: Lesson, identity: string) {
+  requireRole(user, lesson, true);
+  const guest = await guestByIdentity(lesson, identity.replace(/^guest-/, ""));
+  if (!guest) throw new ClassError("That guest isn't in this class.", 404);
+  await (await db()).updateOne("class_guests", { _id: guest.id }, { $set: { status: "denied", decided_by: user.id, decided_at: nowIso() } });
+  await auditDirect(user.id, "classroom.guest_remove", "booking", lesson.booking.id, { guest: guest.name });
+  await removeFromRoom(roomFor(lesson.booking.id), guest.identity);
+}
+
+/** How long a guest may stay after the last sign of the tutor (or staff) in the class, in seconds. */
+const GUEST_ALONE_SECONDS = 180;
+
+/** A guest can't stay without the tutor: with no host in the class for a few minutes, they go back to the waiting room. */
+async function guestWithoutHost(guest: ClassGuest, lesson: Lesson) {
+  const d = await db();
+  const host = await d.findOne("class_attendance", { booking_id: lesson.booking.id, role: { $in: ["Tutor", "Staff"] } }, { sort: { last_seen: -1 }, projection: { last_seen: 1 } });
+  if (!host || String(host.last_seen) > ago(GUEST_ALONE_SECONDS)) return;
+  await d.updateOne("class_guests", { _id: guest.id, status: "approved" }, { $set: { status: "pending" } });
+  await removeFromRoom(roomFor(lesson.booking.id), guest.identity);
 }
 
 /* ─── Whiteboard images, shared boards and the snipping helper ─────────────── */
@@ -633,6 +663,7 @@ async function pauseRepeatOffender(user: User, name: string, origin: string, lim
     await sendEmail({ to: user.email, subject: `Your ${SITE.name} account is paused for review`, text, html: text.split("\n\n").map((p) => `<p>${escapeHtml(p)}</p>`).join("") }).catch(() => {});
   }
   await (await db()).updateOne("users", { _id: user.id, status: "active" }, { $set: { status: "suspended" } });
+  await endAllSessions(user.id);
   await auditDirect(user.id, "user.suspend", "user", user.id, { reason: `Automatic: removed from ${lessons} lessons for sharing contact details` });
   await alertModerators({ title: "Account paused for review", body: `${name} was removed from ${lessons} lessons for sharing contact details, so their account was paused. Reactivate it or keep it suspended in Admin → Users.`, href: `/admin/users?id=${user.id}` }, origin);
   return true;
@@ -1078,8 +1109,10 @@ export async function listBoards(user: User, lesson: Lesson) {
 export async function deleteBoard(user: User, lesson: Lesson, id: string) {
   requireRole(user, lesson, true);
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new ClassError("That board doesn't exist.", 404);
-  const removed = await (await db()).deleteOne("class_boards", { _id: id, booking_id: lesson.booking.id });
-  if (!removed) throw new ClassError("That board doesn't exist.", 404);
+  const d = await db();
+  const board = await d.findOne("class_boards", { _id: id, booking_id: lesson.booking.id }, { projection: { image_path: 1 } });
+  if (!board || !(await d.deleteOne("class_boards", { _id: id, booking_id: lesson.booking.id }))) throw new ClassError("That board doesn't exist.", 404);
+  await removeFile(PRIVATE_BUCKET, String(board.image_path)).catch((e) => console.error("[classroom] couldn't delete a board's picture", (e as Error)?.message));
 }
 
 // No O/0 or I/1: the code is read off a screen and typed.
@@ -1160,19 +1193,33 @@ const maskText = (text: string) => {
 };
 
 /** Saves the host's transcript (contact details masked). Snapshots and the AI recap are done afterwards. */
-export async function saveTranscript(user: User, lesson: Lesson, transcript: string): Promise<void> {
+export async function saveTranscript(user: User, lesson: Lesson, transcript: string, part: string): Promise<void> {
   requireRole(user, lesson, true);
   const masked = transcript
     .split("\n")
     .map((line) => maskText(line))
     .join("\n")
     .slice(0, 200_000);
-  // An empty transcript keeps the one already saved.
-  await upsertSession(lesson.booking.id, masked ? { transcript: lit(masked) } : {});
+  if (!masked.trim()) return; // nothing said: what's already saved stays
+  // Each visit to the class is its own part, saved again as it grows; the lesson page shows them in order. (A
+  // staff member's copy would repeat the tutor's, so it's kept only when the tutor saved nothing.)
+  const d = await db();
+  const row = await d.findOne("class_sessions", { _id: lesson.booking.id }, { projection: { transcript: 1, transcript_parts: 1 } });
+  type Part = { key: string; by: string; text: string };
+  const parts: Part[] = Array.isArray(row?.transcript_parts) ? (row.transcript_parts as Part[]) : row?.transcript ? [{ key: "earlier", by: "tutor", text: String(row.transcript) }] : [];
+  const by = roleOf(user, lesson) ?? "tutor";
+  if (by === "staff" && parts.some((p) => p.by !== "staff")) return;
+  const kept = by === "staff" ? [...parts] : parts.filter((p) => p.by !== "staff");
+  const at = kept.findIndex((p) => p.key === part);
+  if (at >= 0) kept[at] = { key: part, by, text: masked };
+  else kept.push({ key: part, by, text: masked });
+  const all = kept.slice(-20);
+  await upsertSession(lesson.booking.id, { transcript_parts: lit(all), transcript: lit(all.map((p) => p.text.trimEnd()).join("\n").slice(0, 400_000)) });
 }
 
 /** Stores snapshot images (each read for contact details first) next to the transcript. Runs after the response. */
 export async function saveSnapshots(user: User, lesson: Lesson, snapshots: { title: string; image: string; at: string }[]): Promise<number> {
+  requireRole(user, lesson, true);
   const kept: { path: string; title: string; at: string }[] = [];
   for (const s of snapshots.slice(0, 20)) {
     try {
@@ -1202,6 +1249,8 @@ export async function summarise(lesson: Lesson): Promise<void> {
   const row = await (await db()).findOne("class_sessions", { _id: lesson.booking.id }, { projection: { transcript: 1 } });
   const transcript = (row?.transcript as string | null) ?? "";
   if (!env.geminiKey || transcript.trim().length < 40) return;
+  const state = (s: "writing" | "failed" | "done") => db().then((d) => d.updateOne("class_sessions", { _id: lesson.booking.id }, { $set: { summary_state: s, updated_at: nowIso() } }));
+  await state("writing");
   const prompt = `You help a tutor review an online lesson. From the transcript below (one line per caption, "[time] Speaker: text"), write a short recap in plain English with these headings:
 1. Summary (2-3 sentences)
 2. What was taught (bullet points)
@@ -1210,38 +1259,42 @@ export async function summarise(lesson: Lesson): Promise<void> {
 Do not include phone numbers, email addresses or social media handles.
 
 Transcript:
-${transcript.slice(0, 15_000)}`;
+${transcript}`;
   try {
     const res = await fetch(`${env.geminiUrl}/v1/models/gemini-2.5-flash:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": env.geminiKey },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 1024 } }),
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 8192 } }),
       signal: AbortSignal.timeout(45_000),
     });
     if (!res.ok) {
       console.error("[classroom] AI recap failed:", res.status);
+      await state("failed");
       return;
     }
     const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
     const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
     if (text) {
       const now = nowIso();
-      await (await db()).updateOne("class_sessions", { _id: lesson.booking.id }, { $set: { summary: maskText(text).slice(0, 20_000), summary_at: now, updated_at: now } });
-    }
+      await (await db()).updateOne("class_sessions", { _id: lesson.booking.id }, { $set: { summary: maskText(text).slice(0, 20_000), summary_at: now, summary_state: "done", updated_at: now } });
+    } else await state("failed");
   } catch (e) {
     console.error("[classroom] AI recap failed:", (e as Error)?.message);
+    await state("failed").catch(() => {});
   }
 }
 
 export async function recapFor(user: User, lesson: Lesson) {
   requireRole(user, lesson);
-  const row = await (await db()).findOne("class_sessions", { _id: lesson.booking.id }, { projection: { transcript: 1, summary: 1, summary_at: 1, snapshots: 1 } });
-  if (!row) return { transcript: null, summary: null, summaryAt: null, snapshots: [], aiRecap: !!env.geminiKey };
+  const row = await (await db()).findOne("class_sessions", { _id: lesson.booking.id }, { projection: { transcript: 1, summary: 1, summary_at: 1, summary_state: 1, snapshots: 1, updated_at: 1 } });
+  if (!row) return { transcript: null, summary: null, summaryAt: null, summaryState: null, snapshots: [], aiRecap: !!env.geminiKey };
   const snaps = Array.isArray(row.snapshots) ? (row.snapshots as { path: string; title: string; at: string }[]) : [];
   return {
     transcript: (row.transcript as string | null) ?? null,
     summary: (row.summary as string | null) ?? null,
     summaryAt: iso(row.summary_at),
+    // "Writing" for more than a few minutes means the server stopped: it can be asked for again.
+    summaryState: row.summary_state === "writing" && String(row.updated_at) > ago(180) ? ("writing" as const) : row.summary ? ("done" as const) : row.summary_state ? ("failed" as const) : ("none" as const),
     snapshots: await Promise.all(snaps.map(async (s) => ({ title: s.title, at: s.at, url: await signedDownload(s.path, 3600) }))),
     aiRecap: !!env.geminiKey,
   };
@@ -1249,5 +1302,15 @@ export async function recapFor(user: User, lesson: Lesson) {
 
 export async function deleteRecap(user: User, lesson: Lesson) {
   requireRole(user, lesson, true);
-  await (await db()).updateOne("class_sessions", { _id: lesson.booking.id }, { $set: { transcript: null, summary: null, summary_at: null, snapshots: [], updated_at: nowIso() } });
+  const d = await db();
+  const row = await d.findOne("class_sessions", { _id: lesson.booking.id }, { projection: { snapshots: 1 } });
+  await d.updateOne("class_sessions", { _id: lesson.booking.id }, { $set: { transcript: null, transcript_parts: [], summary: null, summary_at: null, summary_state: null, snapshots: [], updated_at: nowIso() } });
+  for (const s of Array.isArray(row?.snapshots) ? (row.snapshots as { path: string }[]) : []) await removeFile(PRIVATE_BUCKET, s.path).catch((e) => console.error("[classroom] couldn't delete a snapshot", (e as Error)?.message));
+}
+
+/** The tutor asks for the AI recap again (it failed, or was never written). */
+export async function writeRecapAgain(user: User, lesson: Lesson) {
+  requireRole(user, lesson, true);
+  if (!env.geminiKey) throw new ClassError("AI recaps aren't switched on.", 503);
+  await summarise(lesson);
 }

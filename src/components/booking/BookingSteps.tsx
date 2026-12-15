@@ -281,7 +281,7 @@ function InPersonSafety({ tutorName, className }: { tutorName: string; className
   return (
     <InlineAlert className={className} tone="info" title="Staying safe at in-person lessons">
       <ul className="mt-1 list-disc space-y-1 pl-4">
-        <li>Agree on the place with {tutorName} in TutorLink messages. Addresses are never shown publicly.</li>
+        <li>After booking, you or {tutorName} write the meeting place on the lesson page. Only the two of you see it.</li>
         <li>For the first lesson, meet at home with family around, or in a public place such as a library.</li>
         <li>For students under 18, a parent or another adult should be nearby.</li>
         <li>Pay only through TutorLink, never in cash or by phone.</li>
@@ -685,7 +685,7 @@ export function SuccessStep({
         {booking.mode === "online" ? <Monitor className="mt-0.5 size-3.5 shrink-0 text-subtle" aria-hidden /> : <MapPin className="mt-0.5 size-3.5 shrink-0 text-subtle" aria-hidden />}
         {booking.mode === "online"
           ? `Your lesson happens in the TutorLink classroom: video, a shared whiteboard and chat on one screen. Nothing to install — a Join button appears on your lesson page ${meetingLinkMinutes} minutes before the start.`
-          : booking.locationNote ?? `Agree on a meeting place with ${tutor.firstName} in messages.`}
+          : `Write where you and ${tutor.firstName} will meet on the lesson page. Only the two of you see it.`}
       </p>
 
       <div className="mt-6 flex w-full flex-col gap-2">

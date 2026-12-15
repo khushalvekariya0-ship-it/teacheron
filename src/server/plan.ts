@@ -45,6 +45,20 @@ async function lastMessages(L: Loader, conversationIds: string[], limit: number)
   return L.byId("messages", latest.map((m) => m.id as string));
 }
 
+/** Lessons the scheduler has something to do for: expire, finish or remind. */
+export function dueBookings() {
+  const now = nowIso();
+  const active = { $in: ["confirmed", "in_progress"] };
+  return {
+    $or: [
+      { status: "pending", start_utc: { $lte: now } },
+      { status: active, end_utc: { $lte: ago(24 * 3600) } },
+      { status: active, start_utc: { $gt: now, $lte: fromNow(24 * 3600) }, reminded_24h_at: null },
+      { status: active, start_utc: { $gt: now, $lte: fromNow(65 * 60) }, reminded_1h_at: null },
+    ],
+  };
+}
+
 export const PLANS: Record<ActionName, Plan> = {
   updateMe: self,
   saveStudentProfile: self,
@@ -93,8 +107,13 @@ export const PLANS: Record<ActionName, Plan> = {
       staffFor(L, "bookings.manage"),
     ]);
   },
-  transitionBooking: (L, me, [id]) => L.bookingParticipants(str(id), me),
-  markPaymentFailed: (L, me, [id]) => L.bookingParticipants(str(id), me),
+  transitionBooking: async (L, me, [id, to]) => {
+    // A reported tutor no-show goes to the staff who handle disputes.
+    await Promise.all([L.bookingParticipants(str(id), me), to === "no_show_tutor" ? staffFor(L, "disputes.manage") : null]);
+  },
+  markPaymentFailed: async (L, me, [id]) => {
+    await Promise.all([L.bookingParticipants(str(id), me), staffFor(L, "payments.refund")]);
+  },
   rescheduleBooking: (L, me, [id]) => L.bookingParticipants(str(id), me),
   requestReschedule: (L, me, [id]) => L.bookingParticipants(str(id), me),
   answerRescheduleRequest: (L, me, [id]) => L.bookingParticipants(str(id), me),
@@ -106,6 +125,7 @@ export const PLANS: Record<ActionName, Plan> = {
   setLessonVideo: (L, me, [id]) => L.bookingParticipants(str(id), me),
   removeLessonVideo: (L, me, [id]) => L.bookingParticipants(str(id), me),
   setLessonRecording: (L, me, [id]) => L.bookingParticipants(str(id), me),
+  setMeetingPlace: (L, me, [id]) => L.bookingParticipants(str(id), me),
   // The learner's own lessons (a switch already used, lessons booked with the tutor) and this trial's dispute.
   claimFreeTutorSwitch: async (L, me, [bookingId]) => {
     await Promise.all([L.self(me), L.bookingParticipants(str(bookingId), me)]);
@@ -230,11 +250,18 @@ export const PLANS: Record<ActionName, Plan> = {
     const [vr] = await L.byId("verification_requests", [str(id)]);
     await Promise.all([L.self(me), L.tutors([vr?.tutor_id as string]), L.usersByTutor([vr?.tutor_id as string])]);
   },
+  expireVerification: async (L, _me, [id]) => {
+    const [vr] = await L.byId("verification_requests", [str(id)]);
+    const tutor = vr?.tutor_id as string;
+    await Promise.all([L.tutors([tutor]), L.usersByTutor([tutor]), L.load("verification_requests", { tutor_id: tutor ?? "" })]);
+  },
   setUserStatus: async (L, me, [userId]) => {
     await Promise.all([L.self(me), L.users([str(userId)])]);
   },
   setReportStatus: async (L, me, [id]) => {
-    await Promise.all([L.self(me), L.byId("reports", [str(id)])]);
+    const [[rep]] = await Promise.all([L.byId("reports", [str(id)]), L.self(me)]);
+    // An accepted appeal reactivates the account it is about.
+    if (rep?.target_type === "user") await L.users([rep.target_id as string]);
   },
   moderateReview: async (L, me, [id]) => {
     await Promise.all([L.self(me), L.byId("reviews", [str(id)])]);
@@ -285,7 +312,9 @@ export const PLANS: Record<ActionName, Plan> = {
     await Promise.all([L.self(me), L.users([str(userId)]), L.load("users", { role: "admin" })]);
   },
   updateUserDetails: async (L, me, [userId]) => {
-    await Promise.all([L.self(me), L.users([str(userId)])]);
+    // A tutor's public profile keeps its own copy of the name and place.
+    const [[u]] = await Promise.all([L.byId("users", [str(userId)]), L.self(me)]);
+    await L.tutors([u?.tutor_id as string]);
   },
   deleteAccount: async (L, me, [userId]) => {
     await Promise.all([L.self(me), L.world([str(userId)])]);
@@ -343,21 +372,8 @@ export const PLANS: Record<ActionName, Plan> = {
     await Promise.all([L.self(me), cms(L)]);
   },
 
-  runScheduledJobs: async (L) => {
-    const now = nowIso();
-    const active = { $in: ["confirmed", "in_progress"] };
-    const due = await L.load(
-      "bookings",
-      {
-        $or: [
-          { status: "pending", start_utc: { $lte: now } },
-          { status: active, end_utc: { $lte: ago(24 * 3600) } },
-          { status: active, start_utc: { $gt: now, $lte: fromNow(24 * 3600) }, reminded_24h_at: null },
-          { status: active, start_utc: { $gt: now, $lte: fromNow(65 * 60) }, reminded_1h_at: null },
-        ],
-      },
-      500,
-    );
+  runScheduledJobs: async (L, _me, [onlyBookingId]) => {
+    const due = await L.load("bookings", str(onlyBookingId) ? { $and: [{ id: str(onlyBookingId) }, dueBookings()] } : dueBookings(), 500);
     const bookingIds = due.map((b) => b.id as string);
     const tutorIds = due.map((b) => b.tutor_id as string);
     await Promise.all([

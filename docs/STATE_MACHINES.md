@@ -234,7 +234,7 @@ Recommendation for production: enforce forward-only order, make `hired` terminal
 
 ## 4. Tutor verification (per check kind)
 
-Kinds: `identity`, `education`, `certification`, `background`. Each kind has its own status on the tutor (`Tutor.verification[kind]`) and a history of `VerificationRequest`s. Badges are shown only for `verified`.
+Kinds: `identity`, `education`, `certification`. Each kind has its own status on the tutor (`Tutor.verification[kind]`) and a history of `VerificationRequest`s. Badges are shown only for `verified`.
 
 ```mermaid
 stateDiagram-v2
@@ -246,16 +246,16 @@ stateDiagram-v2
   under_review --> verified: staff
   under_review --> rejected: staff [note ≥ 10 chars]
   rejected --> submitted: tutor resubmits
+  verified --> rejected: staff withdraw [note ≥ 10 chars]
   verified --> expired: system [expiresAt reached]
   expired --> submitted: tutor resubmits
 ```
 
 | Rule | Detail |
 |---|---|
-| Submit | Tutor only; ≥ 1 document; PDF/PNG/JPG/HEIC; ≤ 15 MB each; rejected when the kind is already `submitted`, `under_review` or `verified`. Onboarding with an ID document creates an `identity` request automatically. |
+| Submit | Tutor only; ≥ 1 document; PDF/PNG/JPG/HEIC; ≤ 15 MB each; refused when the kind is already `submitted` or `under_review`. Documents for new degrees or certificates can be sent while the badge stays. Onboarding with an ID document creates an `identity` request automatically. |
 | Review | Requires `tutors.verify` (Administrator by default, not Support). Rejection needs an explanatory note shown to the tutor. `verified` sets `expiresAt` = +730 days. Every decision is audited (`verification.approve / reject / start_review`) and the tutor is notified. |
-| Expiry | Production-only scheduled job; the preview never sets `expired`. |
-| Background | Production integrates a vendor (FCRA consent, adverse-action flow); result arrives by webhook. |
+| Expiry | The scheduler runs `expireVerification` on approvals past their date; a newer approval of the same kind keeps the badge. |
 
 ---
 

@@ -20,6 +20,7 @@ import { GUARD_TEXT, startScreenGuard, type GuardState, type ScreenGuard } from 
 import { canReadOnDevice, loadSpeechModel, readChunks, readVoice, sharedAudioContext, speechModelFor, speechModelLoaded } from "./deviceSpeech";
 import { ProtectedVoice } from "./protectedVoice";
 import { useApp } from "@/lib/store";
+import { toast } from "@/components/ui/Toast";
 import { downloadTranscriptPdf, type Snapshot } from "./transcriptPdf";
 import { PreJoin, savedChoice, type JoinChoice } from "./PreJoin";
 import { useClassSignals } from "./classSignals";
@@ -306,7 +307,7 @@ function Joiner({ bookingId, title, ticket: given, chat, onRefresh, onLeave, onR
             return;
           }
           if (reason === DisconnectReason.ROOM_DELETED) setEnded({ title: "The class has ended", message: "The tutor ended the class for everyone. Notes and shared boards are on the lesson page.", rejoin: false });
-          else if (reason === DisconnectReason.PARTICIPANT_REMOVED) setEnded({ title: "You were removed", message: "The tutor removed you from the class.", rejoin: false });
+          else if (reason === DisconnectReason.PARTICIPANT_REMOVED) setEnded({ title: "You were removed", message: ticket.identity.startsWith("guest-") ? "The tutor ended your visit, or left the class. Guests can only stay while the tutor is there." : "The tutor removed you from the class.", rejoin: false });
           else if (reason === DisconnectReason.DUPLICATE_IDENTITY) setEnded({ title: "Opened somewhere else", message: "You joined this class from another tab or device, so this one was closed.", rejoin: true });
           else setEnded({ title: "You left the class", message: "The connection closed. You can rejoin while the lesson is on.", rejoin: true });
         }}
@@ -387,6 +388,7 @@ function MeetingRoom({
   const [langOpen, setLangOpen] = React.useState(false);
   const [langSearch, setLangSearch] = React.useState("");
   const captionsOnRef = React.useRef(false);
+  const micOnRef = React.useRef(false);
   const recRef = React.useRef<Recognition | null>(null);
   const langRef = React.useRef(lang);
   const lineSeq = React.useRef(0);
@@ -791,6 +793,13 @@ function MeetingRoom({
     };
   }, [isHost, bookingId]);
 
+  /** Takes a guest out of the class; they can't come back unless they ask again and the host lets them in. */
+  const removeGuest = async (identity: string, name: string) => {
+    if (!window.confirm(`Remove ${name} from the class? They can only come back if you let them in again.`)) return;
+    const res = await fetch("/api/classroom/remove-guest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: bookingId, identity }) }).catch(() => null);
+    if (res?.ok) return say(`${name} was removed`);
+    say(((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "Couldn't reach the server. Try again.");
+  };
   const decideGuest = async (guestId: string, admit: boolean) => {
     setLobby((l) => l.filter((g) => g.id !== guestId));
     try {
@@ -875,7 +884,8 @@ function MeetingRoom({
     }
     stopRecognition();
     const me = ticket.me.name;
-    const wanted = () => captionsOnRef.current || listenRef.current;
+    // Never while the microphone is off: what's said then isn't for the class.
+    const wanted = () => micOnRef.current && (captionsOnRef.current || listenRef.current);
     const create = (): Recognition => {
       const rec = new SR();
       rec.continuous = true;
@@ -883,6 +893,7 @@ function MeetingRoom({
       rec.lang = langRef.current;
       rec.onstart = () => setCaptionStatus("listening");
       rec.onresult = (e) => {
+        if (!micOnRef.current) return;
         let pending = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
           const said = e.results[i][0].transcript;
@@ -950,10 +961,18 @@ function MeetingRoom({
 
   // The safety check listens while this person's microphone is on (guests too: see /api/classroom/safety).
   React.useEffect(() => {
+    micOnRef.current = isMicrophoneEnabled;
     listenRef.current = isMicrophoneEnabled && speechCheck;
-    if (listenRef.current && !recRef.current) startRecognition();
-    else if (!listenRef.current && !captionsOnRef.current && recRef.current) stopRecognition();
-  }, [isMicrophoneEnabled, guest, speechCheck, startRecognition, stopRecognition]);
+    const wanted = isMicrophoneEnabled && (speechCheck || captionsOn);
+    if (wanted && !recRef.current) startRecognition();
+    else if (!wanted) {
+      if (recRef.current) stopRecognition();
+      queueMicrotask(() => {
+        setInterim("");
+        setCaptionStatus("idle");
+      });
+    }
+  }, [isMicrophoneEnabled, guest, speechCheck, captionsOn, startRecognition, stopRecognition]);
 
   // Leaving switches the microphone off for good.
   React.useEffect(
@@ -1101,12 +1120,10 @@ function MeetingRoom({
       captionsOnRef.current = true;
       setCaptionsOn(true);
       setCaptionStatus(recRef.current ? "listening" : "idle");
-      if (!recRef.current) startRecognition();
     } else {
       captionsOnRef.current = false;
       setCaptionsOn(false);
       setCaptionStatus("idle");
-      if (!listenRef.current) stopRecognition();
       setInterim("");
       setLines([]);
     }
@@ -1205,6 +1222,7 @@ function MeetingRoom({
   const captureSnapshot = async () => {
     if (!isHost) return;
     let captured = false;
+    let problem: string | null = null;
     if (showBoard) {
       const board = document.querySelector<HTMLCanvasElement>("canvas[data-board-canvas]");
       if (board && board.width > 1) {
@@ -1216,7 +1234,7 @@ function MeetingRoom({
         ctx.fillRect(0, 0, flat.width, flat.height);
         try {
           ctx.drawImage(board, 0, 0);
-          setSnapshots((s) => [...s, { at: timeLabel(), title: "Whiteboard", image: flat.toDataURL("image/jpeg", 0.6) }].slice(-20));
+          problem = await keepSnapshot("Whiteboard", flat.toDataURL("image/jpeg", 0.6));
           captured = true;
         } catch {
           // a picture on the board that the browser won't let us read
@@ -1240,13 +1258,61 @@ function MeetingRoom({
         c.getContext("2d")!.drawImage(video, 0, 0, c.width, c.height);
         video.pause();
         video.srcObject = null;
-        setSnapshots((s) => [...s, { at: timeLabel(), title: "Screen share", image: c.toDataURL("image/jpeg", 0.6) }].slice(-20));
+        problem = (await keepSnapshot("Screen share", c.toDataURL("image/jpeg", 0.6))) ?? problem;
         captured = true;
       } catch {
         // skip
       }
     }
-    say(captured ? "Snapshot added to the transcript" : "Open the whiteboard or share a screen to take a snapshot.", 2500);
+    say(problem ?? (captured ? "Snapshot saved to the lesson page" : "Open the whiteboard or share a screen to take a snapshot."), problem ? 7000 : 2500);
+  };
+
+  /* ── keeping the transcript ── */
+
+  // The host's transcript is saved every minute while the class runs, and once more on leaving, so a closed tab
+  // or a lost connection doesn't lose it. `transcriptPart` marks this visit: a rejoin adds to what was saved.
+  const [transcriptPart] = React.useState(() => Math.random().toString(36).slice(2, 12).padEnd(6, "0"));
+  const savedText = React.useRef("");
+  const saveWarned = React.useRef(false);
+  const saveTranscript = React.useCallback(
+    async (text: string, final: boolean) => {
+      if (!final && (!text.trim() || text === savedText.current)) return true;
+      try {
+        const res = await fetch("/api/classroom/transcript", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: bookingId, transcript: text, part: transcriptPart, final }),
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!res.ok) return false;
+        savedText.current = text;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [bookingId, transcriptPart],
+  );
+  const transcriptRef = React.useRef("");
+  React.useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
+  React.useEffect(() => {
+    if (!isHost) return;
+    const t = window.setInterval(async () => {
+      if ((await saveTranscript(transcriptRef.current, false)) || saveWarned.current) return;
+      saveWarned.current = true;
+      say("The transcript couldn't be saved just now. We'll keep trying; you can also download it as a PDF.", 8000);
+    }, 60_000);
+    return () => window.clearInterval(t);
+  }, [isHost, saveTranscript, say]);
+  /** A snapshot goes to the lesson page straight away (one picture at a time keeps it small enough to send). */
+  const keepSnapshot = async (title: string, image: string) => {
+    const at = timeLabel();
+    setSnapshots((s) => [...s, { at, title, image }].slice(-20));
+    const res = await fetch("/api/classroom/snapshot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: bookingId, title, at, image }) }).catch(() => null);
+    if (res?.ok) return null;
+    return ((await res?.json().catch(() => null)) as { error?: string } | null)?.error ?? "The snapshot couldn't be saved to the lesson page. It's still in the PDF.";
   };
 
   /* ── leaving ── */
@@ -1262,17 +1328,8 @@ function MeetingRoom({
         // the room still closes when the lesson's time is up
       }
     }
-    if (isHost && (transcript.trim() || snapshots.length)) {
-      try {
-        await fetch("/api/classroom/transcript", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: bookingId, transcript, snapshots: snapshots.map((s) => ({ title: s.title, at: s.at, image: s.image })) }),
-          signal: AbortSignal.timeout(15_000),
-        });
-      } catch {
-        // the transcript is also downloadable as a PDF
-      }
+    if (isHost && transcript.trim() && !(await saveTranscript(transcript, true)) && !(await saveTranscript(transcript, true))) {
+      toast.error("The last part of the transcript couldn't be saved", { description: "Everything up to the last minute is on the lesson page." });
     }
     captionsOnRef.current = false;
     stopRecognition();
@@ -1484,6 +1541,11 @@ function MeetingRoom({
                           ) : (
                             <span aria-label="hand raised">✋</span>
                           ))}
+                        {isHost && p.identity.startsWith("guest-") && (
+                          <button type="button" onClick={() => void removeGuest(p.identity, nameOf(p))} className="border border-line-strong px-2 py-0.5 text-xs font-semibold hover:bg-line" aria-label={`Remove ${nameOf(p)} from the class`}>
+                            Remove
+                          </button>
+                        )}
                         {recorders.has(p.identity) && <span className="size-2 self-center rounded-full bg-danger" title="Recording" aria-label="recording" />}
                         {!p.isMicrophoneEnabled && <MicOff className="size-3.5 text-red-300" aria-label="microphone off" />}
                         {!p.isCameraEnabled && <VideoOff className="size-3.5 text-red-300" aria-label="camera off" />}
@@ -1535,9 +1597,9 @@ function MeetingRoom({
                   ) : (
                     <p className="py-8 text-center text-muted">The transcript appears here once someone speaks with captions (CC) on.</p>
                   )}
-                  {snapshots.length > 0 && <p className="text-xs text-muted">{snapshots.length} snapshot{snapshots.length === 1 ? "" : "s"} will be saved with it.</p>}
+                  {snapshots.length > 0 && <p className="text-xs text-muted">{snapshots.length} snapshot{snapshots.length === 1 ? "" : "s"} taken.</p>}
                 </div>
-                {isHost && <p className="border-t border-line px-3 py-2 text-[11.5px] text-muted">When you leave, the transcript and snapshots are saved to the lesson page (contact details hidden).</p>}
+                {isHost && <p className="border-t border-line px-3 py-2 text-[11.5px] text-muted">The transcript is saved to the lesson page every minute (contact details hidden).</p>}
               </div>
             )}
           </div>
@@ -1563,7 +1625,7 @@ function MeetingRoom({
               </>
             ) : (
               <p className="flex items-center justify-center gap-2 text-sm italic text-white/60">
-                <span className="size-2 animate-pulse rounded-full bg-live" /> {captionStatus === "listening" ? "Listening…" : captionStatus === "error" ? "Captions couldn't start" : "Starting captions…"}
+                <span className="size-2 animate-pulse rounded-full bg-live" /> {!isMicrophoneEnabled ? "Your microphone is off, so only the others are captioned" : captionStatus === "listening" ? "Listening…" : captionStatus === "error" ? "Captions couldn't start" : "Starting captions…"}
               </p>
             )}
           </div>

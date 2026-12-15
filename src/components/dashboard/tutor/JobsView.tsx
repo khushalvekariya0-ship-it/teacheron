@@ -456,7 +456,7 @@ const applySchemaFor = (currency: Currency) =>
   z.object({
     message: z.string().trim().min(40, "Write at least 40 characters so the family knows why you're a good fit.").max(1500, "Keep your message under 1,500 characters."),
     rate: z
-      .number({ invalid_type_error: "Enter your proposed hourly rate." })
+      .number({ error: "Enter your proposed hourly rate." })
       .int("Use a whole number.")
       .superRefine((v, ctx) => {
         const problem = rateProblem(toMinor(v), currency, "Your rate");

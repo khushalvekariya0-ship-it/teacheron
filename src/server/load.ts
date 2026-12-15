@@ -103,7 +103,7 @@ export class Loader {
         ready.set(catalog, { data: this.data.catalog, built: this.builtCatalog });
       }
     }
-    const fromDb = flags.map((r) => spec("feature_flags").fromRow!(r)) as Data["flags"];
+    const fromDb = (flags.map((r) => spec("feature_flags").fromRow!(r)) as Data["flags"]).filter((f) => DEFAULT_FLAGS.some((x) => x.key === f.key)); // saved switches that no longer exist are left out
     // Flags added in code after the database was seeded show up with their defaults.
     this.data.flags = [...fromDb, ...DEFAULT_FLAGS.filter((f) => !fromDb.some((x) => x.key === f.key))];
     const setting = (key: string) => settings.find((r) => r.key === key)?.value;

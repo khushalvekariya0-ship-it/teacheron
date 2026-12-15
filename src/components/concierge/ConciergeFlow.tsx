@@ -527,7 +527,7 @@ function Results({
                 </Link>
               </Button>
             </div>
-            <p className="mt-3 text-[12.5px] leading-relaxed text-muted">Posting lets tutors apply to you. It&apos;s free, and only your city and ZIP are shown.</p>
+            <p className="mt-3 text-[12.5px] leading-relaxed text-muted">Posting lets tutors apply to you. It&apos;s free, and only your city and postal code are shown.</p>
             <button type="button" onClick={onStartOver} className="mt-4 inline-flex h-9 items-center gap-1.5 text-[13px] font-medium text-ink-2 hover:text-ink">
               <RotateCcw className="size-3.5" aria-hidden /> Start over
             </button>

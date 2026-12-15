@@ -6,7 +6,7 @@ import { PageHero, Panel } from "@/components/marketing/Section";
 
 export const metadata: Metadata = {
   title: "Tutor jobs",
-  description: "Browse tutoring requirements posted by parents and students across the US. Filter by subject, grade, format, location and budget, then apply with a short note.",
+  description: "Browse tutoring requirements posted by parents and students. Filter by subject, grade, format, location and budget, then apply with a short note.",
   alternates: { canonical: "/tutor-jobs" },
 };
 

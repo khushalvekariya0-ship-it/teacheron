@@ -22,6 +22,8 @@ export async function sendConsentRequest(userId: string, origin: string): Promis
   if (consent.status === "granted") return fail("Your parent has already approved your account.");
   const recent = await d.findOne("parental_consent_tokens", { user_id: userId, created_at: { $gt: ago(120) } }, { projection: { user_id: 1 } });
   if (recent) return fail("We just sent an approval email. Please wait a couple of minutes before sending another.");
+  const today = await d.count("parental_consent_tokens", { user_id: userId, created_at: { $gt: ago(86_400) } });
+  if (today >= 5) return fail("We've sent 5 approval emails today. Ask your parent to check their spam folder, or try again tomorrow.");
   const token = randomBytes(32).toString("base64url");
   await d.insertOne("parental_consent_tokens", { _id: hash(token), token_hash: hash(token), user_id: userId, parent_email: consent.parentEmail, created_at: nowIso(), expires_at: fromNow(14 * 86400), used_at: null });
   const link = `${origin}/consent?token=${token}`;

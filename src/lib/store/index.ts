@@ -38,6 +38,8 @@ export interface SignUpInput {
   country?: string;
   zip?: string;
   ageBand?: "18+" | "13-17";
+  /** A parent or tutor confirms being 18 or older. */
+  adult?: boolean;
   parentEmail?: string;
   /** A student's class or level (Grade value). */
   grade?: string;
@@ -56,6 +58,8 @@ export interface SignUpOutcome {
 
 interface ClientOnly {
   hydrated: boolean;
+  /** The first load of the site's data didn't arrive: pages that need an account offer to try again. */
+  loadFailed: boolean;
   setHydrated(): void;
   /** Which backend services are connected (from the server). */
   config: ClientConfig;
@@ -113,7 +117,7 @@ interface ClientOnly {
   confirmEmailChange(code: string): Promise<Result<{ email: string }>>;
   resendConfirmation(email: string): Promise<Result>;
   /** Checks the 6-digit sign-up code on the server and confirms the email (doesn't sign in). */
-  verifyEmail(email: string, code: string): Promise<Result>;
+  verifyEmail(email: string, code: string, password: string): Promise<Result>;
   /**
    * A Google / Facebook / Apple sign-in attached to an existing account waits for the code emailed to that
    * account (`linkRequired`); confirmLink() enters it, cancelLink() removes that sign-in method instead.
@@ -123,7 +127,7 @@ interface ClientOnly {
   resendLinkCode(): Promise<Result>;
   cancelLink(): Promise<Result>;
   /** A first-time social account chooses its role (once). `next` is where its setup continues. */
-  completeSignup(input: { role: "student" | "parent" | "tutor"; ageBand?: "18+" | "13-17" | "under13"; parentEmail?: string; country: string; zip?: string; grade?: string; experienceYears?: number; terms: true; next?: string }): Promise<Result<{ next: string; consent?: { sent: boolean; error?: string } }> & { deleted?: boolean }>;
+  completeSignup(input: { role: "student" | "parent" | "tutor"; ageBand?: "18+" | "13-17" | "under13"; parentEmail?: string; adult?: boolean; country: string; zip?: string; grade?: string; experienceYears?: number; terms: true; next?: string }): Promise<Result<{ next: string; consent?: { sent: boolean; error?: string } }> & { deleted?: boolean }>;
   /** A social account without an email adds one: a code goes to it, then finishAddEmail() confirms it. */
   startAddEmail(email: string): Promise<Result>;
   finishAddEmail(code: string): Promise<Result>;
@@ -154,7 +158,7 @@ const OFFLINE = "We couldn't reach the server. Check your connection and try aga
 const ACTIONS: (keyof DomainActions)[] = [
   "updateMe", "saveStudentProfile", "deleteMyAccount", "toggleFavorite", "saveSearch", "updateSavedSearch", "deleteSavedSearch", "toggleSavedJob",
   "saveRequirementDraft", "publishRequirement", "setRequirementStatus", "deleteRequirement", "applyToJob", "setApplicationStatus", "createBooking",
-  "transitionBooking", "rescheduleBooking", "requestReschedule", "answerRescheduleRequest", "suggestRescheduleTime", "answerTutorMove", "acceptWeeklyLessons", "setLessonVideo", "removeLessonVideo", "setLessonRecording","validateCoupon", "topUpWallet", "submitReview", "claimFreeTutorSwitch", "respondToReview", "startConversation", "sendMessage",
+  "transitionBooking", "rescheduleBooking", "requestReschedule", "answerRescheduleRequest", "suggestRescheduleTime", "answerTutorMove", "acceptWeeklyLessons", "setLessonVideo", "removeLessonVideo", "setLessonRecording", "setMeetingPlace", "validateCoupon", "topUpWallet", "submitReview", "claimFreeTutorSwitch", "respondToReview", "startConversation", "sendMessage",
   "markConversationRead", "toggleBlock", "report", "markNotificationRead", "markAllNotificationsRead", "markSectionRead", "setNotificationPref", "saveChild", "removeChild",
   "addProgressNote", "assignHomework", "submitHomework", "reviewHomework", "setTopicStatus", "addGoal", "updateTutorProfile", "setAvailability",
   "setExceptions", "setBookingRules", "setTrial", "saveOnboarding", "submitOnboarding", "submitVerification", "buyCredits", "changePlan", "savePayoutAccount", "recordPayout", "markPayoutFailed", "openDispute",
@@ -177,6 +181,29 @@ async function post(url: string, body: unknown): Promise<{ status: number; body:
 const statusError = (status: number, body: Record<string, unknown> | null) =>
   typeof body?.error === "string" ? (body.error as string) : status === 429 ? "Too many attempts. Please wait a moment and try again." : OFFLINE;
 
+/**
+ * Fields a person can empty. A form says "empty" with `undefined`, which JSON would leave out, so the server
+ * would keep the old value: text is sent as "" and everything else as null.
+ */
+const CLEARABLE: Partial<Record<keyof DomainActions, { arg: number; text?: string[]; other?: string[] | "all" }>> = {
+  updateMe: { arg: 0, text: ["phone", "city", "state", "zip"] },
+  updateTutorProfile: { arg: 0, text: ["photoUrl", "introVideoUrl"] },
+  saveStudentProfile: { arg: 0, text: ["photoUrl"], other: ["age"] },
+  saveChild: { arg: 0, text: ["notes"], other: ["birthYear"] },
+  saveRequirementDraft: { arg: 0, other: ["minExperienceYears"] },
+  saveOnboarding: { arg: 1, other: "all" },
+};
+
+function withCleared(name: keyof DomainActions, args: unknown[]): unknown[] {
+  const rule = CLEARABLE[name];
+  const value = rule && args[rule.arg];
+  if (!rule || !value || typeof value !== "object") return args;
+  const next = Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, v !== undefined ? v : rule.text?.includes(k) ? "" : rule.other === "all" || rule.other?.includes(k) ? null : v]),
+  );
+  return args.map((a, i) => (i === rule.arg ? next : a));
+}
+
 /** Saves that change the subject catalog (the server's list is in engine.ts). */
 const CATALOG_ACTIONS = new Set<string>(["saveSubjectArea", "deleteSubjectArea", "saveSubject", "deleteSubject", "moveCatalogItem", "loadStarterCatalog", "addListSubjects"]);
 const adminCatalogLoads = new Map<number, Promise<void>>();
@@ -197,6 +224,7 @@ export const useApp = create<AppState>()(
       let lastSave = 0;
       let saving = 0;
       let askedAgain = false;
+      let loaded = false;
       const apply = (seq: number, body: Record<string, unknown> | null, isSave = false) => {
         if (body?.config) set({ config: body.config as ClientConfig });
         if (body && "mfaRequired" in body) set({ mfaRequired: body.mfaRequired === true });
@@ -213,11 +241,13 @@ export const useApp = create<AppState>()(
         const state = body.state as Data;
         // The page checks messages and speech with the same rules as the server.
         if (state.contactSafety) setContactRules(rulesOf(readContactSafety(state.contactSafety)));
-        set({ ...state, hydrated: true });
+        loaded = true;
+        set({ ...state, hydrated: true, loadFailed: false });
       };
       const inflight = new Map<string, Promise<unknown>>();
 
-      const call = (name: keyof DomainActions, args: unknown[]): Promise<unknown> => {
+      const call = (name: keyof DomainActions, given: unknown[]): Promise<unknown> => {
+        const args = withCleared(name, given);
         const key = `${name}:${JSON.stringify(args)}`;
         const running = inflight.get(key);
         if (running) return running; // a double click sends one request
@@ -262,6 +292,7 @@ export const useApp = create<AppState>()(
         ...emptyData(DEFAULTS),
         ...serverActions,
         hydrated: false,
+        loadFailed: false,
         setHydrated: () => set({ hydrated: true }),
         adminCatalog: null,
         catalogEdits: 0,
@@ -302,6 +333,7 @@ export const useApp = create<AppState>()(
             const res = await fetch("/api/state", { cache: "no-store", credentials: "same-origin" });
             const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
             apply(seq, body);
+            if (res.ok && body) loaded = true;
             // A server that just started answered with a kept copy while it reads a new one: ask once more.
             if (body?.stale === true && !askedAgain) {
               askedAgain = true;
@@ -310,7 +342,7 @@ export const useApp = create<AppState>()(
           } catch {
             /* offline: keep what's shown */
           }
-          if (!get().hydrated) set({ hydrated: true });
+          set({ hydrated: true, loadFailed: !loaded });
         },
 
         async signIn(email, password) {
@@ -399,8 +431,8 @@ export const useApp = create<AppState>()(
           const r = await auth("resend", { email });
           return r.ok ? ok(undefined) : r;
         },
-        verifyEmail: async (email, code) => {
-          const r = await auth("verify-email", { email, code });
+        verifyEmail: async (email, code, password) => {
+          const r = await auth("verify-email", { email, code, password });
           return r.ok ? ok(undefined) : r;
         },
         confirmLink: async (code) => {

@@ -3,7 +3,7 @@ import { budgetLimits, formatMoney, type Currency } from "@/lib/money";
 import type { Resolver, ResolverResult } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Child, Grade, Requirement, TeachingMode, User } from "@/lib/types";
-import { GRADE_LABEL, US_STATES, getCatalog } from "@/lib/data/catalog";
+import { GRADE_LABEL, LANGUAGES, LEARNING_SUPPORT, US_STATES, getCatalog } from "@/lib/data/catalog";
 import { isPostalCode, postalError, postalLabel, postalRequired } from "@/lib/postal";
 import { DEFAULT_COUNTRY, isCountryCode, startCountry } from "@/lib/location";
 
@@ -164,7 +164,7 @@ export interface WizardContext {
 export const wizardResolver: Resolver<ReqForm, WizardContext> = async (values, context, options) => {
   const schema = stepSchema(context?.step ?? 0, context?.role ?? "student", context?.currency);
   if (!schema) return { values, errors: {} };
-  const run = zodResolver(schema as z.ZodTypeAny, undefined, { raw: true }) as unknown as Resolver<ReqForm, WizardContext>;
+  const run = zodResolver(schema as unknown as z.ZodType<ReqForm, ReqForm>, undefined, { raw: true }) as unknown as Resolver<ReqForm, WizardContext>;
   return (await run(values, context, options)) as ResolverResult<ReqForm>;
 };
 
@@ -263,6 +263,13 @@ export interface Prefill {
   goal?: string;
   /** Parent hand-off from the Children page. */
   childId?: string;
+  /** The rest of the concierge's answers (lists are comma-separated). */
+  budgetMax?: string;
+  days?: string;
+  times?: string;
+  exp?: string;
+  lang?: string;
+  support?: string;
 }
 
 /** A fresh form, prefilled from URL params (concierge / search hand-off) and the family's profile. */
@@ -276,25 +283,27 @@ export function newForm(me: User, children: Child[], prefill: Prefill): ReqForm 
   const onlyChild =
     me.role !== "parent" ? undefined : children.find((c) => c.id === prefill.childId) ?? (children.length === 1 ? children[0] : undefined);
   const g = grade || onlyChild?.grade || "";
+  const list = (v?: string) => (v ?? "").split(",").filter(Boolean);
+  const times = list(prefill.times).filter((t): t is TimeOfDay => ["morning", "afternoon", "evening"].includes(t));
   return {
     childId: onlyChild?.id ?? "",
     subject,
     grade: g,
     title: defaultTitle(subject, g),
     objectives: (prefill.goal ?? "").slice(0, LIMITS.objectivesMax),
-    learningSupport: [],
+    learningSupport: list(prefill.support).filter((x) => LEARNING_SUPPORT.includes(x)),
     format,
     country,
     zip,
     city: loc.city,
     state: loc.state,
-    days: [],
-    timesOfDay: [],
+    days: list(prefill.days).filter((d) => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].includes(d)),
+    timesOfDay: times,
     sessionsPerWeek: 1,
     budgetMin: "",
-    budgetMax: "",
-    minExperience: "",
-    languages: ["English"],
+    budgetMax: /^\d{1,6}$/.test(prefill.budgetMax ?? "") ? prefill.budgetMax! : "",
+    minExperience: /^\d{1,2}$/.test(prefill.exp ?? "") ? prefill.exp! : "",
+    languages: prefill.lang && LANGUAGES.includes(prefill.lang) ? [prefill.lang] : ["English"],
     preferences: "",
     details: "",
     attachments: [],

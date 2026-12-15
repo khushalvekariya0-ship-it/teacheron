@@ -4,7 +4,7 @@ import type { Requirement, Subject, SubjectCategory, Tutor } from "@/lib/types";
 import { DEFAULT_CATALOG, buildCatalog, type Catalog } from "@/lib/data/catalog";
 import type { BlogPostItem, FaqItem, TestimonialItem } from "@/lib/domain/data";
 import { BLOG_POSTS, FAQS } from "@/lib/data/content";
-import { readPricing } from "@/lib/data/platform";
+import { DEFAULT_POLICY, readPricing, type BookingPolicy } from "@/lib/data/platform";
 import { SITE } from "@/lib/site";
 import { db } from "./db";
 import { catalogRows } from "./catalog-cache";
@@ -60,12 +60,18 @@ export const listedTutors = cache(() => safe<Tutor[]>([], readListedTutors));
 /** Tutor plans and lead-credit packs with their prices, as set in Admin → Plans & credits. */
 export const sitePricing = cache(() => safe(readPricing(undefined, SITE.platformFeeBps), loadPricing));
 
+/** The booking rules as set in Admin → Settings: the pages state the rules that apply, not the built-in ones. */
+export const sitePolicy = cache(() =>
+  safe<BookingPolicy>(DEFAULT_POLICY, async () => ({ ...DEFAULT_POLICY, ...(((await (await db()).findOne("platform_settings", { key: "booking_policy" }, { projection: { value: 1 } }))?.value as Partial<BookingPolicy> | undefined) ?? {}) })),
+);
+
 export const tutorBySlug = cache(async (slug: string): Promise<Tutor | undefined> => (await listedTutors()).find((t) => t.slug === slug || t.id === slug));
 
 export const publishedRequirements = cache(() =>
   safe<Requirement[]>([], async () => {
     const rows = await (await db()).find("requirements", { status: "published" }, { sort: { published_at: -1 }, limit: 1000 });
-    return rows.map((r) => spec("requirements").fromRow!(r) as Requirement);
+    // The same as other visitors get: not which child it's for, nor the files.
+    return rows.map((r) => ({ ...(spec("requirements").fromRow!(r) as Requirement), childId: undefined, attachments: undefined }));
   }),
 );
 

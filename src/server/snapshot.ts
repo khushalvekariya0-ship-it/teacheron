@@ -34,6 +34,11 @@ function stub(u: User): User {
   };
 }
 
+/** Someone the viewer has no lesson, conversation or class with (a job's poster): only whether they're a student or a parent. */
+function stranger(u: User): User {
+  return { id: u.id, role: u.role, firstName: "", lastName: "", email: "", timezone: "", createdAt: "", emailVerified: false, status: u.status };
+}
+
 async function loginEvents(L: Loader, filter: Q, limit: number): Promise<LoginEvent[]> {
   const rows = await L.db.find("login_events", filter, { sort: { at: -1 }, limit, projection: { user_id: 1, at: 1, device: 1, success: 1 } });
   return rows.map((r) => ({ userId: String(r.user_id), at: new Date(r.at as string).toISOString(), device: String(r.device), success: !!r.success }));
@@ -110,7 +115,7 @@ export async function buildState(userId: string | null, started?: Promise<Loader
   const d = L.data;
   const listed = new Set(d.registeredTutors.map((t) => t.id));
   d.reviews = d.reviews.filter((r) => listed.has(r.tutorId));
-  // Job posters appear only as "student" or "parent".
+  // Job posters appear only as "student" or "parent" (see stranger).
   const publicOwners = L.users(uniq(d.requirements.map((r) => r.ownerId)));
   publicOwners.catch(() => {}); // awaited below
 
@@ -190,8 +195,16 @@ export async function buildState(userId: string | null, started?: Promise<Loader
   const myId = me?.id;
   const fullUsers = can("users.read");
   const moderator = can("reports.moderate");
+  // Names only of people the viewer has something to do with (staff see everyone their queues mention) and of
+  // tutors, whose profiles are public. A job's poster stays anonymous until they book or write to each other.
+  const met = new Set<string>(me ? [...d.bookings.map((b) => b.bookerId), ...d.conversations.map((c) => c.userId), ...[...d.goals, ...d.homework, ...d.progressNotes].map((x) => x.learnerId)] : []);
+  const named = (u: User) => staff || u.id === myId || !!u.tutorId || met.has(u.id);
   // Chat moderators also see warnings and pauses (Admin → Chat safety).
-  d.users = d.users.map((u) => (u.id === myId || fullUsers ? u : moderator && u.chatModeration ? { ...stub(u), chatModeration: u.chatModeration } : stub(u)));
+  d.users = d.users.map((u) => (u.id === myId || fullUsers ? u : moderator && u.chatModeration ? { ...stub(u), chatModeration: u.chatModeration } : named(u) ? stub(u) : stranger(u)));
+  // Other people's job posts: which child it's for and the files' names and places stay with the family.
+  if (!staff) {
+    d.requirements = d.requirements.map((r) => (r.ownerId === myId ? r : { ...r, childId: undefined, attachments: r.attachments?.map((f, i) => ({ name: `File ${i + 1}`, sizeKb: f.sizeKb })) }));
+  }
   if (!moderator) {
     d.contactFlags = [];
     d.classRestrictions = d.classRestrictions.filter((r) => r.userId === myId);
@@ -266,6 +279,8 @@ export async function buildState(userId: string | null, started?: Promise<Loader
     (d as unknown as Record<string, unknown>)[key] = own ? { [myId!]: own } : {};
   }
   d.savedSearches = d.savedSearches.filter((s) => s.userId === myId);
+  // Background screening isn't offered: an old request of that kind has nothing to review.
+  d.verificationRequests = d.verificationRequests.filter((v) => ["identity", "education", "certification"].includes(v.kind));
   // With Zoom / Google Meet links switched off (Admin → Feature flags), every online lesson uses the TutorLink
   // classroom, where contact details are checked: links saved earlier aren't sent, so every Join opens it.
   if (!isFlagOn(d.flags, "outside_meeting_links", myId)) {
@@ -278,6 +293,16 @@ export async function buildState(userId: string | null, started?: Promise<Loader
     });
   }
   if (!can("reports.moderate")) d.reports = d.reports.filter((r) => r.reporterId === myId);
+  else {
+    // Reports filed before the message was kept with them: staff still see what was reported.
+    const bare = d.reports.filter((r) => r.targetType === "message" && !r.conversationId);
+    const rows = bare.length ? await L.db.find("messages", { id: { $in: bare.map((r) => r.targetId) } }, { projection: { id: 1, conversation_id: 1, sender_id: 1, body: 1 } }) : [];
+    const byId = new Map(rows.map((m) => [String(m.id), m]));
+    d.reports = d.reports.map((r) => {
+      const m = byId.get(r.targetId);
+      return r.conversationId || !m ? r : { ...r, conversationId: String(m.conversation_id), senderId: String(m.sender_id), quote: String(m.body ?? "").slice(0, 1000) };
+    });
+  }
   // Messages are sent only for the viewer's own conversations. Staff load a flagged conversation's
   // messages through logConversationAccess, which records the reason in the audit log first.
   const myConversations = new Set(d.conversations.filter((c) => c.userId === myId || (me?.tutorId && c.tutorId === me.tutorId)).map((c) => c.id));

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, BadgeCheck, GraduationCap, ScrollText, ShieldCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, GraduationCap, ScrollText } from "lucide-react";
 import type { VerificationKind, VerificationStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { EASE, Stagger, StaggerItem } from "@/components/motion";
@@ -14,14 +14,13 @@ export const VERIFICATION_STATES: { status: VerificationStatus; body: string }[]
   { status: "under_review", body: "A member of our team is reviewing the documents. Still no badge — nothing is implied while a check is in progress." },
   { status: "verified", body: "The check is complete. Only now does the matching badge appear on the tutor's profile." },
   { status: "rejected", body: "We couldn't verify what was submitted. No badge is shown, and the tutor can submit updated documents." },
-  { status: "expired", body: "A credential or screening has passed its validity date. The badge is removed until the check is renewed." },
+  { status: "expired", body: "A credential has passed its validity date. The badge is removed until the check is renewed." },
 ];
 
 export const VERIFICATION_CHECKS: { kind: VerificationKind; icon: React.ReactNode; body: string }[] = [
   { kind: "identity", icon: <BadgeCheck />, body: "A government-issued photo ID matched to the person creating the profile. This powers the “ID verified” badge on cards and profiles." },
   { kind: "education", icon: <GraduationCap />, body: "Degrees and institutions listed on the profile, checked against diplomas, transcripts or registrar confirmation." },
-  { kind: "certification", icon: <ScrollText />, body: "Teaching licenses and professional certifications, checked against the issuing body where possible." },
-  { kind: "background", icon: <ShieldCheck />, body: "A background screening workflow, run through a third-party screening provider with the tutor's consent, where applicable." },
+  { kind: "certification", icon: <ScrollText />, body: "Teaching licenses and professional certifications, checked against the issuer where possible." },
 ];
 
 function Node({ status, delay, className }: { status: VerificationStatus; delay: number; className?: string }) {
@@ -114,7 +113,7 @@ export function VerificationFlow() {
 
 export function VerificationChecksGrid() {
   return (
-    <Stagger className="grid gap-4 sm:grid-cols-2" stagger={0.07}>
+    <Stagger className="grid gap-4 lg:grid-cols-3" stagger={0.07}>
       {VERIFICATION_CHECKS.map((c) => (
         <StaggerItem key={c.kind} className="h-full">
           <div className="flex h-full gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">

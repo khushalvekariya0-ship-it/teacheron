@@ -196,9 +196,17 @@ export function TutorDirectory() {
   // Mobile filter sheet edits a draft and applies it on press.
   const [sheetOpen, setSheetOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<TutorSearch>(params);
+  // A city typed just before pressing Show is still being looked up: Show waits for it.
+  const place = React.useRef<Promise<void> | null>(null);
+  const latest = React.useRef(draft);
+  const [applying, setApplying] = React.useState(false);
+  const changeDraft = (next: TutorSearch) => {
+    latest.current = next;
+    setDraft(next);
+  };
   const draftCount = React.useMemo(() => (sheetOpen ? searchTutors(tutors, draft, currency).length : 0), [sheetOpen, tutors, draft, currency]);
   const openSheet = () => {
-    setDraft(params);
+    changeDraft(params);
     setSheetOpen(true);
   };
 
@@ -377,14 +385,21 @@ export function TutorDirectory() {
           description="Changes apply when you press Show."
           footer={
             <div className="flex items-center gap-2">
-              <Button variant="ghost" onClick={() => setDraft(clearedSearch(draft))} disabled={filterCount(draft) === 0}>
+              <Button variant="ghost" onClick={() => changeDraft(clearedSearch(draft))} disabled={filterCount(draft) === 0}>
                 Clear all
               </Button>
               <Button
                 className="flex-1"
                 size="lg"
-                onClick={() => {
-                  update(draft);
+                loading={applying}
+                onClick={async () => {
+                  const wait = place.current;
+                  if (wait) {
+                    setApplying(true);
+                    await wait;
+                    setApplying(false);
+                  }
+                  update(latest.current);
                   setSheetOpen(false);
                 }}
               >
@@ -394,7 +409,7 @@ export function TutorDirectory() {
           }
         >
           <div className="px-5 py-5">
-            <FilterPanel value={draft} onChange={setDraft} defaultOpen={["subject", "location"]} />
+            <FilterPanel pendingRef={place} value={draft} onChange={changeDraft} defaultOpen={["subject", "location"]} />
           </div>
         </SheetContent>
       </Sheet>

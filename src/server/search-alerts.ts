@@ -60,7 +60,7 @@ function notificationFor(s: SavedSearch, fresh: Item[]): AppNotification {
   const tutors = s.kind === "tutors";
   const one = fresh.length === 1;
   const query = new URLSearchParams(s.query).toString();
-  const list = `${tutors ? "/tutors" : "/dashboard/jobs"}${query ? `?${query}` : ""}`;
+  const list = `${tutors ? "/tutors" : "/tutor-jobs"}${query ? `?${query}` : ""}`;
   const names = fresh.slice(0, 3).map((x) => x.name).join("; ");
   const noun = tutors ? "tutor" : "job";
   return {

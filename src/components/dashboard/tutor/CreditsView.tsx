@@ -203,7 +203,7 @@ export function CreditsView() {
         open={!!pack}
         onOpenChange={(o) => !o && setPack(null)}
         title={pack ? `Buy ${pack.credits} credits?` : ""}
-        description={pack ? `${money(pack)}, paid with UPI or a card. Credits are added to your balance as soon as the payment goes through.` : undefined}
+        description={pack ? `${money(pack)}, paid online. Credits are added to your balance as soon as the payment goes through.` : undefined}
         confirmLabel={pack ? `Pay ${money(pack)}` : "Confirm"}
         onConfirm={() => pack && void buy(pack)}
       />

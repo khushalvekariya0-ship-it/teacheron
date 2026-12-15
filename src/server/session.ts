@@ -53,6 +53,8 @@ export async function authState(): Promise<AuthState> {
   // The sign-in and the account, side by side: every page load and save waits for this.
   const [authUser, row] = await Promise.all([loadAuthUser(signedIn.user_id), (await db()).findOne("users", { id: signedIn.user_id })]);
   if (!authUser) return out;
+  // A suspended account counts as signed out everywhere, from the moment it is suspended.
+  if (row?.status === "suspended") return out;
   const pending = row?.pending_link as { provider?: string } | null;
   if (pending) return { ...out, linkPending: { provider: String(pending.provider ?? ""), email: String(row?.email ?? "").replace(/^(.{1,2})[^@]*@/, "$1***@") } };
   if (hasVerifiedFactor(authUser) && signedIn.aal !== "aal2") return { ...out, mfaPending: true };

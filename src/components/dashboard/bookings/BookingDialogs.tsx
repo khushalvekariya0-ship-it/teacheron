@@ -326,12 +326,11 @@ export function TransitionDialog({
   const [note, setNote] = React.useState("");
   const paid = booking.priceCents - booking.discountCents;
   const captured = booking.paymentStatus === "paid";
-  const tutorNoShowRefund = captured ? percentOf(paid, policy.tutorNoShowRefundPercent) : 0;
   const studentNoShowRefund = captured ? percentOf(paid, policy.studentNoShowRefundPercent) : 0;
   const money = (minor: number) => formatMoney(minor, booking.currency);
   // The no-show credit is set in dollars (Admin → Settings) and given in the lesson's currency.
   const noShowCredit = fromDollarSetting(policy.tutorNoShowCreditCents, booking.currency);
-  const credit = noShowCredit > 0 ? ` You'll also get ${money(noShowCredit)} in platform credit.` : "";
+  const credit = noShowCredit > 0 ? ` You'd also get ${money(noShowCredit)} in platform credit.` : "";
 
   const copy: Record<ConfirmableTransition, { title: string; description: string; confirm: string; success: string; danger?: boolean; note?: boolean }> = {
     in_progress: { title: "Start this lesson?", description: `The lesson will show as in progress for you and ${names.learner}.`, confirm: "Start lesson", success: "Lesson started" },
@@ -351,9 +350,9 @@ export function TransitionDialog({
     },
     no_show_tutor: {
       title: "Report a tutor no-show?",
-      description: `Use this only if ${names.tutor} didn't join within ${policy.noShowGraceMinutes} minutes of the start time. ${captured && tutorNoShowRefund > 0 ? `You'll be refunded ${money(tutorNoShowRefund)} (${policy.tutorNoShowRefundPercent}%).` : "You weren't charged for this lesson."}${credit}`,
+      description: `Use this only if ${names.tutor} didn't join within ${policy.noShowGraceMinutes} minutes of the start time. Our team checks who was in the class, usually within a day. ${captured && paid > 0 ? `If they agree, you get ${money(paid)} back.` : "You weren't charged for this lesson."}${credit}`,
       confirm: "Report no-show",
-      success: "No-show reported",
+      success: "Reported. Our team will check and let you know",
       danger: true,
       note: true,
     },

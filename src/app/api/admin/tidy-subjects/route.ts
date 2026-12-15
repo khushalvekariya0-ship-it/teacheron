@@ -53,7 +53,7 @@ async function findMoves(): Promise<Move[]> {
 async function admin(): Promise<boolean> {
   const { session } = await authState();
   const user = session?.user;
-  return !!user && (user.role === "admin" || hasPermission(user, "content.manage"));
+  return !!user && user.role === "admin" && hasPermission(user, "content.manage");
 }
 
 /** Moves grouped by "from → to", with a few names each, for the admin to check before applying. */

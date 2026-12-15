@@ -4,9 +4,10 @@ import * as React from "react";
 import { BadgeCheck, CalendarClock, Landmark, Wallet } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion } from "@/components/motion";
-import { DEFAULT_POLICY, offeredPlans, planPrice, platformCurrency, type PlatformCurrency, type Pricing } from "@/lib/data/platform";
+import { offeredPlans, planPrice, platformCurrency, type PlatformCurrency, type Pricing } from "@/lib/data/platform";
 import { applyBps } from "@/lib/format";
 import { formatMoney, fromDollarSetting, type Currency } from "@/lib/money";
+import { useApp } from "@/lib/store";
 import { useViewerCurrency } from "@/lib/store/hooks";
 
 /** The rate slider in minor units: $20–$150 in $5 steps, scaled with TutorLink's local amounts elsewhere (₹ ×50). */
@@ -27,6 +28,7 @@ function startRate(currency: PlatformCurrency, cents: number): number {
  * is in `currency` (US dollars by default); in any other currency the slider starts at a round example.
  */
 export function EarningsSplit({ pricing, initialRateCents, isMedian, currency: given = "USD" }: { pricing: Pricing; initialRateCents: number; isMedian: boolean; currency?: Currency }) {
+  const policy = useApp((s) => s.policy);
   const plans = offeredPlans(pricing);
   const viewer = useViewerCurrency();
   const currency = platformCurrency(viewer);
@@ -156,7 +158,7 @@ export function EarningsSplit({ pricing, initialRateCents, isMedian, currency: g
         <ol className="mt-6 space-y-6">
           {[
             { icon: BadgeCheck, title: "Lesson completed", body: "The family paid when they booked; you teach the lesson." },
-            { icon: CalendarClock, title: `${DEFAULT_POLICY.disputeWindowDays}-day review window`, body: `Families can report a problem within ${DEFAULT_POLICY.disputeWindowDays} days of a lesson.` },
+            { icon: CalendarClock, title: `${policy.disputeWindowDays}-day review window`, body: `Families can report a problem within ${policy.disputeWindowDays} days of a lesson.` },
             { icon: Landmark, title: "Paid out to your bank", body: "Earnings become available and are paid out to your bank account." },
           ].map((s, i, arr) => (
             <li key={s.title} className="relative flex gap-4">

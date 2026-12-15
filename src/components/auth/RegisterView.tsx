@@ -44,7 +44,7 @@ const schema = z
     parentEmail: z.string().trim().optional(),
     grade: z.string().optional(),
     experienceYears: z.number().or(z.nan()).optional(),
-    terms: z.boolean().refine((v) => v, "Please accept the Terms of Service and Privacy Policy"),
+    terms: z.boolean().refine((v) => v, "Please tick this box to continue"),
   })
   .superRefine((v, ctx) => {
     if (v.role === "tutor") {
@@ -158,6 +158,7 @@ export function RegisterView() {
       country: v.country,
       ...(v.role === "student" && v.ageBand && v.ageBand !== "under13" ? { ageBand: v.ageBand } : {}),
       ...(parentEmail ? { parentEmail } : {}),
+      ...(v.role === "student" ? {} : { adult: v.terms === true }),
       ...(v.role === "student" && v.grade ? { grade: v.grade } : {}),
       ...(v.role === "tutor" && typeof v.experienceYears === "number" && Number.isInteger(v.experienceYears) ? { experienceYears: v.experienceYears } : {}),
       next: setupFor(v.role),
@@ -209,10 +210,11 @@ export function RegisterView() {
           <div className="mt-8">
             <EmailCodeForm
               email={created.email}
+              password={form.getValues("password")}
               submitLabel="Confirm and continue"
-              onVerified={async () => {
+              onVerified={async (password) => {
                 // The email is confirmed; sign in with the password just chosen (all the usual sign-in checks apply).
-                const r = await signIn(created.email, form.getValues("password"));
+                const r = await signIn(created.email, password);
                 if (r.ok && !r.data.mfaRequired) {
                   toast.success("Email confirmed", { description: "Your account is ready." });
                   router.push(dest);
@@ -516,7 +518,7 @@ export function RegisterView() {
                 aria-describedby={errors.terms ? "terms-error" : undefined}
                 label={
                   <>
-                    I agree to the{" "}
+                    {role === "student" ? "I agree to the" : "I'm 18 or older, and I agree to the"}{" "}
                     <Link href="/terms" target="_blank" className="font-semibold text-ink underline underline-offset-2">
                       Terms of Service
                     </Link>{" "}

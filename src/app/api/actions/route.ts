@@ -6,6 +6,7 @@ import { siteOrigin } from "@/server/auth";
 import { runAction } from "@/server/engine";
 import { backendStatus } from "@/server/env";
 import { clientIp, json, rateLimit, readJson, sameOrigin, serverError, tooMany } from "@/server/http";
+import { removeAccountFiles } from "@/server/file-cleanup";
 import { isOwnPrivatePath, PRIVATE_BUCKET, removeFile, removePublicFile } from "@/server/media";
 import { clientConfig } from "@/server/offline";
 import { prepareArgs } from "@/server/prepare";
@@ -13,10 +14,11 @@ import { ACTION_ARGS, parseArgs } from "@/server/schemas";
 import { accountById, authState } from "@/server/session";
 import { buildState, forgetVisitorState, VISITOR_TAG } from "@/server/snapshot";
 import { authAdmin, authForRequest } from "@/server/auth-client";
+import { endAllSessions } from "@/server/local-auth";
 import { db } from "@/server/db";
 import { emailNotifications } from "@/server/notify-email";
 import { forgetContactSafety } from "@/server/safety-settings";
-import { placeTutor } from "@/server/geocode";
+import { placeJob, placeTutor } from "@/server/geocode";
 import { checkSearchAlerts } from "@/server/search-alerts";
 
 /*
@@ -38,7 +40,7 @@ export const maxDuration = 60;
 const PUBLIC_CHANGES = new Set<ActionName>([
   "submitOnboarding", "updateTutorProfile", "setAvailability", "setExceptions", "setBookingRules", "setTrial", "deleteMyAccount",
   "publishRequirement", "setRequirementStatus", "deleteRequirement", "saveRequirementDraft", "submitReview", "respondToReview",
-  "reviewVerification", "setUserStatus", "moderateReview", "setFlag", "updatePolicy", "setPlatformFee", "setTutorListing", "takeDownRequirement", "deleteAccount",
+  "reviewVerification", "setUserStatus", "moderateReview", "setFlag", "updatePolicy", "setPlatformFee", "setTutorListing", "takeDownRequirement", "deleteAccount", "updateUserDetails",
   "savePlan", "deletePlan", "movePlan", "saveCreditPack", "deleteCreditPack",
   "saveSubjectArea", "deleteSubjectArea", "saveSubject", "deleteSubject", "moveCatalogItem", "loadStarterCatalog", "addListSubjects",
   "saveBlogPost", "deleteBlogPost", "saveFaq", "deleteFaq", "moveFaq", "saveTestimonial", "deleteTestimonial",
@@ -90,7 +92,7 @@ export async function POST(request: Request) {
     // Email copies go out after the response, so a slow mail service never delays the page.
     const result = await runAction(action, prepared.args, { userId: me.id }, (created) => after(() => emailNotifications(created, origin)));
     if (result.ok) forgetVisitorState();
-    if (result.ok && PUBLIC_CHANGES.has(action)) refreshPublicPages();
+    if (result.ok && (PUBLIC_CHANGES.has(action) || (action === "updateMe" && me.tutorId))) refreshPublicPages();
     if (result.ok && (ALERT_ACTIONS.has(action) || action === "saveSearch")) {
       // A search just saved only notes what is there already, so only newer matches are news. The scheduler catches anything missed.
       const scope = action === "saveSearch" ? { userId: me.id } : {};
@@ -109,23 +111,32 @@ export async function POST(request: Request) {
       // Removes the sign-in (password, connected sign-ins, sessions) and whatever of the account row is left.
       const { error } = await authAdmin().auth.admin.deleteUser(session.authUser.id);
       if (error) console.error("[actions] couldn't delete the sign-in for", me.id, error.message);
+      after(() => removeAccountFiles(me.id).catch((e) => console.error("[actions] files of a deleted account", e)));
       await (await authForRequest()).auth.signOut().catch(() => {});
       return json({ result, state: await buildState(null) });
     }
+    // A suspended account is signed out on every device at once.
+    if (result.ok && action === "setUserStatus" && prepared.args[1] === "suspended") await endAllSessions(String(prepared.args[0]));
     if (result.ok && action === "deleteAccount") {
       const { error } = await authAdmin().auth.admin.deleteUser(String(prepared.args[0]));
       if (error) console.error("[actions] couldn't delete the sign-in for", prepared.args[0], error.message);
+      after(() => removeAccountFiles(String(prepared.args[0])).catch((e) => console.error("[actions] files of a deleted account", e)));
     }
     if (result.ok && replacing.length) {
       const now = me.tutorId ? await currentMedia(me.tutorId, prepared.args[0] as Record<string, unknown>) : [];
       for (const old of replacing) if (!now.includes(old)) await removePublicFile(old);
     }
     // A tutor outside the US gets their city's map position for distance search, after the answer (saves stay fast).
-    if (result.ok && (action === "submitOnboarding" || action === "updateTutorProfile")) {
+    if (result.ok && (action === "submitOnboarding" || action === "updateTutorProfile" || action === "updateMe" || action === "updateUserDetails")) {
+      const whose = action === "updateUserDetails" ? String(prepared.args[0]) : me.id;
       after(async () => {
-        const row = await (await db()).findOne("users", { id: me.id }, { projection: { tutor_id: 1 } });
+        const row = await (await db()).findOne("users", { id: whose }, { projection: { tutor_id: 1 } });
         if (row?.tutor_id) await placeTutor(String(row.tutor_id)).catch(() => false);
       });
+    }
+    if (result.ok && (action === "publishRequirement" || action === "setRequirementStatus" || action === "saveRequirementDraft")) {
+      const jobId = action === "saveRequirementDraft" ? (result.data as { id: string; status: string }) : { id: String(prepared.args[0]), status: "published" };
+      if (jobId.status === "published") after(() => placeJob(jobId.id).catch(() => false));
     }
     // A suspended or deleted account sees the public view. Both are read side by side: nearly always the account is fine.
     const [still, state] = await Promise.all([accountById(me.id), buildState(me.id)]);

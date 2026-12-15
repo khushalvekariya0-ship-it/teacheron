@@ -86,7 +86,7 @@ export function VerifyEmailView() {
         {codeFor ? (
           <>
             <p className="mt-2 text-[15px] leading-relaxed text-muted">
-              Enter the 6-digit code we emailed to <span className="font-medium text-ink">{codeFor}</span>. If it has expired or you can&apos;t find it, send a new one.
+              Enter the 6-digit code we emailed to <span className="font-medium text-ink">{codeFor}</span> and the password you signed up with. If it has expired or you can&apos;t find it, send a new one.
             </p>
             <div className="mt-8">
               <EmailCodeForm email={codeFor} onVerified={() => setDone(true)} />

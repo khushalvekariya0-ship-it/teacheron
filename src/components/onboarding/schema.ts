@@ -15,7 +15,7 @@ import { currencyForCountry, formatMoney, rateProblem, toMinor, trialPriceMax, t
 
 const MAX_YEAR = new Date().getFullYear() + 6;
 const year = z
-  .number({ invalid_type_error: "Enter a year." })
+  .number({ error: "Enter a year." })
   .int("Enter a year.")
   .min(1950, "Enter a year after 1950.")
   .max(MAX_YEAR, `Enter a year up to ${MAX_YEAR}.`);
@@ -42,12 +42,12 @@ export const subjectsSchema = z.object({
 
 export const experienceSchema = z.object({
   experienceYears: z
-    .number({ invalid_type_error: "Enter your years of teaching experience." })
+    .number({ error: "Enter your years of teaching experience." })
     .int("Use whole years.")
     .min(0, "Enter 0 or more years.")
     .max(60, "Enter 60 years or fewer."),
   category: z.enum(["certified_teacher", "subject_expert", "graduate_student", "test_prep_specialist", "learning_specialist"], {
-    errorMap: () => ({ message: "Choose the option that best describes you." }),
+    error: "Choose the option that best describes you.",
   }),
   learningSupport: z.array(z.string()),
 });
@@ -77,7 +77,7 @@ export const credentialsSchema = z.object({
 export const modesSchema = z.object({
   modes: z.array(z.enum(["online", "in_person"])).min(1, "Choose at least one way to teach."),
   serviceRadiusMiles: z
-    .number({ invalid_type_error: "Enter a distance in miles." })
+    .number({ error: "Enter a distance in miles." })
     .int("Use whole miles.")
     .min(1, "Enter at least 1 mile.")
     .max(50, "Enter 50 miles or fewer."),
@@ -96,10 +96,10 @@ export const TRIAL_PRICE_MAX = (currency: Currency) => trialPriceMax(currency);
 export const pricingSchema = z
   .object({
     country: z.string().optional(),
-    hourlyRate: z.number({ invalid_type_error: "Enter your hourly rate." }).int("Use a whole number."),
+    hourlyRate: z.number({ error: "Enter your hourly rate." }).int("Use a whole number."),
     trialEnabled: z.boolean(),
     trialPrice: z
-      .number({ invalid_type_error: "Enter a trial price (0 for free)." })
+      .number({ error: "Enter a trial price (0 for free)." })
       .int("Use a whole number.")
       .min(0, "Enter 0 or more."),
     trialDuration: z.number().refine((v) => (TRIAL_LENGTHS as readonly number[]).includes(v), "Choose a trial length."),
@@ -171,7 +171,7 @@ export interface StepDef {
 }
 
 export const STEPS: StepDef[] = [
-  { n: 1, title: "Personal info", short: "Personal", description: "How we reach you. Your phone number and ZIP code are never shown publicly.", schema: personalSchema },
+  { n: 1, title: "Personal info", short: "Personal", description: "How we reach you. Your phone number and postal code are never shown publicly.", schema: personalSchema },
   { n: 2, title: "Subjects & levels", short: "Subjects", description: "Choose what you teach and who you teach. You can change this any time.", schema: subjectsSchema },
   { n: 3, title: "Experience", short: "Experience", description: "Help families understand your background.", schema: experienceSchema },
   { n: 4, title: "Education & certifications", short: "Education", description: "List degrees and certifications. Each is verified separately before a badge appears.", schema: credentialsSchema },

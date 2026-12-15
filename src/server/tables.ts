@@ -111,7 +111,7 @@ export const TUTOR_COLS: Record<string, Col> = {
 
 const REQUIREMENT: Record<string, Col> = {
   id: ["id", "v"], ownerId: ["owner_id", "v"], childId: ["child_id", "v", true], title: ["title", "v"], subject: ["subject", "v"], grade: ["grade", "v"],
-  objectives: ["objectives", "v"], modes: ["modes", "v"], country: ["country", "v", true], city: ["city", "v"], state: ["state", "v"], zip: ["zip", "v"], days: ["days", "v"],
+  objectives: ["objectives", "v"], modes: ["modes", "v"], country: ["country", "v", true], city: ["city", "v"], state: ["state", "v"], zip: ["zip", "v"], lat: ["lat", "v", true], lng: ["lng", "v", true], days: ["days", "v"],
   timesOfDay: ["times_of_day", "v"], sessionsPerWeek: ["sessions_per_week", "v"], budgetMinCents: ["budget_min_cents", "v"], currency: ["currency", "v", true],
   budgetMaxCents: ["budget_max_cents", "v"], minExperienceYears: ["min_experience_years", "v", true], languages: ["languages", "v"],
   preferences: ["preferences", "v"], details: ["details", "v"], attachments: ["attachments", "json", true], learningSupport: ["learning_support", "v", true],
@@ -199,6 +199,7 @@ const WALLET_TX: Record<string, Col> = {
 const REPORT: Record<string, Col> = {
   id: ["id", "v"], reporterId: ["reporter_id", "v"], targetType: ["target_type", "v"], targetId: ["target_id", "v"], reason: ["reason", "v"],
   details: ["details", "v"], status: ["status", "v"], createdAt: ["created_at", "ts"],
+  conversationId: ["conversation_id", "v", true], senderId: ["sender_id", "v", true], quote: ["quote", "v", true],
 };
 
 const CONTACT_FLAG: Record<string, Col> = {

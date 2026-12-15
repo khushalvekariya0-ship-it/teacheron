@@ -42,7 +42,7 @@ export function LessonDetails({ booking: b, people, isTutor, tz }: { booking: Bo
             {b.childId && (
               <span className="mt-0.5 flex items-center justify-end gap-1 text-[12px] font-normal text-muted">
                 <Users className="size-3" aria-hidden />
-                {isTutor && people.booker ? `Booked by parent ${shortName(people.booker)} · ` : ""}Parent account can see this lesson
+                {isTutor && people.booker ? `Booked by parent ${shortName(people.booker)}` : "Booked from your parent account"}
               </span>
             )}
           </DetailRow>

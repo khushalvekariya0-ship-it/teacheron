@@ -7,8 +7,7 @@ import { Split } from "@/components/marketing/Split";
 import { ProgressVignette, SearchVignette, SlotVignette } from "@/components/marketing/Vignettes";
 import { SubjectTileGrid } from "@/components/content/SubjectCatalog";
 import { Button } from "@/components/ui/Button";
-import { listedTutors } from "@/server/public";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { listedTutors, sitePolicy } from "@/server/public";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -23,6 +22,7 @@ export const metadata: Metadata = {
 const STUDENT_SUBJECTS = ["sat", "act", "ap-exams", "calculus", "chemistry", "physics", "statistics", "college-essays", "python", "spanish", "gre", "lsat"];
 
 export default async function ForStudentsPage() {
+  const policy = await sitePolicy();
   const tutors = await listedTutors();
   const college = tutors.filter((t) => t.levels.includes("college")).length;
   const adult = tutors.filter((t) => t.levels.includes("adult")).length;
@@ -88,8 +88,8 @@ export default async function ForStudentsPage() {
           description="Open times come from each tutor's real calendar and are shown in your time zone — handy when your tutor lives three time zones away."
           features={[
             { icon: <Globe />, title: "Your time zone, automatically", body: "No mental math. Times convert for you on search, profiles and every lesson page." },
-            { icon: <Link2 />, title: "One page per lesson", body: `The meeting link appears ${DEFAULT_POLICY.meetingLinkVisibleMinutesBefore} minutes before an online lesson, alongside notes and homework.` },
-            { icon: <RefreshCw />, title: "Plans change", body: `Reschedule up to ${DEFAULT_POLICY.rescheduleMinHours} hours before a lesson, up to ${DEFAULT_POLICY.maxReschedulesPerBooking} times per booking.` },
+            { icon: <Link2 />, title: "One page per lesson", body: `The meeting link appears ${policy.meetingLinkVisibleMinutesBefore} minutes before an online lesson, alongside notes and homework.` },
+            { icon: <RefreshCw />, title: "Plans change", body: `Reschedule up to ${policy.rescheduleMinHours} hours before a lesson, up to ${policy.maxReschedulesPerBooking} times per booking.` },
           ]}
           visual={<SlotVignette />}
         />
@@ -158,7 +158,7 @@ export default async function ForStudentsPage() {
                   <span className="font-semibold text-ink">Under 13:</span> a parent creates the account and adds you as a child profile.
                 </li>
                 <li className="border-l-[3px] border-brand pl-3">
-                  Messages about minors are visible to the parent account, and contact details are always masked.
+                  When a parent books for a child, lessons and messages are in the parent’s own account. Contact details are always masked.
                 </li>
               </ul>
               <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">

@@ -426,7 +426,9 @@ function exemptSpans(s: string): [number, number][] {
   add(/(?<![\d/])(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?![\d/])/g); // 3/11
   add(/\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\b/g); // 4:30
   add(/\$\s?\d{1,3}(?:,\d{3}){0,2}(?:\.\d{1,2})?(?![\d,])|\$\s?\d{1,7}(?:\.\d{1,2})?(?!\d)/g); // $1,250.00
-  add(/(?<![\d,])\d{1,3}(?:,\d{3}){1,2}(?![\d,])/g); // 1,048,576
+  add(/(?:₹|€|£|\b(?:rs|inr|usd|eur|gbp|aed)\b\.?)\s?\d{1,3}(?:,\d{2,3}){0,3}(?:\.\d{1,2})?(?![\d,]*\d)|(?:₹|€|£|\b(?:rs|inr|usd|eur|gbp|aed)\b\.?)\s?\d{1,7}(?:\.\d{1,2})?(?!\d)/g); // ₹1500, Rs. 12,500
+  add(/(?<![\d,])\d{1,3}(?:,\d{3}){1,2}(?![\d,]*\d)/g); // 1,048,576
+  add(/(?<![\d,])\d{1,2}(?:,\d{2}){1,2},\d{3}(?![\d,]*\d)/g); // 12,50,000
   add(/(?<![\d.])(?:\d{1,2}\.\d{1,6}|\d{3,4}\.\d{1,2})(?![\d.])/g); // 3.14159, 1250.75
   add(/\bisbn(?:-1[03])?:?\s*[\dx][\dx\s-]{8,20}[\dx]\b/g);
   add(/\b97[89][-\s]\d{1,5}[-\s]\d{1,7}[-\s]\d{1,7}[-\s]\d\b/g);
@@ -443,6 +445,11 @@ export const mobileLike = (d: string) => /^(?:0091|91|0)?[6-9]\d{9}$/.test(d);
  */
 const SCHOOL_LABEL =
   /\b(?:roll|reg(?:istration)?|enrol+(?:ment)?|admission|student id|answer|ans|result|value|total|sum|product|difference|population|area|volume|perimeter|marks?|score|page|pages|question|questions|chapter|exercise|isbn|pin ?code|postal code|zip|pnr|train|flight|invoice|order|ticket|seat|year|amount|price|cost|salary|rs|rupees|inr)\b[\s.:#=-]*(?:(?:no|number|num|is|was|of|code)\b[\s.:#=-]*){0,3}$/;
+/** Words that come before a set of data: "find the mean of 23, 45, 12", "her scores were 85 90 78". */
+const DATA_LABEL =
+  /\b(?:mean|median|mode|average|range|deviation|variance|scores?|marks|grades|results|data(?:\s?set)?|numbers|values|terms|sequence|series|temperatures|heights|weights|ages|ascending|descending|arrange|sort|add|multiply|lcm|hcf|gcd|factors|multiples)\b[^\d\n]{0,40}$/;
+/** Two- and three-digit numbers written like numbers (no "01"), as in a set of data. */
+const dataLike = (units: Unit[]) => units.length >= 4 && units.every((u) => !u.spelled && u.digits.length <= 3 && !/^0\d/.test(u.digits)) && units.filter((u) => u.digits.length === 1).length * 2 < units.length;
 const listSep = (sep: string) => /[,;]|\band\b/.test(sep);
 const sum = (units: Unit[]) => units.reduce((n, u) => n + u.digits.length, 0);
 const sameLength = (units: Unit[]) => units.every((u) => u.digits.length === units[0].digits.length);
@@ -487,6 +494,9 @@ function runIsPhone(all: Unit[], mode: ScanMode): boolean {
   }
   // One long number: 9175550123, +919876543210.
   if (live.some((u) => u.digits.length >= 10 && u.digits.length <= 15)) return true;
+  // A set of data ("find the mean of 23, 45, 12, 67 …", "her scores were 85 90 78 92 88") or points: "(2, 3), (4, 5)".
+  if (dataLike(live) && !/\+/.test(units[0].sep) && (DATA_LABEL.test(units[0].gap.slice(-60)) || live.slice(1).every((u) => listSep(u.sep)))) return false;
+  if (live.length >= 4 && live.slice(1).filter((u) => /\)\s*(?:,|;|and)?\s*\(/.test(u.sep)).length >= live.length / 2 - 1 && !mobileLike(joined)) return false;
   const isList = live.length > 1 && live.slice(1).every((u) => listSep(u.sep));
   if (mode === "file") {
     // Worksheets are full of numbers: only groups that look like a phone number's parts count.
@@ -875,12 +885,13 @@ const REQUEST_LATIN: RegExp[] = [
   // Talking or meeting outside: "let's talk on phone", "come to my home for tuition", "meet at the cafe near my house"
   /\b(?:talk|speak|chat)\s+(?:on|over)\s+(?:the\s+)?(?:phone|call|mobile|cell)\b/g,
   /\b(?:come|coming|visit)\s+(?:to\s+)?(?:my|our)\s+(?:home|house|place|flat|room|office|centre|center|coaching|institute)\b/g,
-  /\b(?:lets|we\s+can|can\s+we|shall\s+we)\s+meet\s+(?:at|in|near|outside|somewhere)\s+(?!(?:the\s+)?(?:class|classroom|tutor ?link|lesson|session|online|app)\b)/g,
-  /\b(?:near|at)\s+my\s+(?:home|house|place|flat)\b/g,
+  // (a time, or a public place for an in-person lesson, is fine: "can we meet at 4", "meet at the library")
+  /\b(?:meet|come|class|lesson|lessons|tuition|study|learn|teach)\b[^.!?\n]{0,30}\b(?:near|at|in)\s+(?:my|your|ur)\s+(?:home|house|place|flat)\b/g,
+  /\bmeet\s+(?:me\s+|us\s+)?outside\b/g,
   // "number aapo", "whatsapp number aapo" (not a roll, question or page number)
   /(?<!\b(?:roll|question|page|chapter|q|ex|exercise|seat|answer)\s)\b(?:number|no|num|mobile|whats ?app(?:\s+number)?|wa\s+number|insta(?:\s+id)?|email(?:\s+id)?|gmail)\s+(?:aapo|apo|aapjo|apjo|moklo|mokaljo|bhejo|bhej\s+do|de\s+do|dedo|dijiye|batao|lakhi\s+do|likh\s+do)\b/g,
   // "text me", "call me tonight" (not "text me here on TutorLink", not "call me Riley")
-  /\b(?:text|sms|call|ring|phone)\s+(?:me|us)\b(?![^.!?\n]*\b(?:here|tutor ?link|in\s+(?:the\s+)?(?:chat|class|app))\b)(?=\s*(?:$|[.!?,]|\s+(?:later|tonight|tomorrow|anytime|sometime|after|on\s+(?:my|this)\s+(?:number|phone|mobile)|please|pls|plz|asap|when|whenever|if)\b))/g,
+  /\b(?:text|sms|call|ring|phone)\s+(?:me|us)\b(?![^.!?\n]*\b(?:here|tutor ?link|in\s+(?:the\s+)?(?:chat|class|app))\b)(?=\s*(?:$|[.!?,]|\s+(?:later|tonight|tomorrow|anytime|sometime|after|on\s+(?:my|this)\s+(?:number|phone|mobile)|please|pls|plz|asap|when(?:ever)?\s+(?:you|u|ur|youre)\s+(?:are\s+)?(?:free|home|alone|available))\b))/g,
 ];
 // Gujarati and Hindi script, read on the text as typed (normalising drops their vowel signs).
 const APP_GU = "(?:વોટ્સએપ|વોટસએપ|વૉટ્સઍપ|વૉટ્સએપ|વોટ્સ એપ|व्हाट्सएप|व्हाट्सऐप|वॉट्सऐप|whats ?app)";
@@ -1196,10 +1207,11 @@ export function splitAcrossReplies(own: string[], next: string): { found: boolea
 export function scanSplitMessages(previous: string[], next: string): { found: boolean; kinds: ContactKind[]; pieces: number[] } {
   const none = { found: false, kinds: [] as ContactKind[], pieces: [] as number[] };
   if (!previous.length) return none;
-  // Pieces of a number in a row: five digits between them is already too many.
+  // Pieces of a number in a row.
   const last = numberPiece(next);
   if (last) {
     let digits = last.digits;
+    const lengths = [last.digits];
     const pieces: number[] = [];
     let skipped = 0;
     for (let i = previous.length - 1; i >= 0; i--) {
@@ -1213,10 +1225,15 @@ export function scanSplitMessages(previous: string[], next: string): { found: bo
         break;
       }
       digits += p.digits;
+      lengths.unshift(p.digits);
       pieces.unshift(i);
     }
-    // Five digits in a row of pieces is already too many; with filler in between, eight.
-    if (pieces.length && digits >= (skipped ? 8 : 5)) return { found: true, kinds: ["phone"], pieces };
+    // Digits typed one or two at a time (seven is too many), or pieces as long as a phone number's. Two or three
+    // answers sent one after the other ("125", "360") are fine.
+    const tiny = lengths.every((n) => n <= 2) && digits >= (skipped ? 8 : 7);
+    const whole = digits >= 10 && digits <= 13;
+    const shaped = !!shapeAt(lengths, PHONE_SHAPES) || (!skipped && !!shapeAt(lengths, [[3, 4]]));
+    if (pieces.length && (tiny || whole || shaped || digits > 16)) return { found: true, kinds: ["phone"], pieces };
   }
   // Spelled out across short messages: "j", "o", "h", "n", "@", "g" … or "john", "at", "gmail", "dot", "com".
   if (isShortPiece(next)) {

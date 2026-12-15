@@ -8,7 +8,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EASE } from "@/components/motion";
-import { CREDITS_PER_APPLICATION, DEFAULT_POLICY } from "@/lib/data/platform";
+import { CREDITS_PER_APPLICATION } from "@/lib/data/platform";
+import { useApp } from "@/lib/store";
 
 /*
  * Feature visuals for marketing pages. They describe what the product does — no example people,
@@ -77,7 +78,7 @@ export function FeatureVisual({
 /* ─── Families ───────────────────────────────────────────────────────────── */
 
 export function SearchVignette() {
-  return <FeatureVisual icon={Search} title="Search that fits your needs" points={["Subject, grade and level", "Schedule, budget and ZIP code", "Online or in-person lessons"]} />;
+  return <FeatureVisual icon={Search} title="Search that fits your needs" points={["Subject, grade and level", "Schedule, budget and postal code", "Online or in-person lessons"]} />;
 }
 
 export function MessageVignette({ variant = "masked" }: { variant?: "masked" | "parent" }) {
@@ -97,12 +98,13 @@ export function CheckoutVignette() {
 }
 
 export function TrialVignette() {
+  const policy = useApp((s) => s.policy);
   return (
     <FeatureVisual
       icon={Gift}
       tone="teal"
       title="Try before you commit"
-      points={["Free or low-cost trials, set by each tutor", `Cancel a trial free up to ${DEFAULT_POLICY.trialFreeCancellationHours} hours before`, "No obligation to book more lessons"]}
+      points={["Free or low-cost trials, set by each tutor", `Cancel a trial free up to ${policy.trialFreeCancellationHours} hours before`, "No obligation to book more lessons"]}
     />
   );
 }
@@ -134,13 +136,14 @@ export function JobVignette() {
 }
 
 export function GetPaidVignette() {
-  return <FeatureVisual icon={Wallet} tone="teal" title="Get paid securely" points={["Payouts to your bank account", "Commission shown before you pick a plan", `Earnings released after the ${DEFAULT_POLICY.disputeWindowDays}-day dispute window`]} />;
+  const policy = useApp((s) => s.policy);
+  return <FeatureVisual icon={Wallet} tone="teal" title="Get paid securely" points={["Payouts to your bank account", "Commission shown before you pick a plan", `Earnings released after the ${policy.disputeWindowDays}-day dispute window`]} />;
 }
 
 /* ─── Trust & safety ─────────────────────────────────────────────────────── */
 
 export function VerificationVignette() {
-  return <FeatureVisual icon={ShieldCheck} title="Verified, step by step" points={["Identity check", "Education and teaching certificates", "Background screening where applicable"]} />;
+  return <FeatureVisual icon={ShieldCheck} title="Verified, step by step" points={["Identity check", "Education and teaching certificates", "A badge only after approval"]} />;
 }
 
 export function ReviewVignette() {

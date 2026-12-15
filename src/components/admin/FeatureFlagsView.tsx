@@ -21,7 +21,7 @@ import { describeFlagChange, sortAudit } from "./AuditLogView";
 
 /**
  * Core flags gate booking and money flows, so turning one off needs a confirmation. Impact copy
- * describes what the store actually enforces in this preview.
+ * describes what the store actually enforces.
  */
 const CORE: Record<string, { impact: string; enforced: boolean }> = {
   trial_lessons: { impact: "Families can't book trial lessons — trial requests are rejected at checkout, even for tutors who offer a trial.", enforced: true },
@@ -29,7 +29,6 @@ const CORE: Record<string, { impact: string; enforced: boolean }> = {
   online_lessons: { impact: "Online bookings are blocked at checkout (“Online lessons are temporarily unavailable”). In-person bookings continue.", enforced: true },
   lead_credits: { impact: "Tutors apply to jobs without spending credits, and credit pack purchases are blocked.", enforced: true },
   coupons: { impact: "Promo codes are rejected at checkout (“Promo codes aren't available right now”).", enforced: true },
-  parent_accounts: { impact: "Parent accounts and child profiles are switched off for the platform.", enforced: false },
 };
 
 type View = "all" | "on" | "off" | "partial" | "core";

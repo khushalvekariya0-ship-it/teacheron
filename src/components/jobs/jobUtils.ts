@@ -1,3 +1,5 @@
+import { pointLocation } from "@/lib/data/geo";
+import { jobPoint } from "@/lib/job-search";
 import type { ApplicationStatus, Grade, Requirement, Role, TeachingMode } from "@/lib/types";
 import type { MatchCriteria } from "@/lib/matching";
 import { GRADE_LABEL, LEVEL_LABEL, TIMES_OF_DAY, gradeToLevel, subjectName } from "@/lib/data/catalog";
@@ -64,7 +66,7 @@ export function modesLabel(modes: readonly TeachingMode[]): string {
 export function locationLabel(req: Pick<Requirement, "city" | "state" | "zip">): string {
   if (req.city && req.state) return `${req.city}, ${req.state}`;
   if (req.state) return req.state;
-  if (req.zip) return `ZIP ${req.zip}`;
+  if (req.zip) return req.zip;
   return "Location not shared";
 }
 
@@ -106,7 +108,9 @@ export function postedByLabel(role: Role | undefined): string {
 
 /** Converts a requirement into transparent match criteria for scoring tutors. */
 export function criteriaFromRequirement(req: Requirement): MatchCriteria {
-  const location = req.zip && isPostalCode(req.zip) ? req.zip : req.city ? `${req.city}${req.state ? `, ${req.state}` : ""}` : undefined;
+  const abroad = !!req.country && req.country !== "US";
+  const point = abroad ? jobPoint(req) : null;
+  const location = abroad ? (point ? pointLocation(point) : undefined) : req.zip && isPostalCode(req.zip) ? req.zip : req.city ? `${req.city}${req.state ? `, ${req.state}` : ""}` : undefined;
   return {
     subject: req.subject || undefined,
     grade: req.grade,

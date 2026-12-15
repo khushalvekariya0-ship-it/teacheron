@@ -320,6 +320,9 @@ function ShellSkeleton({ admin = false }: { admin?: boolean }) {
 
 export function DashboardShell({ area, children }: { area: "app" | "admin"; children: React.ReactNode }) {
   const hydrated = useApp((s) => s.hydrated);
+  const loadFailed = useApp((s) => s.loadFailed);
+  const refresh = useApp((s) => s.refresh);
+  const [retrying, setRetrying] = React.useState(false);
   const user = useSession();
   const pathname = usePathname();
   const [mobileNav, setMobileNav] = React.useState(false);
@@ -327,6 +330,23 @@ export function DashboardShell({ area, children }: { area: "app" | "admin"; chil
   const sections = React.useMemo(() => (user ? sectionsFor(user, area) : []), [user, area]);
 
   if (!hydrated) return <ShellSkeleton admin={area === "admin"} />;
+
+  if (!user && loadFailed) {
+    return (
+      <div className="grid min-h-dvh place-items-center bg-page px-4">
+        <div className="w-full max-w-md rounded-2xl border border-line bg-surface">
+          <div className="border-b border-line px-6 py-4">
+            <Logo />
+          </div>
+          <div className="space-y-4 px-6 py-8 text-center" role="alert">
+            <h1 className="text-lg font-semibold text-ink">We couldn&apos;t load your dashboard</h1>
+            <p className="text-sm text-muted">Check your connection and try again. You&apos;re still signed in.</p>
+            <Button loading={retrying} onClick={async () => { setRetrying(true); await refresh(); setRetrying(false); }}>Try again</Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!user) {
     return (

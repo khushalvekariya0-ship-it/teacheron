@@ -9,7 +9,7 @@ import { env } from "./env";
 import { Loader } from "./load";
 import { PLANS } from "./plan";
 import { bumpCatalog, rememberCatalog, type CatalogRows } from "./catalog-cache";
-import { performProviderOps } from "./payment-ops";
+import { performProviderOps, queueOps, type QueuedOp } from "./payment-ops";
 import { SPECS, WRITE_ORDER, keyOf, type Row, type TableSpec } from "./tables";
 
 /*
@@ -83,7 +83,16 @@ async function persist(tx: Tx, before: Snapshot, data: Data, withCatalog: boolea
       .filter(([k]) => prev.get(k) !== after.json.get(spec)!.get(k))
       .sort(([a], [b]) => Number(!prev.has(a)) - Number(!prev.has(b)));
     if (!changed.length) continue;
-    if (spec.table === "bookings") await checkNoOverlap(tx, changed.map(([, r]) => r));
+    if (spec.table === "bookings") {
+      // Only lessons that newly take a time: a break between lessons the tutor lengthened later must not stop
+      // a reminder or a status change of lessons booked before.
+      const takesTime = changed.filter(([k, r]) => {
+        const json = before.get(spec)!.get(k);
+        const old = json ? (JSON.parse(json) as Row) : null;
+        return !old || old.start_utc !== r.start_utc || old.duration_min !== r.duration_min || old.tutor_id !== r.tutor_id || !LIVE_BOOKING.includes(String(old.status));
+      });
+      await checkNoOverlap(tx, takesTime.map(([, r]) => r));
+    }
     const ops = changed.map(([k, row]) => {
       const set: Row = {};
       const onInsert: Row = {};
@@ -151,7 +160,7 @@ export async function runAction(name: ActionName, args: unknown[], actor: Actor,
       const L = new Loader(tx);
       await Promise.all([L.globals({ freshCatalog: editsCatalog }), actor.userId ? L.users([actor.userId]) : null]);
       const me = actor.userId ? (L.data.users.find((u) => u.id === actor.userId) ?? null) : null;
-      if (actor.userId && !me) return { result: fail("Your account isn't set up yet. Please sign out and sign in again."), created: [], ops: [] as ProviderOp[] };
+      if (actor.userId && !me) return { result: fail("Your account isn't set up yet. Please sign out and sign in again."), created: [], ops: [] as QueuedOp[] };
       await plan(L, me, args);
       const data = L.data;
       data.sessionUserId = me?.id ?? null;
@@ -171,7 +180,7 @@ export async function runAction(name: ActionName, args: unknown[], actor: Actor,
       const result = run(...args);
       await persist(tx, before, data, editsCatalog);
       catalogAfter = editsCatalog && result.ok ? { rev: await bumpCatalog(tx), rows: { categories: specOf("subject_categories").rowsOf(data), subjects: specOf("subjects").rowsOf(data) } } : null;
-      return { result, created: result.ok ? data.notifications.filter((n) => !known.has(n.id)) : [], ops: result.ok ? providerOps : [] };
+      return { result, created: result.ok ? data.notifications.filter((n) => !known.has(n.id)) : [], ops: result.ok && providerOps.length ? await queueOps(tx, providerOps) : [] };
     });
     if (catalogAfter) {
       const { rows, rev } = catalogAfter as { rows: CatalogRows; rev: number };

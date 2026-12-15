@@ -27,7 +27,7 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 | D19 | Rate limits for tutors | Profile $15–$500; applications $10–$500 | Proposed |
 | D20 | Lesson completion timing | Tutor may complete any time after start | Proposed |
 | D21 | Instant booking | Tutor opt-in + platform flag | Proposed |
-| D22 | SMS, referrals, tax | SMS and referrals off | Proposed |
+| D22 | SMS, referrals, tax | SMS and referrals not built | Proposed |
 | D23 | Study Credits (learner wallet) | Packs $25–$200 at face value; refunds return to the wallet | Proposed |
 | D24 | Payment methods and currency | Credits, card and UPI shown; prices in USD | Proposed |
 | D25 | Classroom media and whiteboard sync | Local capture only; no media server yet | Proposed |
@@ -45,11 +45,11 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 
 ## D2. No-show outcomes
 
-**Current:** reports allowed 15 min after start. Student no-show → no refund (tutor is paid). Tutor no-show → full refund. `tutorNoShowCreditCents` ($10 goodwill credit) and the two no-show refund percentages exist in the policy but **are not read by the store** — refunds are hard-coded.
+**Current:** reports allowed 15 min after start. Student no-show → no refund (tutor is paid). A family's "my tutor didn't show" is a report: it opens a dispute, and staff check who was in the class first. If it's upheld, the family gets the whole payment back and the `tutorNoShowCreditCents` credit ($10, or the same amount set for their currency). The two no-show refund percentages are read from the policy when staff record a no-show themselves.
 
-**Options:** grant the $10 credit on confirmed tutor no-shows (needs the learner credit ledger, `account_credit_entries`); use meeting-provider attendance to auto-detect no-shows; tutor strike policy (e.g. 3 no-shows in 90 days → profile hidden pending review).
+**Options:** use meeting-provider attendance to auto-detect no-shows; tutor strike policy (e.g. 3 no-shows in 90 days → profile hidden pending review).
 
-**Recommendation:** wire the policy fields, grant the credit, add strikes, and treat attendance data as evidence for disputes rather than an automatic verdict.
+**Recommendation:** add strikes, and keep attendance data as evidence for staff rather than an automatic verdict.
 
 ## D3. Platform fee and commission
 
@@ -99,12 +99,12 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 **Decide:**
 1. Consent mechanism — signed email link to the parent (proposed), or require the parent to create an account.
 2. Whether pending-consent teens may post requirements (recommendation: drafts yes, publish no).
-3. Whether a **passed background check is required** before a tutor can accept any booking for a minor (recommendation: yes), and in-person rules for minors (public place or guardian present).
+3. Whether to offer **background checks** (none run today, and the site says so) and require one before a tutor can accept a booking for a minor; also in-person rules for minors (public place or guardian present).
 4. Guardian visibility of teen conversations (recommendation: guardian is a participant and can read, teen is told this up front).
 
 ## D9. Featured placement never affects ranking
 
-**Adopted:** match score and search order ignore `featured` and subscription tier; ties break on lessons completed, then last name. Featured tutors appear only in a separate, labelled module (homepage). The `featured_tutors` flag controls that module.
+**Adopted:** match score and search order ignore `featured` and subscription tier; ties break on lessons completed, then last name. Featured tutors appear only in a separate, labelled module (homepage).
 
 **Decide:** how tutors become featured (editorial, Premium-plan eligibility, paid slot) and the label. If placement is paid, label it "Sponsored" (FTC endorsement guidance) and keep the separate module.
 
@@ -149,9 +149,9 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 
 ## D15. Verification requirements
 
-**Current:** four checks (identity, education, certification, background). Badges and the "Verified" search filter reflect only completed checks (`verified` = identity verified; "Certified" = at least one verified certification). Verified checks expire after 730 days. Rejections require a written reason.
+**Current:** three checks (identity, education, certification), done by staff from uploaded documents. There is no background check. Badges and the "Verified" search filter reflect only completed checks (`verified` = identity verified; "Certified" = the certification check is approved and a certificate on the profile is marked verified). Approving the education or certification check marks the profile's entries as verified; staff can withdraw a badge. Checks expire after 730 days: the badge goes and the tutor is asked to send current documents. Rejections require a written reason.
 
-**Decide:** which checks are **required to publish** a profile (recommendation: identity), which are required for **in-person** lessons and for **minors** (recommendation: background), the background-check vendor and FCRA adverse-action process, and the re-verification cadence.
+**Decide:** which checks are **required to publish** a profile (recommendation: identity), which are required for **in-person** lessons and for **minors** (recommendation: a background check, which needs a vendor and the FCRA adverse-action process), and the re-verification cadence.
 
 ## D16. Policy changes vs existing bookings
 
@@ -161,7 +161,7 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 
 ## D17. Account deletion and data retention
 
-**Current:** `deleteMyAccount` hard-deletes the user record if they have no pending/confirmed bookings **as booker**; tutors with upcoming lessons are not checked, and related records remain.
+**Current:** deletion is refused while there are upcoming lessons in either role, an open dispute, or money TutorLink still owes a tutor. Study Credits that are left are lost, and the person is told the amount first. The account, photo, video, ID documents and job files are removed; lessons, payments and messages stay for the other person, and reviews show "Former member".
 
 **Recommendation:** soft delete + anonymize PII; block while any upcoming lesson exists in either role; retain payments, refunds, payouts and audit logs 7 years; messages 2 years after last activity; verification documents deleted 30 days after a decision (keep the outcome); pre-mask message originals (if stored at all) 90 days, encrypted.
 
@@ -191,8 +191,8 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 
 ## D22. SMS, referrals and tax
 
-- **SMS** is off (`sms_notifications` flag). Before enabling: TCPA-compliant opt-in with phone verification, STOP handling, quiet hours (9 pm–8 am recipient time) for non-urgent messages.
-- **Referrals** are off (`referrals` flag). Decide reward (e.g. $20 credit to both parties after the referred learner's first completed paid lesson), caps and fraud checks.
+- **SMS** isn't built. Before adding it: TCPA-compliant opt-in with phone verification, STOP handling, quiet hours (9 pm–8 am recipient time) for non-urgent messages.
+- **Referrals** aren't built. Decide reward (e.g. $20 credit to both parties after the referred learner's first completed paid lesson), caps and fraud checks.
 - **Tax:** Stripe Connect issues 1099-K forms to tutors; decide whether subscriptions and credit packs need sales-tax collection (e.g. Stripe Tax) and review state rules for tutoring marketplaces before launch.
 
 ## D23. Study Credits (learner wallet)

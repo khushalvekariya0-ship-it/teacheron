@@ -113,6 +113,7 @@ const INDEXES = {
     [{ user_id: 1, created_at: -1 }, { name: "payment_orders_user" }],
     [{ payment_id: 1 }, { name: "payment_orders_payment", unique: true, partialFilterExpression: { payment_id: str } }],
   ],
+  provider_ops: [[{ status: 1, next_try_at: 1 }, { name: "provider_ops_due" }]],
   wallet_transactions: [[{ user_id: 1, created_at: -1 }, { name: "wallet_transactions_user" }]],
   coupons: [[{ code: 1 }, { name: "coupons_code_key", unique: true }]],
   reports: [[{ status: 1, created_at: -1 }, { name: "reports_open" }], [{ reporter_id: 1 }, { name: "reports_reporter" }]],
@@ -144,7 +145,7 @@ const INDEXES = {
 /** Collections whose key is an `id` field. */
 const ID_COLLECTIONS = [
   "users", "tutors", "children", "requirements", "applications", "bookings", "reviews", "disputes", "conversations", "messages", "notifications",
-  "learning_goals", "progress_notes", "homework", "payments", "payment_orders", "payouts", "lead_transactions", "wallet_transactions", "reports",
+  "learning_goals", "progress_notes", "homework", "payments", "payment_orders", "provider_ops", "payouts", "lead_transactions", "wallet_transactions", "reports",
   "contact_messages", "contact_flags", "class_restrictions", "safety_appeals", "verification_requests", "audit_logs", "coupons", "saved_searches", "faqs", "testimonials",
   "login_events", "password_resets", "email_codes", "mfa_recovery_codes", "class_guests", "class_boards", "board_pushes", "parental_consent_tokens",
   "auth_identities", "auth_sessions", "mfa_factors",
@@ -200,6 +201,20 @@ try {
     const res = await db.collection(table).bulkWrite(ops, { ordered: false });
     console.log(`${table}: ${res.upsertedCount} added, ${rows.length - res.upsertedCount} already there`);
   }
+  // Texts that promised things the site doesn't do. Only the original wording is replaced, never an edited one.
+  const faq = await db.collection("faqs").updateOne(
+    { answer: "We review identity, education and teaching certifications, and offer a background screening workflow where applicable. Badges appear on your profile only after each check is actually completed." },
+    { $set: { answer: "You upload a photo ID and, if you list them, your degrees and teaching certificates. Our team reviews each one, and its badge appears on your profile only after it is approved." } },
+  );
+  const pricing = await db.collection("platform_settings").findOne({ key: "pricing" });
+  const RETIRED = ["Instant job alerts", "Priority support", "Eligible for featured placement", "Advanced earnings reports"];
+  const plans = pricing?.value?.plans;
+  let cleaned = 0;
+  if (Array.isArray(plans) && plans.some((p) => p.features?.some((f) => RETIRED.includes(f)))) {
+    const next = plans.map((p) => ({ ...p, features: (p.features ?? []).filter((f) => !RETIRED.includes(f)) }));
+    cleaned = (await db.collection("platform_settings").updateOne({ _id: pricing._id }, { $set: { "value.plans": next } })).modifiedCount;
+  }
+  console.log(`Old texts corrected: ${faq.modifiedCount + cleaned}`);
   // Subjects may have been added: the site's compressed copy of the catalog (src/server/catalog-cache.ts) is made again.
   await db.collection("catalog_copy").updateOne({ _id: "rev" }, { $inc: { n: 1 }, $set: { key: "rev" } }, { upsert: true });
   await db.collection("schema_info").updateOne({ _id: "setup" }, { $set: { at: new Date().toISOString(), version: 1 } }, { upsert: true });

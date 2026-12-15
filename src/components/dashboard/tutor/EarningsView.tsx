@@ -281,7 +281,7 @@ export function EarningsView() {
               <li className="flex gap-2.5">
                 <CreditCard className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden />
                 <span>
-                  <span className="font-medium text-ink">Families pay online.</span> With UPI or a card, in your currency. The payment is taken when you accept a lesson (or right away for instant bookings).
+                  <span className="font-medium text-ink">Families pay online.</span> In your currency. The payment is taken when you accept a lesson (or right away for instant bookings).
                 </span>
               </li>
               <li className="flex gap-2.5">

@@ -229,3 +229,14 @@ export function freeSwitchProblem(userId: string, b: Booking | undefined, bookin
   if (openDispute) return "There's an open problem report on this lesson: our team will sort it out first.";
   return null;
 }
+
+/* ─── Meeting place of an in-person lesson ─────────────────────────────────── */
+
+export const MEETING_PLACE_MAX = 200;
+
+/** The place the two sides wrote down. (Older bookings hold a general sentence there instead of a place.) */
+export const meetingPlaceOf = (b: Pick<Booking, "locationNote">): string | undefined =>
+  b.locationNote && !b.locationNote.startsWith("Meeting place is agreed in messages") ? b.locationNote : undefined;
+
+/** The tutor and the person who booked can write the place until the lesson is over. */
+export const canSetMeetingPlace = (b: Booking, now = Date.now()) => b.mode === "in_person" && ["pending", "confirmed", "in_progress"].includes(b.status) && now < endMs(b);

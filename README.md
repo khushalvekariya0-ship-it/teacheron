@@ -117,6 +117,8 @@ The browser sends `POST /api/actions { action, args }`. The server checks the si
 | `npm run db:migrate` | Create collections, indexes and starting content |
 | `npm run db:status` | Check the database without changing it |
 | `npm run db:make-admin -- <email>` | Give or remove staff access, or reset two-step login |
+| `npm run db:backup` | Copy the live database to this computer ([steps](docs/BACKUP.md)); `db:backup:schedule` does it daily |
+| `npm run db:restore` | Put a backup into a new database |
 | `npm run email:check` | Check the email settings |
 
 There is no automated test suite in the repository yet.
@@ -142,6 +144,7 @@ This Next.js version differs from older ones. Read the guides in `node_modules/n
 | Document | Contents |
 |---|---|
 | [Setup](docs/MONGODB_SETUP.md) | MongoDB, email, social sign-in, live classes, payments, launch checklist |
+| [Backup](docs/BACKUP.md) | Daily database backup, and putting one back |
 | [Backend](docs/BACKEND.md) | How the server works: actions, permissions, sign-in, files, classroom, payments, scheduled jobs |
 | [Roadmap](docs/ROADMAP.md) | What is built and what is left |
 

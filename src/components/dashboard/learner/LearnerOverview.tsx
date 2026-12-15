@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight, BellRing, BookOpenCheck, CalendarClock, ChevronRight, ClipboardList, Clock3, Compass, MailWarning, MapPin, MessagesSquare,
-  Monitor, NotebookPen, Search, ShieldAlert, Users, Video,
+  Monitor, NotebookPen, Search, Users, Video,
 } from "lucide-react";
 import type { AppNotification, Booking, Tutor, User } from "@/lib/types";
 import { PageHeader } from "@/components/dashboard/Shell";
@@ -20,7 +20,7 @@ import { BookingStatusBadge } from "@/components/domain/Badges";
 import { useApp } from "@/lib/store";
 import { toast } from "@/components/ui/Toast";
 import { useNow, useSession, useUnreadMessages, useViewerTimezone } from "@/lib/store/hooks";
-import { isUpcoming, meetingLinkVisible, startMs, endMs } from "@/lib/booking";
+import { isUpcoming, meetingLinkVisible, startMs, endMs, meetingPlaceOf } from "@/lib/booking";
 import { formatDate, formatDuration, formatTime, formatWeekdayDate, pluralize, tzAbbrev } from "@/lib/format";
 import { subjectName, GRADE_LABEL } from "@/lib/data/catalog";
 import { zonedParts } from "@/lib/time";
@@ -87,7 +87,7 @@ function JoinArea({ booking, tutor }: { booking: Booking; tutor?: Tutor }) {
   if (booking.mode === "in_person") {
     return (
       <p className="flex items-start gap-2 text-[13px] text-muted">
-        <MapPin className="mt-0.5 size-4 shrink-0 text-subtle" aria-hidden /> {booking.locationNote ?? "In person — agree on a meeting place in messages."}
+        <MapPin className="mt-0.5 size-4 shrink-0 text-subtle" aria-hidden /> {meetingPlaceOf(booking) ?? "In person. Add the meeting place on the lesson page."}
       </p>
     );
   }
@@ -586,11 +586,6 @@ function Overview({ me }: { me: User }) {
         </div>
       </Stagger>
 
-      {me.role === "student" && me.parentalConsent && me.parentalConsent.status === "granted" && (
-        <p className="mt-6 flex items-center gap-2 text-[12.5px] text-muted">
-          <ShieldAlert className="size-3.5" aria-hidden /> Your parent or guardian can see your lessons and conversations.
-        </p>
-      )}
     </div>
   );
 }

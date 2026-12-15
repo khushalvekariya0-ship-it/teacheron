@@ -232,7 +232,7 @@ export function BookingPanel({
 }
 
 /** Sticky total + primary action for phones. The calendar itself sits inline above the sections. */
-export function MobileBookingBar({ tutor, type, total, hasTime, onPickTime, onCheckout }: { tutor: Tutor; type: BookingType; total: number; hasTime: boolean; onPickTime: () => void; onCheckout: () => void }) {
+export function MobileBookingBar({ tutor, type, total, hasTime, oneTap, booking, onPickTime, onCheckout }: { tutor: Tutor; type: BookingType; total: number; hasTime: boolean; oneTap: boolean; booking: boolean; onPickTime: () => void; onCheckout: () => void }) {
   return (
     <motion.div
       initial={{ y: "100%" }}
@@ -249,10 +249,10 @@ export function MobileBookingBar({ tutor, type, total, hasTime, onPickTime, onCh
             {hasTime ? money(total, tutor.currency) : formatMoney(tutor.hourlyRateCents, tutor.currency)}
             {!hasTime && <span className="text-sm font-normal text-muted">/hr</span>}
           </p>
-          <p className="truncate text-[12.5px] text-muted">{hasTime ? (type === "trial" ? "Trial lesson · time chosen" : "Lesson · time chosen") : `${tutor.firstName} ${tutor.lastName}`}</p>
+          <p className="truncate text-[12.5px] text-muted">{hasTime ? (type === "trial" ? "Trial lesson" : "Lesson") + (oneTap && total > 0 ? " · paid with Study Credits" : " · time chosen") : `${tutor.firstName} ${tutor.lastName}`}</p>
         </div>
-        <Button size="lg" variant="cta" onClick={hasTime ? onCheckout : onPickTime} className="shrink-0">
-          {hasTime ? "Checkout" : "Pick a time"}
+        <Button size="lg" variant="cta" loading={booking} onClick={hasTime ? onCheckout : onPickTime} className="shrink-0">
+          {hasTime ? (oneTap ? "Book now" : "Checkout") : "Pick a time"}
         </Button>
       </div>
     </motion.div>

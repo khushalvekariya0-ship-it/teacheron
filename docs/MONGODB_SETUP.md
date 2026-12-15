@@ -330,7 +330,7 @@ How it works on the site:
 | ☐ | Live classroom: LiveKit keys (step 9) | Video in lessons; without them lessons use the basic classroom |
 | ☐ | Google / Facebook / Apple keys (step 7), if you want those buttons | Social sign-in |
 | ☐ | Two-step login on every staff account (Admin → Security) | Protects the admin panel |
-| ☐ | A daily backup of the database (`mongodump`, or Atlas backups) and of the `UPLOAD_DIR` folder | So data and files can be restored |
+| ☐ | A daily backup of the database ([BACKUP.md](BACKUP.md), or Atlas backups), and of the `UPLOAD_DIR` folder when files are kept on disk | So data and files can be restored |
 | ☐ | Your own LiveKit API key and secret (not `devkey` / `secret`) | Strangers can't make classroom tokens |
 | ☐ | A lawyer reads Terms, Privacy and Safety for the countries you serve | The texts are a starting point, not legal advice |
 | ☐ | Stripe live keys and webhook (step 10) (or Razorpay's, with international payments if tutors charge in $ / £ / €) | Until then only free lessons and trials can be booked |

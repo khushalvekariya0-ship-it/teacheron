@@ -15,7 +15,14 @@ export function siteOrigin(request: Request): string {
 /** Only same-site paths are followed after sign-in ("/dashboard", not "https://…" or "//…"). */
 export function safePath(raw: unknown, fallback = "/dashboard"): string {
   const v = typeof raw === "string" ? raw.trim() : "";
-  return v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : fallback;
+  if (!v.startsWith("/")) return fallback;
+  try {
+    // Read the way a browser reads it: "//", "/\\" or a hidden tab after the slash would lead to another site.
+    const u = new URL(v, "https://same.invalid");
+    return u.origin === "https://same.invalid" ? `${u.pathname}${u.search}${u.hash}` : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /**

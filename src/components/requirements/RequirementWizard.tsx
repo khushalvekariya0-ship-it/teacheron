@@ -114,6 +114,12 @@ export function RequirementWizard() {
     zip: params.get("zip") ?? undefined,
     goal: params.get("goal") ?? undefined,
     childId: params.get("childId") ?? undefined,
+    budgetMax: params.get("budgetMax") ?? undefined,
+    days: params.get("days") ?? undefined,
+    times: params.get("times") ?? undefined,
+    exp: params.get("exp") ?? undefined,
+    lang: params.get("lang") ?? undefined,
+    support: params.get("support") ?? undefined,
   };
 
   return (
@@ -592,7 +598,7 @@ function RequirementPreview() {
               { icon: Monitor, text: "Online" },
               { icon: CalendarDays, text: "Weekday evenings" },
               { icon: Wallet, text: "Your hourly range" },
-              { icon: MapPin, text: "Your city & ZIP" },
+              { icon: MapPin, text: "Your city & postal code" },
             ].map((x) => (
               <li key={x.text} className="flex items-center gap-2 rounded-lg border border-line px-2.5 py-2 text-ink-2">
                 <x.icon className="size-4 shrink-0 text-brand" /> {x.text}

@@ -88,7 +88,7 @@ export function ConsentView() {
                   </motion.div>
                   <h1 className="mt-5 font-heading text-2xl font-bold tracking-[-0.025em]">Account approved</h1>
                   <p className="mt-2 text-sm leading-relaxed text-muted">
-                    {student.firstName} can now message tutors, book lessons and post requirements. Create a parent account any time to see their lessons and messages in one place.
+                    {student.firstName} can now message tutors, book lessons and post requirements. Their lessons and messages stay in their own account, so ask them to show you. If you&apos;d rather book and message yourself, create a parent account and add them as a child.
                   </p>
                   <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
                     <Button asChild><Link href="/register?role=parent">Create a parent account</Link></Button>
@@ -105,7 +105,7 @@ export function ConsentView() {
                   <ul className="mt-5 space-y-2.5 rounded-xl bg-canvas p-4 text-[13.5px] text-ink-2">
                     <li className="flex gap-2.5"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-ink" /> Phone numbers and emails are hidden automatically in messages.</li>
                     <li className="flex gap-2.5"><MessagesSquare className="mt-0.5 size-4 shrink-0 text-ink" /> Conversations involving minors can be reviewed by our Trust &amp; Safety team if reported.</li>
-                    <li className="flex gap-2.5"><Eye className="mt-0.5 size-4 shrink-0 text-ink" /> A parent account can see lessons, homework and progress.</li>
+                    <li className="flex gap-2.5"><Eye className="mt-0.5 size-4 shrink-0 text-ink" /> Lessons, messages and progress stay in {student.firstName}&rsquo;s own account. We recommend looking at them together.</li>
                   </ul>
                   <Field label="Your email address" hint="Must match the email the student entered." error={error ?? undefined} className="mt-5">
                     <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />

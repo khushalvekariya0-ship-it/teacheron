@@ -6,7 +6,7 @@ import type { Booking, Child, Tutor, User, WeeklyWindow } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useSession, useTutors } from "@/lib/store/hooks";
 import { zonedParts, zonedToUtc } from "@/lib/time";
-import { FREE_PLAN_ID, findPlan, starterPlan, type Plan } from "@/lib/data/platform";
+import { FREE_PLAN_ID, activePlanId, findPlan, starterPlan, type Plan } from "@/lib/data/platform";
 import { DAY_MS, isEarned, netCents } from "@/lib/earnings";
 import { asCurrency, currencySymbol, sumByCurrency, type Currency } from "@/lib/money";
 import { toast } from "@/components/ui/Toast";
@@ -28,14 +28,16 @@ export function useMyBookings(tutorId: string | undefined): Booking[] {
   return React.useMemo(() => (tutorId ? all.filter((b) => b.tutorId === tutorId) : []), [all, tutorId]);
 }
 
-export function useMyPlan(tutorId: string | undefined): { plan: Plan; status: string; renewsAt?: string } {
+export function useMyPlan(tutorId: string | undefined): { plan: Plan; status: string; renewsAt?: string; endedPlan?: Plan } {
   const subs = useApp((s) => s.subscriptions);
   const pricing = useApp((s) => s.pricing);
   return React.useMemo(() => {
     const sub = tutorId ? subs[tutorId] : undefined;
     // A plan an administrator removed reads as Starter (the commission charged falls back to it too).
-    const plan = findPlan(pricing, sub?.plan ?? FREE_PLAN_ID) ?? starterPlan(pricing);
-    return { plan, status: sub?.status ?? "active", renewsAt: sub?.renewsAt };
+    const plan = findPlan(pricing, activePlanId(sub)) ?? starterPlan(pricing);
+    // A paid month that ran out: back on Starter until it's renewed.
+    const ended = !!sub && sub.plan !== FREE_PLAN_ID && activePlanId(sub) === FREE_PLAN_ID;
+    return { plan, status: ended ? "canceled" : (sub?.status ?? "active"), renewsAt: sub?.renewsAt, endedPlan: ended ? findPlan(pricing, sub.plan) : undefined };
   }, [subs, tutorId, pricing]);
 }
 
@@ -206,7 +208,6 @@ export function profileChecklist(t: Tutor): ChecklistItem[] {
     { key: "availability", label: "Weekly availability", done: hasWindows(t.availability), href: "/dashboard/availability" },
     { key: "credentials", label: "Education or certification listed", done: t.education.length + t.certifications.length > 0, href: "/dashboard/profile#credentials" },
     { key: "identity", label: "Identity verified", done: t.verification.identity === "verified", href: "/dashboard/verification" },
-    { key: "background", label: "Background screening verified", done: t.verification.background === "verified", href: "/dashboard/verification" },
   ];
 }
 

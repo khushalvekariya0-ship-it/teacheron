@@ -52,7 +52,7 @@ const education = z.array(z.object({ degree: text(80), field: text(80), institut
 const certifications = z.array(z.object({ name: text(120), issuer: text(120), year, verified: z.boolean().optional().default(false) })).max(6);
 
 const studentProfilePatch = z.object({
-  age: int(0, 120).optional(),
+  age: int(0, 120).nullable().optional(),
   gender: z.enum(["female", "male", "non_binary", "prefer_not"]).optional(),
   photoUrl: text(1_600_000).optional(),
   grade: GRADE.optional(),
@@ -95,7 +95,7 @@ const requirementDraft = z.object({
   sessionsPerWeek: int(1, 14).optional(),
   budgetMinCents: int(0, 10_000_000).optional(),
   budgetMaxCents: int(0, 10_000_000).optional(),
-  minExperienceYears: int(0, 60).optional(),
+  minExperienceYears: int(0, 60).nullable().optional(),
   languages: strings(10, 40).optional(),
   preferences: text(2000).optional(),
   details: text(4000).optional(),
@@ -110,6 +110,7 @@ const tutorPatch = z.object({
   approach: text(5000).optional(),
   // In the tutor's own currency (₹20,000 = 2,000,000 paise); the range per currency is checked by the action.
   hourlyRateCents: int(0, 10_000_000).optional(),
+  currency: z.string().regex(/^[A-Z]{3}$/).optional(),
   modes: z.array(MODE).max(2).optional(),
   subjects: strings(10).optional(),
   specialties: strings(8, 40).optional(),
@@ -145,7 +146,7 @@ export const ACTION_ARGS: Partial<Record<ActionName, z.ZodTypeAny>> = {
   deleteMyAccount: none,
 
   toggleFavorite: t(id),
-  saveSearch: t(z.object({ kind: z.enum(["tutors", "jobs"]), label: text(80), query: z.record(text(500)).refine((q) => Object.keys(q).length <= 30), frequency: z.enum(["instant", "daily", "weekly", "off"]) })),
+  saveSearch: t(z.object({ kind: z.enum(["tutors", "jobs"]), label: text(80), query: z.record(z.string(), text(500)).refine((q) => Object.keys(q).length <= 30), frequency: z.enum(["instant", "daily", "weekly", "off"]) })),
   updateSavedSearch: t(id, z.object({ label: text(80).optional(), frequency: z.enum(["instant", "daily", "weekly", "off"]).optional() })),
   deleteSavedSearch: t(id),
   toggleSavedJob: t(id),
@@ -172,7 +173,8 @@ export const ACTION_ARGS: Partial<Record<ActionName, z.ZodTypeAny>> = {
   setLessonVideo: t(id, z.object({ link: text(500), passcode: text(20).optional(), applyToUpcoming: z.boolean().optional() })),
   removeLessonVideo: t(id),
   setLessonRecording: t(id, text(500)),
-  validateCoupon: t(text(20), int(0, 10_000_000)),
+  setMeetingPlace: t(id, text(400)),
+  validateCoupon: t(text(20), int(0, 10_000_000), z.string().regex(/^[A-Z]{3}$/).optional()),
   topUpWallet: t(text(20), z.enum(["card", "upi"])),
   submitReview: t(id, int(1, 5), text(3000)),
   claimFreeTutorSwitch: t(id, text(500)),
@@ -193,9 +195,9 @@ export const ACTION_ARGS: Partial<Record<ActionName, z.ZodTypeAny>> = {
   markNotificationRead: t(id),
   markAllNotificationsRead: none,
   markSectionRead: t(z.string().min(1).max(200)),
-  setNotificationPref: t(z.enum(["messages", "bookings", "reminders", "payments", "jobs", "progress", "marketing"]), z.enum(["in_app", "email", "sms"]), z.boolean()),
+  setNotificationPref: t(z.enum(["messages", "bookings", "reminders", "payments", "jobs", "progress", "marketing"]), z.enum(["email"]), z.boolean()),
 
-  saveChild: t(z.object({ id: id.optional(), firstName: text(60), grade: GRADE, birthYear: year.optional(), learningGoals: strings(10, 200), notes: text(1000).optional(), subjects: strings(10) })),
+  saveChild: t(z.object({ id: id.optional(), firstName: text(60), grade: GRADE, birthYear: year.nullable().optional(), learningGoals: strings(10, 200), notes: text(1000).optional(), subjects: strings(10) })),
   removeChild: t(id),
 
   addProgressNote: t(id, text(4000), int(1, 5).optional(), id.optional()),
@@ -213,9 +215,9 @@ export const ACTION_ARGS: Partial<Record<ActionName, z.ZodTypeAny>> = {
   setExceptions: t(z.array(z.object({ date: day, type: z.enum(["blocked", "custom"]), windows: z.array(z.object({ start: hhmm, end: hhmm })).max(10).optional(), note: text(200).optional() })).max(366)),
   setBookingRules: t(z.object({ minNoticeHours: z.number().min(0).max(10_000).optional(), maxAdvanceDays: z.number().min(0).max(10_000).optional(), bufferMinutes: z.number().min(0).max(10_000).optional(), sessionLengths: z.array(int(15, 240)).max(8).optional(), requiresApproval: z.boolean().optional() })),
   setTrial: t(z.object({ enabled: z.boolean().optional(), priceCents: int(0, 10_000_000).optional(), durationMin: int(0, 240).optional(), notes: text(500).optional() })),
-  saveOnboarding: t(int(0, 30), z.record(z.unknown()).refine((d) => JSON.stringify(d).length < 2_500_000, "Too large")),
+  saveOnboarding: t(int(0, 30), z.record(z.string(), z.unknown()).refine((d) => JSON.stringify(d).length < 2_500_000, "Too large")),
   submitOnboarding: none,
-  submitVerification: t(z.enum(["identity", "education", "certification", "background"]), z.array(file).max(10)),
+  submitVerification: t(z.enum(["identity", "education", "certification"]), z.array(file).max(10)),
   buyCredits: t(text(20)),
   changePlan: t(PLAN_ID),
   savePayoutAccount: t(z.object({

@@ -6,7 +6,7 @@ import { BadgeCheck, CircleDashed, CircleX, Clock3, Eye, EyeOff, ExternalLink, S
 import type { Tutor, VerificationKind, VerificationStatus } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useCatalog, useNow, usePricing, useTutors, useViewerTimezone } from "@/lib/store/hooks";
-import { FREE_PLAN_ID, findPlan, type Pricing } from "@/lib/data/platform";
+import { FREE_PLAN_ID, activePlanId, findPlan, type Pricing } from "@/lib/data/platform";
 import { MODE_LABEL, TUTOR_CATEGORY_LABEL, subjectName, LEVEL_LABEL } from "@/lib/data/catalog";
 import { formatDate, formatDuration, pluralize } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
@@ -26,8 +26,8 @@ import {
   matches, useDirectory, useSticky, useUrlParam,
 } from "./kit";
 
-const KINDS: VerificationKind[] = ["identity", "education", "certification", "background"];
-const KIND_SHORT: Record<VerificationKind, string> = { identity: "ID", education: "Edu", certification: "Cert", background: "BG" };
+const KINDS: VerificationKind[] = ["identity", "education", "certification"];
+const KIND_SHORT: Record<VerificationKind, string> = { identity: "ID", education: "Edu", certification: "Cert" };
 
 type VerFilter = "all" | "id_verified" | "id_missing" | "pending" | "rejected";
 const VER_OPTIONS: { value: VerFilter; label: string }[] = [
@@ -176,9 +176,9 @@ function TutorsInner() {
         actions={
           <ExportButton
             filename="tutorlink-tutors"
-            headers={["ID", "Name", "City", "State", "Identity", "Education", "Certification", "Background", "Rating", "Reviews", "Lessons", "Currency", "Hourly rate", "Plan", "Featured", "Modes"]}
+            headers={["ID", "Name", "City", "State", "Identity", "Education", "Certification", "Rating", "Reviews", "Lessons", "Currency", "Hourly rate", "Plan", "Featured", "Modes"]}
             rows={() =>
-              rows.map((t) => [t.id, fullName(t), t.city, t.state, t.verification.identity, t.verification.education, t.verification.certification, t.verification.background, t.rating, t.reviewCount, t.lessonsCompleted, t.currency, centsToDecimal(t.hourlyRateCents), planName(pricing, plan(t)), t.featured, t.modes.join(" ")])
+              rows.map((t) => [t.id, fullName(t), t.city, t.state, t.verification.identity, t.verification.education, t.verification.certification, t.rating, t.reviewCount, t.lessonsCompleted, t.currency, centsToDecimal(t.hourlyRateCents), planName(pricing, plan(t)), t.featured, t.modes.join(" ")])
             }
           />
         }
@@ -285,7 +285,7 @@ function TutorDetail({ tutor }: { tutor: Tutor }) {
   const sub = subscriptions[tutor.id];
   const account = dir.tutorUser.get(tutor.id);
   // Mirrors the store: Starter tutors pay the configurable default; paid plans use their plan's rate.
-  const commissionBps = !sub || sub.plan === FREE_PLAN_ID ? defaultFeeBps : (findPlan(pricing, sub.plan)?.commissionBps ?? defaultFeeBps);
+  const commissionBps = activePlanId(sub) === FREE_PLAN_ID ? defaultFeeBps : (findPlan(pricing, activePlanId(sub))?.commissionBps ?? defaultFeeBps);
 
   return (
     <div className="divide-y divide-line">
@@ -355,7 +355,7 @@ function TutorDetail({ tutor }: { tutor: Tutor }) {
       <Section title="Business">
         <Facts
           items={[
-            { label: "Plan", value: sub ? `${planName(pricing, sub.plan)} · ${humanize(sub.status)}` : "Starter (no subscription record)" },
+            { label: "Plan", value: sub ? activePlanId(sub) === sub.plan ? `${planName(pricing, sub.plan)} · ${humanize(sub.status)}` : `Starter (${planName(pricing, sub.plan)} ended)` : "Starter (no subscription record)" },
             ...(sub?.renewsAt ? [{ label: "Renews", value: formatDate(sub.renewsAt, tz) }] : []),
             { label: "Booking commission", value: <span className="tabular-nums">{formatBps(commissionBps)}</span> },
             { label: "Lead credit balance", value: <span className="tabular-nums">{d.credits}</span> },

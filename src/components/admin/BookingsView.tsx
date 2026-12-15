@@ -7,7 +7,7 @@ import type { Booking, BookingStatus, BookingType, Payment } from "@/lib/types";
 import type { BookingPolicy } from "@/lib/data/platform";
 import { useApp } from "@/lib/store";
 import { useFlag, useNow, useViewerTimezone } from "@/lib/store/hooks";
-import { availableTransitions, cancellationRefund, endMs, STATUS_META } from "@/lib/booking";
+import { availableTransitions, cancellationRefund, endMs, STATUS_META, meetingPlaceOf } from "@/lib/booking";
 import { subjectName } from "@/lib/data/catalog";
 import { formatDateTime, formatDuration, formatTime, percentOf, pluralize, tzAbbrev } from "@/lib/format";
 import { CURRENCIES, asCurrency, formatMoney, fromDollarSetting } from "@/lib/money";
@@ -464,7 +464,7 @@ function BookingDetail({ booking: b, onOpen }: { booking: Booking; onOpen: (id: 
                     : []),
                 ]
               : []),
-            ...(b.locationNote ? [{ label: "Location", value: <span className="font-normal text-ink-2">{b.locationNote}</span> }] : []),
+            ...(meetingPlaceOf(b) ? [{ label: "Meeting place", value: <span className="font-normal text-ink-2">{meetingPlaceOf(b)}</span> }] : []),
             ...(b.notes ? [{ label: "Lesson notes", value: <span className="font-normal text-ink-2">{b.notes}</span> }] : []),
             ...(b.rescheduledFromId
               ? [{ label: "Rescheduled from", value: <LinkButton onClick={() => onOpen(b.rescheduledFromId!)}>{b.rescheduledFromId}</LinkButton> }]

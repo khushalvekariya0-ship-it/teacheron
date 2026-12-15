@@ -30,7 +30,7 @@ function buildSteps(pricing: Pricing): Record<Audience, Step[]> {
     families: [
       {
         title: "Tell us what you need",
-        body: "Search by subject, grade, schedule, budget and ZIP code — or describe the situation in your own words and let Help Me Find a Tutor build a shortlist.",
+        body: "Search by subject, grade, schedule, budget and postal code — or describe the situation in your own words and let Help Me Find a Tutor build a shortlist.",
         points: ["Filters for online or in-person lessons", "Every recommendation explains why it matches", "Prefer tutors to come to you? Post a requirement"],
         visual: <SearchVignette />,
         link: { href: "/concierge", label: "Try Help Me Find a Tutor" },
@@ -70,7 +70,7 @@ function buildSteps(pricing: Pricing): Record<Audience, Step[]> {
       },
       {
         title: "Get verified",
-        body: "Submit identity, education and certification documents, plus background screening where applicable. Each check shows its own status.",
+        body: "Submit identity, education and certification documents. Each check shows its own status.",
         points: ["Badges appear only after a check is completed", "Each check moves from Submitted to Under review to Verified", "Checks that lapse are marked Expired and lose their badge"],
         visual: <VerificationVignette />,
         link: { href: "/trust-safety#verification", label: "How verification works" },

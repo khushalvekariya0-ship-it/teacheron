@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Award, BadgeCheck, GraduationCap, ScrollText, ShieldCheck, Clock3, CircleDashed, CircleX, CircleAlert } from "lucide-react";
+import { Award, BadgeCheck, GraduationCap, ScrollText, Clock3, CircleDashed, CircleX, CircleAlert } from "lucide-react";
 import type { BookingStatus, PaymentStatus, Tutor, VerificationKind, VerificationStatus } from "@/lib/types";
 import { STATUS_META } from "@/lib/booking";
 import { Badge } from "@/components/ui/Badge";
@@ -10,14 +10,12 @@ export const VERIFICATION_LABEL: Record<VerificationKind, string> = {
   identity: "Identity",
   education: "Education",
   certification: "Teaching certification",
-  background: "Background screening",
 };
 
 const VERIFICATION_ICON: Record<VerificationKind, React.ComponentType<{ className?: string }>> = {
   identity: BadgeCheck,
   education: GraduationCap,
   certification: ScrollText,
-  background: ShieldCheck,
 };
 
 export const VERIFICATION_STATUS_META: Record<VerificationStatus, { label: string; tone: "neutral" | "accent" | "success" | "warning" | "danger" }> = {

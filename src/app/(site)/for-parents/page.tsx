@@ -10,8 +10,7 @@ import { FamilyVignette, MessageVignette, NotificationsVignette, ProgressVignett
 import { PostCard } from "@/components/content/Blog";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
-import { publishedPosts } from "@/server/public";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
+import { publishedPosts, sitePolicy } from "@/server/public";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -24,6 +23,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ForParentsPage() {
+  const policy = await sitePolicy();
   const reading = (await publishedPosts()).filter((p) => p.category === "Parents").slice(0, 3);
   return (
     <>
@@ -115,12 +115,12 @@ export default async function ForParentsPage() {
         />
         <CardGrid
           items={[
-            { icon: <BadgeCheck />, title: "Verification before badges", body: "Identity, education, certification and background checks show a badge only once they're complete. Nothing is implied for checks in progress." },
+            { icon: <BadgeCheck />, title: "Verification before badges", body: "Identity, education and certification checks show a badge only once they're complete. Nothing is implied for checks in progress." },
             { icon: <Star />, title: "Reviews from real lessons", body: "Only families with a completed booking can review a tutor." },
             { icon: <MapPin />, title: "No home addresses", body: "In-person tutors share an approximate service area. You agree on a meeting place together — a library or your home, your choice." },
-            { icon: <Link2 />, title: "Private meeting links", body: `Online meeting links appear on the lesson page ${DEFAULT_POLICY.meetingLinkVisibleMinutesBefore} minutes before the start time and are never posted publicly.` },
-            { icon: <CreditCard />, title: "Pay per lesson", body: `No subscription. Free cancellation up to ${DEFAULT_POLICY.freeCancellationHours} hours before a lesson; payments are processed by Stripe (card, Apple Pay or Google Pay).` },
-            { icon: <Users />, title: "A team behind every report", body: `Report a problem from the lesson page within ${DEFAULT_POLICY.disputeWindowDays} days. Our trust & safety team reviews every report.` },
+            { icon: <Link2 />, title: "Private meeting links", body: `Online meeting links appear on the lesson page ${policy.meetingLinkVisibleMinutesBefore} minutes before the start time and are never posted publicly.` },
+            { icon: <CreditCard />, title: "Pay per lesson", body: `No subscription. Free cancellation up to ${policy.freeCancellationHours} hours before a lesson; payments are processed by Stripe (card, Apple Pay or Google Pay).` },
+            { icon: <Users />, title: "A team behind every report", body: `Report a problem from the lesson page within ${policy.disputeWindowDays} days. Our trust & safety team reviews every report.` },
           ]}
         />
       </Section>

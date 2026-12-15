@@ -41,7 +41,7 @@ const SECTIONS: DocSection[] = [
           <li><strong>Account information:</strong> name, email address, password, phone number (optional), country, city, postal code, time zone and account type.</li>
           <li><strong>Child profiles:</strong> for parent accounts, a child&rsquo;s first name, grade level, subjects, learning goals and any learning-support needs the parent chooses to share.</li>
           <li><strong>Tutor profiles:</strong> photo, headline, biography, subjects, experience, education, certifications, rates, availability, approximate service area and payout details.</li>
-          <li><strong>Verification information:</strong> for tutors, government ID images, education and certification documents, and — where applicable and with consent — information needed for a background screening.</li>
+          <li><strong>Verification information:</strong> for tutors, government ID images, education and certification documents.</li>
           <li><strong>Live classroom content:</strong> what you say, show and write in an online lesson, as described in <a href="#live-classroom">Live classroom</a> below.</li>
           <li><strong>Requirements and messages:</strong> tutoring requirements you post, messages you send through the Services, attachments, reviews and reports.</li>
           <li><strong>Lesson records:</strong> bookings, attendance, lesson notes, homework and progress information created by tutors and learners.</li>
@@ -57,7 +57,7 @@ const SECTIONS: DocSection[] = [
         <ul>
           <li><strong>Payment processor:</strong> Stripe tells us whether a payment succeeded and gives us limited details of how you paid (such as the card brand and last four digits, or that you used Apple Pay or Google Pay).</li>
           <li><strong>Sign-in providers:</strong> if you sign in with Google, Facebook or Apple, they give us your name, email address and an account identifier.</li>
-          <li><strong>Verification sources:</strong> results of checks, including any background screening, made with a tutor&rsquo;s consent.</li>
+          <li><strong>Verification sources:</strong> results of checks made with a tutor&rsquo;s consent.</li>
           <li><strong>Other users:</strong> for example, a tutor&rsquo;s lesson notes about a student, or a review a family leaves about a tutor.</li>
         </ul>
       </>
@@ -111,10 +111,10 @@ const SECTIONS: DocSection[] = [
             <strong>Under 13:</strong> children may not create their own accounts. A parent or legal guardian creates the account and may add a child profile. By doing so, the parent provides verifiable consent to our collection and use of the limited child information described above, solely to arrange and deliver tutoring.
           </li>
           <li>
-            <strong>Ages 13 to 17:</strong> teens may use the Services only with the consent of a parent or guardian. Where a teen&rsquo;s account is linked to a parent account, the parent can see bookings and messages about the teen.
+            <strong>Ages 13 to 17:</strong> teens may use the Services only with the consent of a parent or guardian. The consent request is emailed to the parent or guardian. The teen&rsquo;s lessons and messages stay in the teen&rsquo;s own account.
           </li>
           <li>
-            <strong>Parental oversight:</strong> messages about a minor are visible to the parent account. Contact details are masked, and staff access to messages is restricted and logged.
+            <strong>Parental oversight:</strong> when a parent books for a child, the lessons and messages with the tutor are in the parent&rsquo;s own account. A parent of a teen with their own account can ask us for the information in it. Contact details are masked, and staff access to messages is restricted and logged.
           </li>
           <li>
             <strong>Parental rights:</strong> a parent may review, correct or delete information about their child, and may withdraw consent to further collection, by using account settings or contacting us at {mail}. Withdrawing consent may mean we can no longer provide tutoring for that child.

@@ -62,6 +62,8 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 - [x] Availability, exceptions, booking rules and trials; time slots safe across clock changes and time zones
 - [x] Booking for trial, regular and weekly lessons, instant or by approval, for yourself or a child
 - [x] No double bookings: checked in the database transaction, buffer included; times outside the tutor's availability are refused
+- [x] A meeting place for in-person lessons, seen only by the two sides and staff
+- [x] Verification badges that expire after two years and can be withdrawn
 - [x] Reschedule (with requests, suggested times and a limit across the whole chain), cancel with policy refunds, no-shows, disputes
 - [x] Unanswered requests expire at the lesson's start time and are refunded; finished lessons complete by themselves after a day
 - [x] Lesson reminders, the day before and an hour before
@@ -82,9 +84,10 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 - [ ] An earlier deadline for unanswered requests than the lesson's start time ([D13](DECISIONS.md#d13-unanswered-booking-requests))
 - [ ] Keep the policy a lesson was booked under; today a policy change also applies to existing bookings ([D16](DECISIONS.md#d16-policy-changes-vs-existing-bookings))
 - [ ] Staff can still move a disputed lesson to refunded or completed without going through the dispute's resolution
-- [ ] Verification expiry: a two-year date is saved, but nothing acts on it
 - [ ] Text messages ([D22](DECISIONS.md#d22-sms-referrals-and-tax))
 - [ ] Two-way calendar sync
+
+- [ ] Background checks for tutors ([D15](DECISIONS.md#d15-verification-requirements))
 
 ## Phase 3: Learning
 
@@ -113,7 +116,7 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 
 **Left**
 
-- [ ] Referral program (the flag exists and is off)
+- [ ] Referral program
 - [ ] Paid featured placement, clearly labelled
 - [ ] Subject-in-city pages, only where there are tutors
 - [ ] Lesson packages and group lessons
