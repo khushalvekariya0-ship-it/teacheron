@@ -21,7 +21,7 @@ Editorial, like a well-set magazine: a warm charcoal page with cream type (the d
 - **Type.** `h1`, `h2` and anything with `font-heading` are the serif at its only weight — a global rule overrides `font-bold` and `tracking-*` on them, so don't fight it; `h3` and below stay in the sans. The italic word of a headline is `<em>` (or the `accent` prop of `SectionHeading` / `WordReveal`). Labels, numbers and small print use `mono-label` or `font-mono`. The section label (`Eyebrow` / `kicker`) numbers itself in page order ("01", "02" …) with a CSS counter — don't add numbers by hand.
 - **Shapes.** Every radius token is 0 and `rounded-full` is squared globally, so there are no pills or circles anywhere — avatars, markers and buttons are all square. Shadows are off except on floating layers; hairlines (`border-line`) separate things.
 - **Accent.** Burnt orange (`brand`) is for links, the kicker number, markers and selected states. The main action is the `cta` button variant (a solid block of ink); `secondary` is the hairline outline; `brand` is an orange fill. One `cta` per screen.
-- **Illustration.** `WaveArt` (`@/components/marketing/WaveArt`) is the site's only decoration: layered colour bands with film grain, drawn in SVG. Use it full-bleed beside or behind a section (dim it under text). `glass` / `glass-card` are the frosted navbar and floating cards; `bento` is the six-column feature grid. No emoji, no gradients other than a faint wash.
+- **Illustration.** `glass` / `glass-card` are the frosted navbar and floating cards; `bento` is the six-column feature grid. No emoji, no gradients other than a faint wash.
 - Typography is Geist. Page titles use `text-2xl font-semibold tracking-[-0.025em]` (dashboard) or larger marketing sizes with tight tracking. Body text is `text-sm` / `text-[15px]` with `text-muted` for supporting copy. Use `tabular-nums` for numbers in columns.
 - Radii: controls `rounded-md` (8px), cards `rounded-xl`, big panels `rounded-2xl`. Borders are 1px `border-line`. Shadows are only `shadow-xs` / `shadow-sm` for cards, and `shadow-lg`/`xl` for overlays.
 - Spacing is generous. The marketing container is `container-page` (max 1280px). Sections use `py-20 sm:py-24 lg:py-28`.
@@ -56,7 +56,6 @@ Editorial, like a well-set magazine: a warm charcoal page with cream type (the d
 | `@/components/domain/Badges` | `VerifiedBadge`, `VerificationChecks`, `VerificationStatusBadge`, `BookingStatusBadge`, `PaymentStatusBadge`, label maps |
 | `@/components/domain/useTutorActions` | save / compare / contact / book behaviour with auth redirects |
 | `@/components/marketing/Section` | `Section`(tone), `SectionHeading`, `Eyebrow`, `ArrowLink` (ink text on an orange underline), `PageHero`, `CtaBand` (cream card over the wave art), `FeatureItem` |
-| `@/components/marketing/WaveArt` | The wave illustration (`drift` to animate) |
 | `@/components/dashboard/Shell` | `PageHeader`(title, description, actions, back, eyebrow), `RoleGate`(roles), `PermissionGate`(permission) |
 
 ## Data & state

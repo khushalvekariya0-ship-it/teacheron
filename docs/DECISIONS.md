@@ -215,7 +215,7 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 
 ## D26. "Online now" and tutor intro media
 
-**Current:** "Online now" means the tutor teaches online and the current time is inside their published teaching hours. Tutor cards play an intro on hover: an uploaded clip (first 15 seconds, muted) when `introVideoUrl` is set, otherwise a 15-second reel generated from the profile. Sample tutors use credited stock portraits (`public/images/tutors`, models — see `public/images/CREDITS.md`) and have no clips, so their hover intro is the generated reel. A tutor without a photo shows an initials tile.
+**Current:** "Online now" means the tutor teaches online and the current time is inside their published teaching hours. Tutor cards play an intro on hover: an uploaded clip (first 15 seconds, muted) when `introVideoUrl` is set, otherwise a 15-second reel generated from the profile. A tutor without a photo shows an initials tile.
 
 **Recommendation:** real presence from a heartbeat while the tutor's dashboard is open (with an "appear offline" switch); photo and intro-clip upload in tutor onboarding with moderation before publishing, a 60-second / 50 MB limit and server-side transcoding.
 

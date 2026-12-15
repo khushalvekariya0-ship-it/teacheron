@@ -1,12 +1,25 @@
 # TutorLink
 
-**Find the right tutor. Learn with confidence.** TutorLink is a US tutoring marketplace that connects students and parents with qualified tutors for online and in-person lessons — search and transparent matching, tutor jobs, messaging, scheduling and payments, learning progress, and a full trust & safety console for staff.
+**Find the right tutor. Learn with confidence.** TutorLink is a tutoring marketplace that connects students and parents with tutors for online and in-person lessons, in any country: search and transparent matching, tutor jobs, messaging, scheduling and payments, live classes, learning progress, and a full trust & safety console for staff.
 
-> **Backend.** Data, sign-in and files run on **MongoDB** (a replica set) and the server's disk; payments on Razorpay, live classes on LiveKit. Setup: [`docs/MONGODB_SETUP.md`](docs/MONGODB_SETUP.md); how it works: [`docs/BACKEND.md`](docs/BACKEND.md). Parts of this README and of `docs/` (architecture, roadmap) still describe the earlier browser-only preview and the original production plan.
+Live site: <https://tutor-two-puce.vercel.app>. Every push to `main` is deployed there.
+
+## How it runs
+
+| Part | What it uses |
+|---|---|
+| Website and API | Next.js 16 on Vercel (functions in Mumbai, `bom1`), or any Node.js server |
+| Data and sign-in | MongoDB (a replica set; every save is a transaction). Email + password, Google, Facebook and Apple, with two-step login |
+| Files | MongoDB GridFS on Vercel, the server's disk elsewhere |
+| Payments | Stripe, with Razorpay as the fallback when the Stripe keys are empty. Tutor payouts are sent by hand and recorded in the admin panel |
+| Live classes | LiveKit (video, screen share, shared whiteboard) |
+| Email | An SMTP mailbox or Resend |
+
+Each outside service switches on when its settings are filled in. What happens without them is under [Settings](#settings).
 
 ## Quick start
 
-Requires **Node.js 20.9 or later**.
+Requires **Node.js 20.9 or later** and a **MongoDB replica set** (local or Atlas; see [step 1 of the setup guide](docs/MONGODB_SETUP.md#1-mongodb-as-a-replica-set)).
 
 ```bash
 npm install
@@ -15,102 +28,130 @@ npm run db:migrate           # collections, indexes and starting content
 npm run dev
 ```
 
-Open <http://localhost:3000>. If port 3000 is already in use, Next.js picks the next free port (for example 3001) — use the URL printed in the terminal. [`.env.example`](.env.example) lists every setting.
+Open <http://localhost:3000>. If port 3000 is already in use, Next.js picks the next free port; use the address printed in the terminal.
 
-## Demo accounts
+### First administrator
 
-The demo accounts, sample tutors and sample bookings are only included when `NEXT_PUBLIC_SAMPLE_DATA=true` is set at build time (`.env.local` locally, or the project's environment variables on Vercel). Without it the site builds empty, as it would on launch day. Password-reset and verification emails are not sent; each one appears on the page as a "preview inbox" card with the link, and the Google / Apple / Facebook / SSO buttons open an account picker that stands in for the provider's window.
+There are no demo accounts or sample tutors: a new database starts with the subject catalog, FAQs, blog posts and feature flags only. Sign up on the site, then give that account staff access:
 
-Sign in with one click from **`/login`** (demo account picker), or with the email below and the password **`tutorlink-demo`**.
+```bash
+npm run db:make-admin -- you@example.com               # administrator, every permission
+npm run db:make-admin -- helper@example.com --support  # support staff, fewer permissions
+```
 
-| Role | Name | Email | What they have |
-|---|---|---|---|
-| Student | Jordan Lee | `jordan.lee@example.com` | 12th grader in Chicago; chemistry lessons (one starts about 10 minutes after the demo is first opened), a pending trial, favorites, learning goals |
-| Parent | Dana Whitaker | `dana.whitaker@example.com` | Brooklyn; two children — Noah (7th grade, pre-algebra) and Ava (4th grade, reading and Spanish); completed lessons, homework, progress notes |
-| Tutor | Sarah Chen | `sarah.chen@example.com` | Math and SAT tutor in New York on the Professional plan; pending booking requests, a lesson ready to be marked complete, job board, credits, reviews |
-| Administrator | Morgan Hayes | `morgan.hayes@tutorlink.example` | Every staff permission; MFA shown as enabled |
-| Support staff | Sam Ortiz | `sam.ortiz@tutorlink.example` | Limited permissions: users (read), bookings, reports, disputes, payments (read) |
+The admin panel is at `/admin`. Administrators can manage other staff in Admin → Users.
 
-Sample bookings are generated relative to the moment you first open the demo, so dashboards always show a realistic mix of past, live and upcoming lessons. **Reset demo data** in the dashboard sidebar (or clearing the `tutorlink-preview` localStorage key) restores the original state. You can also register new student, parent or tutor accounts; they exist only in your browser.
+## Settings
+
+[`.env.example`](.env.example) explains the settings, and [`docs/MONGODB_SETUP.md`](docs/MONGODB_SETUP.md) has the steps for each service.
+
+| Settings | Without them |
+|---|---|
+| `MONGODB_URI`, `AUTH_SECRET` | Required |
+| `NEXT_PUBLIC_SITE_URL` | Links in emails and the Google / Facebook / Apple sign-in need the real `https://` address |
+| `SMTP_*` or `RESEND_API_KEY`, with `EMAIL_FROM` | New accounts are confirmed straight away and password reset is off |
+| `GOOGLE_*`, `FACEBOOK_*`, `APPLE_*` | That sign-in button isn't shown |
+| `STRIPE_*` (or `RAZORPAY_*`) | Free lessons and trials work; paid lessons, credits and paid plans are refused |
+| `LIVEKIT_*` | Lessons use the basic classroom (own camera, whiteboard, chat) |
+| `GEMINI_API_KEY` | No AI recap of lessons |
+| `CRON_SECRET` | `/api/cron` can't be called; the other triggers for scheduled jobs still work |
+
+> **Test payments.** `PAYMENTS_DEMO=1` makes "Pay" succeed without any money moving, so the paid flows can be tried. Anyone can then book paid lessons for free, so it must be off before real users arrive. Adding Stripe or Razorpay keys switches it off.
 
 ## Feature tour
 
-**Visitors** — Search tutors by subject, grade, ZIP and radius, online or in person, schedule, price, experience, language, learning support and verification; sort by best match, rating, price or experience. Open a profile to see verification checks, education, reviews, rates, trial terms and live availability in your time zone. Try **Help me find a tutor** (`/concierge`): describe what you need in plain English and see a shortlist where every match factor and weight is explained. Browse subjects, locations, the tutor job board, pricing, FAQ and blog.
+**Visitors** search tutors by subject, place and distance, online or in person, schedule, price, experience, language and verification, and compare up to three. **Help me find a tutor** (`/concierge`) builds a shortlist where every match factor and weight is explained. There are also subject and location pages, the tutor job board, a free English level test, pricing, FAQ and a blog.
 
-**Students (Jordan)** — Book a trial or regular lesson from a tutor profile, apply a promo code (`WELCOME15`, `FALL10`), and see the cancellation policy before confirming. From the booking page: cancel (with the policy refund shown), reschedule, join the online lesson when the link unlocks 15 minutes before the start, report a tutor no-show, open a dispute, or leave a review once the lesson is completed. Message tutors (phone numbers and emails are masked automatically), post a requirement, track goals and homework, save favorites and compare up to three tutors.
+**Students** book trial and regular lessons (weekly too), pay by card or with Study Credits, use promo codes, reschedule or cancel with the refund shown first, join the live class, message tutors, post a job, follow goals and homework, leave reviews and report problems.
 
-**Parents (Dana)** — Everything students can do, on behalf of each child: manage child profiles, post requirements per child, book lessons for a specific child, and follow each child's lessons, homework and progress notes.
+**Parents** do the same for each child, with child profiles and each child's lessons, homework and progress notes.
 
-**Tutors (Sarah)** — Accept or decline requests, start and complete lessons, report student no-shows, reschedule. Browse student jobs and apply (each application spends a lead credit), track applications, manage the public profile, weekly availability, date exceptions, booking rules and trial settings, write progress notes, assign and review homework, respond to reviews, and view earnings, plan and credits. New tutors go through a guided onboarding wizard (`/onboarding/tutor`).
+**Tutors** go through a guided setup (`/onboarding/tutor`), then manage their profile, availability, booking rules and trials, accept requests, teach, write progress notes, set and review homework, apply to student jobs with lead credits, and see earnings, payouts and their plan.
 
-**Administrators (Morgan)** — Review verification documents (approve, or reject with a reason), suspend or reactivate users, moderate reports and reviews, open reported conversations (a reason is required and every access is audit-logged), resolve disputes with full or partial refunds or credit, manage bookings, payments, plans, coupons, feature flags, booking policy and the platform fee, and read the audit log.
+**Live class** (`/classroom/<booking>`): video, screen share, a shared whiteboard with PDF worksheets, chat, raise hand, recording to the person's own device, captions and attendance.
 
-**Support staff (Sam)** — The same console filtered to Sam's permissions. Sam can work disputes but cannot resolve them with a refund (requires `payments.refund`), cannot review verification, and cannot change settings — try it to see the permission model in action.
+**Staff** (`/admin`) see only what their permissions cover: users, tutors, verification, bookings, payments and payouts, disputes, reports, reviews, chat safety, contact messages, subjects and content, plans and promotions, settings, feature flags and the audit log.
+
+**Safety**: phone numbers, emails, social handles and requests to meet or pay outside TutorLink are stopped in messages, files and live classes. Under-13s can't sign up, and students aged 13–17 need a parent's approval by email.
 
 ## Project structure
 
 ```text
 src/
   app/
-    (site)/          Public marketing, search, tutor profiles, jobs, content (Navbar + Footer)
-    (auth)/          Login, register, forgot password
-    onboarding/      Tutor onboarding wizard
+    (site)/          Public pages: home, search, tutor profiles, jobs, content
+    (auth)/          Login, register, welcome, password reset, email verification
+    onboarding/      Student and tutor setup
     dashboard/       Student, parent and tutor workspace (role-aware)
+    classroom/       The live lesson room
     admin/           Staff console (permission-filtered)
-    api/             Route handlers (support contact form)
+    api/             The server's API (actions, state, auth, pay, classroom, files …)
+    auth/            Google / Facebook / Apple return, email links
   components/
-    ui/              Design-system primitives (Radix + cva): Button, Field, Dialog, Sheet, DataTable …
-    motion/          Motion primitives (Reveal, Stagger, WordReveal, CountUp …)
-    charts/          Single-series charts and stat tiles
-    domain/          TutorCard, SlotPicker, status badges, useTutorActions
-    <feature>/       home, marketing, content, search, tutor-profile, booking, concierge,
-                     requirements, jobs, auth, onboarding, dashboard, admin, layout
+    ui/              Design-system primitives (Radix + cva)
+    motion/          Animation
+    domain/          Pieces shared between features (TutorCard, BookingCalendar …)
+    <feature>/       home, search, booking, classroom, dashboard, admin …
   lib/
-    types.ts         Domain types (money in integer cents, UTC ISO timestamps)
-    booking.ts       Booking state machine, refund rules, meeting-link window
-    matching.ts      Transparent match scoring and natural-language parsing
-    search.ts        Tutor search URL contract, filtering and sorting
-    time.ts          DST-safe time-zone math and slot generation
-    permissions.ts   Roles, staff permissions, booking actors
-    format.ts        Money and date formatting helpers
-    data/            Fictional sample data (tutors, reviews, users, catalog, metros, content, platform defaults)
-    store/           zustand store: every business rule as an action returning Result<T>
-docs/                Architecture, routes, API, state machines, design system, roadmap, decisions
-prisma/              Production PostgreSQL schema (not used by the preview)
+    domain/          actions.ts: every business rule; contact.ts: what counts as contact details
+    store/           The browser's copy of the data (zustand); sends each action to the server
+    data/            Subject catalog, countries, plans and platform defaults
+    booking.ts …     Pure rules: bookings, matching, search, time zones, money
+  server/            Server only: database, action engine, sign-in, payments, files, email, scheduler
+scripts/             Database setup, starting content, first administrator, email check
+docs/                Documentation (below)
 ```
+
+### How a save works
+
+The browser sends `POST /api/actions { action, args }`. The server checks the sign-in and the arguments, loads the rows the action needs, runs the rule from `src/lib/domain/actions.ts` inside a MongoDB transaction, writes only what changed, and answers with the result and the refreshed state. Nothing in the browser can change data on its own. Details, and how to add an action: [`docs/BACKEND.md`](docs/BACKEND.md).
 
 ## Scripts
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Start the development server (Turbopack) |
+| `npm run dev` | Start the development server |
 | `npm run build` | Production build |
-| `npm run start` | Serve the production build |
+| `npm run start` | Serve the production build (also runs the scheduled jobs) |
 | `npm run lint` | ESLint (Next.js + React Compiler rules) |
+| `npm run db:migrate` | Create collections, indexes and starting content |
+| `npm run db:status` | Check the database without changing it |
+| `npm run db:make-admin -- <email>` | Give or remove staff access, or reset two-step login |
+| `npm run email:check` | Check the email settings |
+
+There is no automated test suite in the repository yet.
 
 ## Tech stack
 
-Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS v4 · Radix UI primitives with class-variance-authority · Framer Motion · zustand · React Hook Form + Zod · Lucide icons · Geist fonts.
+Next.js 16 (App Router) · React 19 · TypeScript (strict) · Tailwind CSS v4 · Radix UI with class-variance-authority · Framer Motion and GSAP · zustand · React Hook Form + Zod · MongoDB driver · LiveKit · Lucide icons · Instrument Sans, Instrument Serif and IBM Plex Mono.
 
-Production target: Next.js on Vercel; NestJS REST API + Socket.IO, PostgreSQL + Prisma, Redis, BullMQ, Algolia, S3 on AWS; Stripe + Stripe Connect, Google Maps/Places, Resend, Twilio, Zoom/Google Meet, Sentry, PostHog — each behind an interface.
+This Next.js version differs from older ones. Read the guides in `node_modules/next/dist/docs/` before changing framework code ([`AGENTS.md`](AGENTS.md)).
 
 ## Ground rules
 
-- Money is always integer cents; timestamps are stored in UTC and shown in the viewer's time zone.
-- UI never sets statuses directly — it calls a store action, which validates the actor and business rules and returns `{ ok: true, data } | { ok: false, error }`. That contract is the seam for swapping in the real API.
+- Money is an integer in the currency's minor unit (cents, paise), and amounts in different currencies are never added together. Times are stored in UTC and shown in the viewer's time zone.
+- The UI never sets a status directly. It calls an action, which checks the person and the rules and returns `{ ok: true, data }` or `{ ok: false, error }`.
 - Search and matching are transparent; featured placement never changes ranking.
-- Sample content must never be presented as real: no invented credentials, reviews or statistics.
+- No invented tutors, credentials, reviews or statistics.
+- Secrets stay on the server; only `NEXT_PUBLIC_*` settings reach the browser.
 
 ## Documentation
 
+**Current**
+
 | Document | Contents |
 |---|---|
-| [Architecture](docs/ARCHITECTURE.md) | Preview vs production, system diagram, backend modules, key journeys, integration interfaces, security, reliability, API swap plan |
-| [Routes](docs/ROUTES.md) | Every page and route with audience, status and rendering |
-| [API](docs/API.md) | REST `/v1` endpoints, errors, idempotency, webhooks, WebSocket events, permission matrix |
-| [State machines](docs/STATE_MACHINES.md) | Booking, requirement, application, verification, dispute, payment, payout lifecycles |
-| [Design system](docs/DESIGN_SYSTEM.md) | Tokens, typography, motion, components, accessibility, responsive patterns |
-| [Roadmap](docs/ROADMAP.md) | Phase checklist: what the preview demonstrates vs what needs the backend |
+| [Setup](docs/MONGODB_SETUP.md) | MongoDB, email, social sign-in, live classes, payments, launch checklist |
+| [Backend](docs/BACKEND.md) | How the server works: actions, permissions, sign-in, files, classroom, payments, scheduled jobs |
+| [Roadmap](docs/ROADMAP.md) | What is built and what is left |
+
+**From the early preview.** These still help with design and intent, but parts describe the browser-only preview or a planned NestJS / PostgreSQL backend that wasn't built. Where they disagree with Backend, Backend is right.
+
+| Document | Contents |
+|---|---|
+| [Architecture](docs/ARCHITECTURE.md) | The original production plan |
+| [Routes](docs/ROUTES.md) | Pages and who they are for |
+| [API](docs/API.md) | The planned REST API (not the one in `src/app/api`) |
+| [State machines](docs/STATE_MACHINES.md) | Booking, job, application, verification, dispute and payment lifecycles |
 | [Decisions](docs/DECISIONS.md) | Policy defaults and open questions for the product owner |
-| [Frontend guide](docs/FRONTEND_GUIDE.md) | How to build pages in this repo |
-| [Data model](prisma/schema.prisma) | Production PostgreSQL schema |
+| [Design system](docs/DESIGN_SYSTEM.md), [Frontend guide](docs/FRONTEND_GUIDE.md) | Look, components and how pages are built |

@@ -15,7 +15,6 @@ This document describes **what exists today (the preview build)** and **the prod
 | [DECISIONS.md](DECISIONS.md) | Defaults awaiting product-owner approval |
 | [ROADMAP.md](ROADMAP.md) | Phase checklist: preview vs backend work |
 | [FRONTEND_GUIDE.md](FRONTEND_GUIDE.md) | How to build pages in this repo |
-| [`prisma/schema.prisma`](../prisma/schema.prisma) | Production data model |
 | [`.env.example`](../.env.example) | Every production environment variable |
 
 **Invariants that hold in both builds**

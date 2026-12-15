@@ -1,106 +1,122 @@
 # Roadmap
 
-Four phases from the product brief. For each phase, **[x] Preview** items are demonstrated in the preview build with working UI and business logic (sample data, local-only state, no real money). **[ ] Backend** items need the production system described in [ARCHITECTURE.md](ARCHITECTURE.md). Page-level status is tracked in [ROUTES.md](ROUTES.md); where logic exists but its page is still being built, the item says "(page in progress)".
+What is built and what is left, checked against the code on 2026-12-15.
 
-Cross-cutting prerequisites for every phase: approve [DECISIONS.md](DECISIONS.md), extract `src/lib` rules into a shared `@tutorlink/domain` package, and keep the store's `Result` contract as the API seam.
+- **[x]** the code is there and runs on the real backend (MongoDB; see [BACKEND.md](BACKEND.md)). Some items also need an outside service's keys, which is noted.
+- **[ ]** not built, or not finished.
+
+The original plan used NestJS, PostgreSQL, Redis, Algolia and AWS. The site was built on Next.js and MongoDB instead, so those items are gone from this list.
 
 ---
 
-## Phase 1 — MVP marketplace
+## Before real users
 
-**Demonstrated in the preview**
+Setup and decisions for the site owner, not code. The full checklist is in [MONGODB_SETUP.md](MONGODB_SETUP.md#launch-checklist).
 
-- [x] Public site: home, how it works, for students / parents, become a tutor, pricing, about, contact form (`POST /api/contact` with validation and rate limit), FAQ, blog, subject index and subject pages, locations
-- [x] SEO foundations: per-page metadata, canonical URLs, JSON-LD (Organization, WebSite search action, Person, FAQ, articles), `noindex` on private areas
-- [x] Accounts and roles: register as student / parent / tutor with age bands (under-13 blocked, 13–17 parental-consent gate), password sign-in, one-click demo accounts, role-aware dashboards, staff console with permission-filtered navigation
-- [x] Parent accounts with child profiles; bookings, requirements and conversations per child
-- [x] Tutor onboarding wizard with autosave and duplicate-profile protection
-- [x] Tutor profiles: bio, approach, subjects, levels, education, certifications, verification checks, reviews with responses, rates, trial terms
-- [x] Tutor search with the full URL contract (subject, grade, location + radius, mode, schedule, price, experience, language, rating, category, learning support, verified, trial, instant, certified) and five sort orders; distance from ZIP
-- [x] Transparent matching: concierge flow, natural-language parsing with confirmation, every factor and weight explained; featured status never affects order
-- [x] Requirements (tutor jobs): drafts, publish validation, pause / close / delete rules; job board; instant job alerts for matching saved searches
-- [x] Applications with lead-credit spending, owner status changes, tutor withdrawal
-- [x] Messaging: one thread per tutor + account + child, contact-detail masking, attachment rules, block, report, unread counts
-- [x] Favorites, compare (tray + side-by-side page, up to three tutors), saved searches (management page in progress)
-- [x] Post-a-requirement flow, metro landing pages, legal and trust pages (privacy, terms, trust & safety)
-- [x] Reviews: completed-lesson eligibility, one per booking, tutor response, rating computed from published reviews only
-- [x] Trust & safety console: verification queue with required rejection notes, user suspension with reason, report and review moderation, audit log
+- [ ] Stripe keys and webhook, then one real test payment. Test payments (`PAYMENTS_DEMO=1`) must be off: while they are on, anyone can "pay" for free
+- [ ] Facebook sign-in: the Meta app has to be published, which needs Meta's business verification
+- [ ] Apple sign-in (optional): an Apple Developer account and the four `APPLE_*` settings
+- [ ] Terms and Privacy: the legal company name, mailing address and governing law, then a lawyer's review
+- [ ] Own domain, and email sent from that domain
+- [ ] Daily database backups, and one practice restore
+- [ ] Go through the main flows on the MongoDB backend: sign-up, booking, payment, messages, files, live class, admin tools
+- [ ] Approve the policy defaults in [DECISIONS.md](DECISIONS.md)
 
-**Requires the production backend**
+---
 
-- [ ] PostgreSQL + Prisma migrations from `prisma/schema.prisma`, including the raw-SQL exclusion constraint, partial unique indexes and CHECKs
-- [ ] NestJS `auth`: argon2id, server sessions, email verification, password reset, TOTP MFA for staff, login rate limiting, session management
-- [ ] Parental consent emails and the `/consent/[token]` grant flow
-- [ ] Real catalog, metros and tutor data behind the admin catalog and CMS screens (UI exists on sample data); legal review of privacy, terms and trust & safety copy; safety-guidelines page
-- [ ] Search service + Algolia index sync; Google geocoding and Places autocomplete
-- [ ] S3 uploads with malware scanning for verification documents, requirement attachments and message files
-- [ ] Socket.IO messaging with persistence, Redis adapter, server-side moderation detectors and the T&S flag queue
-- [ ] Transactional email (Resend): verification, password reset, messages, applications
-- [ ] `sitemap.xml`, `robots.txt`, OG images, branded 404/500 pages
-- [ ] Sentry, PostHog, CI/CD, staging environment, backups and restore drills
+## Phase 1: Marketplace
 
-## Phase 2 — Transactions and scheduling
+**Built**
 
-**Demonstrated in the preview**
+- [x] Public site: home, how it works, audience pages, pricing, about, FAQ, blog, subjects, locations, safety, terms and privacy
+- [x] SEO: page metadata, canonical URLs, JSON-LD, `sitemap.xml`, `robots.txt`, preview pictures for shared links, branded 404 and error pages
+- [x] Accounts: student, parent and tutor sign-up, email codes, password reset, changing email and password, deleting the account, two-step login with backup codes, sign-in rate limits
+- [x] Google, Facebook and Apple sign-in (each needs its keys)
+- [x] Age rules: under-13s refused; 13–17 need a parent's approval by emailed link
+- [x] Parent accounts with child profiles
+- [x] Student and tutor setup, saved as they go
+- [x] Tutor profiles with photo, intro video, education, verification, reviews, rates, real lesson stats and an automatic Top tutor badge
+- [x] Tutor search with filters, sorting and distance in any country; compare up to three; favorites
+- [x] Saved searches for tutors and jobs, with alerts at once, daily or weekly, on the site and by email
+- [x] Transparent matching and the "Help me find a tutor" flow
+- [x] Tutor jobs: post, pause, close; job board; applications with lead credits
+- [x] Messaging with attachments, block, report and unread counts
+- [x] Contact-detail protection in messages, files (text, pictures, QR codes, PDFs, Word) and live classes, with warnings, appeals and staff tools
+- [x] Reviews from completed lessons only, with tutor responses
+- [x] Uploads with access checks and short-lived links
+- [x] Email: codes, password reset, parent approval, notification copies (needs a mailbox or Resend)
+- [x] Contact form, saved and answered in Admin → Messages
+- [x] Admin console: users, tutors, verification, reports, reviews, jobs, subjects, content, announcements, staff permissions, audit log
 
-- [x] Tutor availability: weekly windows in the tutor's zone, date exceptions, booking rules (notice, advance window, buffer, session lengths, approval), trial configuration (availability page in progress)
-- [x] DST-safe slot generation rendered in the viewer's time zone; next-opening hints
-- [x] Booking flow for trial and regular lessons, instant vs approval, per-child booking for parents, coupon validation, server-style price recomputation, idempotent create, double-booking prevention with buffers
-- [x] Booking state machine with actors and guards: accept, cancel with policy refunds, reschedule (new booking linked to the old), start, complete, no-shows after grace, disputes within the window, full history
-- [x] Meeting-link reveal window for online lessons
-- [x] Bookings list, booking detail, calendar
-- [x] Simulated payment ledger: authorized → paid on confirm, refunds and partial refunds as ledger lines, payment-failed state
-- [x] Tutor plans, credit packs and the lead-credit ledger (subscription, credits and earnings pages in progress)
-- [x] Disputes: open with evidence, staff notes and statuses, resolution with full / partial refund, credit or no refund (refunds require `payments.refund`)
-- [x] Admin: bookings, payments, monetization, coupons and promotions, booking policy, platform fee, feature flags
-- [x] In-app notifications for every lifecycle event; notification preferences (pages in progress)
+**Left**
 
-**Requires the production backend**
+- [ ] Virus scanning of uploaded files (they are checked for contact details only)
+- [ ] Rate limits in a shared store; today each server instance counts on its own
+- [ ] Error monitoring and product analytics
+- [ ] Automated tests and a CI pipeline; a staging site
 
-- [ ] Stripe PaymentIntents with manual capture, SetupIntents for later off-session charges, capture on confirmation, cancel/refund, 3-D Secure, webhooks with idempotent processing (resolve [D12](DECISIONS.md#d12-stripe-authorization-window))
-- [ ] Stripe Connect Express onboarding, earnings availability after the dispute window, weekly transfers and payouts, payout-failure handling, chargeback handling
-- [ ] Stripe Billing subscriptions with proration and credit grants per paid invoice
-- [ ] BullMQ lifecycle jobs: reminders (24 h, 1 h), auto start/complete, request expiry ([D13](DECISIONS.md#d13-unanswered-booking-requests)), authorization refresh, verification expiry
-- [ ] Zoom / Google Meet meeting creation and attendance webhooks
-- [ ] Email and SMS delivery (Resend, Twilio) honouring preferences, quiet hours and digests
-- [ ] Learner platform-credit ledger (dispute credits, tutor no-show credit) applied at checkout
-- [ ] Fix preview gaps listed in [STATE_MACHINES.md](STATE_MACHINES.md#gaps-to-close-before-production): reschedule-chain limit, staff refund shortcuts, retry-payment re-authorization, policy snapshots, availability re-validation
-- [ ] Optional: calendar feeds (ICS) and Google Calendar sync
+## Phase 2: Scheduling and payments
 
-## Phase 3 — Intelligent learning
+**Built**
 
-**Demonstrated in the preview**
+- [x] Availability, exceptions, booking rules and trials; time slots safe across clock changes and time zones
+- [x] Booking for trial, regular and weekly lessons, instant or by approval, for yourself or a child
+- [x] No double bookings: checked in the database transaction, buffer included; times outside the tutor's availability are refused
+- [x] Reschedule (with requests, suggested times and a limit across the whole chain), cancel with policy refunds, no-shows, disputes
+- [x] Unanswered requests expire at the lesson's start time and are refunded; finished lessons complete by themselves after a day
+- [x] Lesson reminders, the day before and an hour before
+- [x] Card payments through Stripe, or Razorpay (card and UPI): held for requests, taken on acceptance, refunds with retries, paying again after a failure, checked webhooks (needs keys; the Stripe code hasn't taken a real payment yet)
+- [x] Study Credits (learner wallet), including the credit for a tutor no-show; free tutor switch after a paid trial
+- [x] Local currencies; tutor plans and lead-credit packs that staff can edit; promo codes
+- [x] Tutor payouts sent by hand: what each tutor is owed, recording a payout, marking one failed
+- [x] Live classroom: video, screen share, whiteboard, PDF worksheets, guests, device check, recording to the person's device, captions, attendance (needs LiveKit)
+- [x] Optional AI recap of a lesson (needs a Gemini key)
+- [x] Tutors' own Zoom / Google Meet links (off by default, behind a feature flag)
+- [x] Add a lesson to Google Calendar or download an `.ics` file
 
-- [x] Learning goals with topic status, progress notes with understanding ratings, homework assign / submit / review, parent visibility of children's progress
-- [x] Tutors can only write notes, goals and homework for learners they actually teach
-- [x] Explainable matching model (`FactorResult[]`) ready to be stored as snapshots
-- [x] Dashboard charts for learners, tutors and staff (sample data)
+**Left**
 
-**Requires the production backend**
+- [ ] Automatic tutor payouts (for example Stripe Connect)
+- [ ] Chargebacks: a bank dispute reported by Stripe or Razorpay isn't handled
+- [ ] Automatic renewal of tutor plans. A plan is paid a month at a time and nothing renews by itself
+- [ ] An earlier deadline for unanswered requests than the lesson's start time ([D13](DECISIONS.md#d13-unanswered-booking-requests))
+- [ ] Keep the policy a lesson was booked under; today a policy change also applies to existing bookings ([D16](DECISIONS.md#d16-policy-changes-vs-existing-bookings))
+- [ ] Staff can still move a disputed lesson to refunded or completed without going through the dispute's resolution
+- [ ] Verification expiry: a two-year date is saved, but nothing acts on it
+- [ ] Text messages ([D22](DECISIONS.md#d22-sms-referrals-and-tax))
+- [ ] Two-way calendar sync
 
-- [ ] Stored match snapshots per requirement and per concierge session; admin-tunable, versioned weights
-- [ ] Daily / weekly saved-search and job-alert digests
-- [ ] Homework file uploads, overdue job, reminders
-- [ ] Monthly progress summaries for parents (email)
-- [ ] AI-assisted matching behind `ai_matching` with real percentage rollout; rules-based scoring stays the source of truth ([D14](DECISIONS.md#d14-matching-weights-and-rules))
-- [ ] Tutor analytics: response time and rate, rebooking rate, lesson outcomes
+## Phase 3: Learning
 
-## Phase 4 — Expansion
+**Built**
 
-**Demonstrated in the preview**
+- [x] Learning goals with topics, progress notes, and homework (set, hand in with a file, review); parents see each child's progress
+- [x] Only tutors who teach a learner can write notes, goals and homework for them
+- [x] Dashboard charts for learners, tutors and staff
+- [x] Response time and completed lessons worked out from real activity
+- [x] Free English level test
 
-- [x] Feature-flag framework with flags for referrals, SMS and featured tutors (off or labelled)
-- [x] Metro model, location index and metro landing pages as the base for local SEO
-- [x] Coupon engine (percent / fixed, minimum spend, caps, expiry, first-booking only)
+**Left**
 
-**Requires the production backend**
+- [ ] Homework reminders before and after the due date
+- [ ] Monthly progress emails for parents
+- [ ] Saved match results, and match weights that staff can change ([D14](DECISIONS.md#d14-matching-weights-and-rules))
+- [ ] More tutor analytics: rebooking rate, lesson outcomes
 
-- [ ] Referral program with fraud checks ([D22](DECISIONS.md#d22-sms-referrals-and-tax))
-- [ ] Featured / sponsored placements with disclosure ([D9](DECISIONS.md#d9-featured-placement-never-affects-ranking))
-- [ ] Metro and subject × metro landing pages at scale, only where supply exists
+## Phase 4: Growth
+
+**Built**
+
+- [x] Feature flags with percentage rollout
+- [x] Location pages; countries, states and cities worldwide
+- [x] Featured tutors on the home page, chosen by staff; this never changes search order ([D9](DECISIONS.md#d9-featured-placement-never-affects-ranking))
+
+**Left**
+
+- [ ] Referral program (the flag exists and is off)
+- [ ] Paid featured placement, clearly labelled
+- [ ] Subject-in-city pages, only where there are tutors
 - [ ] Lesson packages and group lessons
-- [ ] Mobile apps (bearer-token auth, push notifications)
+- [ ] Mobile apps with push notifications
 - [ ] School and organization accounts
-- [ ] Spanish localization
-- [ ] Additional payment methods (ACH, wallets via the Payment Element)
-- [ ] Data warehouse and BI reporting
+- [ ] The site in other languages
