@@ -5,13 +5,13 @@ import { json } from "@/server/http";
 /*
  * GET /api/health — which backend services are connected, and whether the database answers, is a
  * replica set (transactions need one) and has its collections set up. Shows names of missing settings
- * only, never their values.
+ * only, never their values, and nothing about how the database is laid out.
  */
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const status = backendStatus();
-  let database: { ok: boolean; replicaSet?: string | null; collections?: string[]; error?: string } = { ok: false, error: "MONGODB_URI is not set" };
+  let database: { ok: boolean; error?: string } = { ok: false, error: "MONGODB_URI is not set" };
   if (status.database) {
     try {
       const d = await mdb();
@@ -21,8 +21,6 @@ export async function GET() {
       const setUp = collections.includes("schema_info") && collections.includes("users");
       database = {
         ok: !!replicaSet && setUp,
-        replicaSet,
-        collections,
         ...(!setUp
           ? { error: "Connected, but the database hasn't been set up — run npm run db:migrate" }
           : !replicaSet

@@ -3,7 +3,6 @@ import { brotliCompressSync, brotliDecompressSync, constants } from "node:zlib";
 import { Binary } from "mongodb";
 import type { Row } from "./tables";
 import { Tx, nowIso } from "./db";
-import { readTimings } from "./timings";
 
 /*
  * The subject catalog's raw rows. There are about 20,000 sub-categories: reading them one document each
@@ -40,12 +39,10 @@ async function currentRev(tx: Tx): Promise<number> {
 
 /** The catalog from its own collections, one document per row. */
 async function readAll(tx: Tx): Promise<CatalogRows> {
-  const t0 = Date.now();
   const [categories, subjects] = await Promise.all([
     tx.find<Row>("subject_categories", {}, { sort: { position: 1 } }),
     tx.find<Row>("subjects", {}, { sort: { position: 1 } }),
   ]);
-  readTimings.push(`catalog;desc="${subjects.length}";dur=${Date.now() - t0}`);
   return { categories, subjects };
 }
 
@@ -55,16 +52,13 @@ async function saveCopy(tx: Tx, rows: CatalogRows, rev: number, data = pack(rows
 
 /** The compressed copy when it is up to date, else every row (and then, outside a transaction, a new copy is saved). */
 async function read(tx: Tx): Promise<{ rev: number; rows: CatalogRows }> {
-  const t0 = Date.now();
   const docs = await tx.find<RevDoc | RowsDoc>(COPY, { _id: { $in: ["rev", "rows"] } });
   // The number is taken before the rows are read: a change made meanwhile leaves this copy out of date, never wrongly current.
   const rev = Number((docs.find((d) => d.key === "rev") as RevDoc | undefined)?.n ?? 0);
   const copy = docs.find((d) => d.key === "rows") as RowsDoc | undefined;
   if (copy && copy.rev === rev) {
     try {
-      const rows = JSON.parse(brotliDecompressSync(copy.data.buffer).toString()) as CatalogRows;
-      readTimings.push(`catalogcopy;desc="${rows.subjects.length}";dur=${Date.now() - t0}`);
-      return { rev, rows };
+      return { rev, rows: JSON.parse(brotliDecompressSync(copy.data.buffer).toString()) as CatalogRows };
     } catch (e) {
       console.error("[catalog] the saved copy can't be read; reading every row", (e as Error).message);
     }

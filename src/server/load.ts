@@ -9,7 +9,6 @@ import { SITE } from "@/lib/site";
 import { sortOf, type Q, type Tx } from "./db";
 import { SPECS, keyOf, type Row, type TableSpec } from "./tables";
 import { catalogRows } from "./catalog-cache";
-import { readTimings } from "./timings";
 
 /*
  * Loads the rows a request needs into a `Data` object. Collections that hold lists are merged by
@@ -44,10 +43,7 @@ export class Loader {
 
   /** Raw rows of one table, in the table's usual order. */
   async select(table: string, filter: Q = {}, limit?: number): Promise<Row[]> {
-    const t0 = Date.now();
-    const rows = await this.tx.find<Row>(table, filter, { sort: sortOf(spec(table).order), limit });
-    readTimings.push(`${table.replace(/[^a-z_]/g, "")};desc="${rows.length}";dur=${Date.now() - t0}`);
-    return rows;
+    return this.tx.find<Row>(table, filter, { sort: sortOf(spec(table).order), limit });
   }
 
   /** The database handle this loader reads through (for rows that aren't a domain collection, e.g. sign-in history). */
