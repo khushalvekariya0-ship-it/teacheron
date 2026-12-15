@@ -22,6 +22,8 @@ export function LessonDetails({ booking: b, people, isTutor, tz }: { booking: Bo
   const paidWith = useApp((s) =>
     s.payments.filter((p) => p.bookingId === b.id && p.amountCents > 0 && p.status !== "failed" && p.method).sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0]?.method,
   );
+  // The parent's "Notes for tutors" on the child's profile.
+  const childNotes = useApp((s) => (isTutor && b.childId ? s.children.find((c) => c.id === b.childId)?.notes : undefined));
   const ref = bookingRef(b.id);
   const copyRef = async () => {
     try {
@@ -71,6 +73,12 @@ export function LessonDetails({ booking: b, people, isTutor, tz }: { booking: Bo
             <p className="mt-1 text-[13px] text-subtle">No notes were added when this lesson was booked.</p>
           )}
         </div>
+        {childNotes && (
+          <div className="mt-3">
+            <p className="text-[13px] text-muted">From {people.learnerName}&apos;s parent, for tutors</p>
+            <p className="mt-1.5 rounded-lg border border-line bg-canvas px-3 py-2.5 text-[13.5px] leading-relaxed text-ink-2">{childNotes}</p>
+          </div>
+        )}
 
         <Separator className="my-4" />
 

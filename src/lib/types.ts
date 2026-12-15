@@ -355,6 +355,8 @@ export interface Requirement {
   /** Learning-support needs, e.g. "ADHD". */
   learningSupport?: string[];
   status: RequirementStatus;
+  /** Applications the viewer can't see (other tutors'), as a number only. Worked out when read, never saved. */
+  otherApplicants?: number;
   createdAt: ISODate;
   updatedAt: ISODate;
   publishedAt?: ISODate;
@@ -424,6 +426,11 @@ export interface BookingEvent {
   /** On a lesson's first entry: the tutor moved it on their own, from `previousStartUtc`. */
   movedByTutor?: boolean;
   previousStartUtc?: ISODate;
+  /**
+   * On a lesson's first entry: the person who booked moved it (or asked to) when cancelling it was already late,
+   * counted from this earlier start. Cancelling it afterwards is still a late cancellation (src/lib/booking.ts).
+   */
+  lateMoveFromUtc?: ISODate;
   /** The person who booked said the tutor's new time works for them. */
   moveAnswer?: "ok";
   /** The learner used their free tutor switch on this trial (src/lib/booking.ts: freeSwitchProblem). */
@@ -481,7 +488,7 @@ export interface Conversation {
   lastMessageAt: ISODate;
   blockedBy?: ID;
   reported?: boolean;
-  /** Conversations about minors are visible to the parent account and flagged for safeguarding. */
+  /** About a minor: a parent's conversation about their child, or a 13–17 student's own (their parent has no account). */
   involvesMinor: boolean;
 }
 

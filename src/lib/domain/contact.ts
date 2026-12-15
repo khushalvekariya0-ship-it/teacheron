@@ -1300,7 +1300,9 @@ const SPEECH_CUE = /whats ?app|call me|text me|message me|dm me|ping me|my (?:nu
  * `withCounting` (the person already said it's a way to reach them).
  */
 function spokenDigits(said: string, withCounting = false): number {
-  return spokenRuns(said).filter((r) => withCounting || !counting(r)).reduce((n, r) => n + r.length, 0);
+  return spokenChunks(said)
+    .filter((r) => withCounting || (!counting(r) && !numberList(r)))
+    .reduce((n, r) => n + r.join("").length, 0);
 }
 
 /**
@@ -1310,10 +1312,13 @@ function spokenDigits(said: string, withCounting = false): number {
  */
 export function speechContact(said: string): { kinds: ContactKind[]; masked: string } | null {
   const found = scanCore(said, "chat", 0);
-  const kinds = found.found ? found.kinds.filter((k) => k !== "phone" || spokenDigits(said) >= 10 || SPEECH_CUE.test(said)) : [];
+  // "Call me when you get 7 14 21 28": the only numbers in it are a list.
+  const runs = spokenChunks(said);
+  const onlyLists = runs.length > 0 && runs.every(numberList);
+  const kinds = found.found ? found.kinds.filter((k) => k !== "phone" || spokenDigits(said) >= 10 || (SPEECH_CUE.test(said) && !onlyLists)) : [];
   // Ten or more digits said one after another as Hindi or Gujarati number words, which the usual reading doesn't
   // know ("अट्ठानवे छिहत्तर …", "અઠ્ઠાણું છોતેર …"), are a phone number (not counting, not the same digit over and over).
-  const spelled = !kinds.includes("phone") && /[\u0900-\u0AFF]/.test(said) && spokenRuns(said).some((r) => r.length >= 10 && !counting(r) && !/(\d)\1{5}/.test(r));
+  const spelled = !kinds.includes("phone") && /[\u0900-\u0AFF]/.test(said) && spokenChunks(said).some((r) => r.join("").length >= 10 && !counting(r) && !numberList(r) && !/(\d)\1{5}/.test(r.join("")));
   if (spelled) kinds.push("phone");
   // Said out loud, these come back from speech readers as loose words, with no "@", "_" or "www." for the usual
   // checks to find: an email ("… at gmail", "… mail dot com"), an app username ("my snapchat is riley shah"), a
@@ -1405,17 +1410,17 @@ const MAGNITUDE = /^(?:hundreds?|thousands?|lakhs?|lacs?|crores?|millions?|billi
 /**
  * The runs of digits said one after another in a piece of speech ("nine eight seven", "98765 43210",
  * "ninety eight seventy six", "double five"). Quantities ("two thousand five hundred") and the digits after
- * "point" (decimals) don't count.
+ * "point" (decimals) don't count. Each run is the pieces it was said in: "98765 43210" → ["98765", "43210"].
  */
-function spokenRuns(said: string): string[] {
-  const runs: string[] = [];
-  let run = "";
+function spokenChunks(said: string): string[][] {
+  const runs: string[][] = [];
+  let run: string[] = [];
   let repeat = 1;
   // The digits after "point" are decimals: that run doesn't count.
   let decimals = false;
   const end = () => {
-    if (run && !decimals) runs.push(run);
-    run = "";
+    if (run.length && !decimals) runs.push(run);
+    run = [];
     repeat = 1;
     decimals = false;
   };
@@ -1424,7 +1429,7 @@ function spokenRuns(said: string): string[] {
     if (!w) continue;
     // "nine thousand eight hundred": a quantity, so the digits next to it aren't a number being spelled out.
     if (MAGNITUDE.test(w)) {
-      run = "";
+      run = [];
       repeat = 1;
       continue;
     }
@@ -1439,7 +1444,9 @@ function spokenRuns(said: string): string[] {
     }
     const d = w === "o" || w === "oh" ? "0" : scriptDigits(w) ?? (/^\d+$/.test(w) || w.length > 1 ? chunkDigits(w)?.digits ?? null : null);
     if (d) {
-      run += d.repeat(repeat);
+      // "double five" is two digits said one by one.
+      if (repeat > 1) run.push(...Array.from({ length: repeat }, () => d));
+      else run.push(d);
       repeat = 1;
       continue;
     }
@@ -1450,14 +1457,45 @@ function spokenRuns(said: string): string[] {
   return runs;
 }
 
-const counting = (r: string) => r.length >= 3 && ([...r].every((ch, i) => i === 0 || +ch - +r[i - 1] === 1) || [...r].every((ch, i) => i === 0 || +ch - +r[i - 1] === -1));
+/** Counting, up or down, one digit at a time ("1 2 3 4"). A longer piece that runs down ("98765 43210") isn't counting. */
+function counting(pieces: string[]): boolean {
+  const r = pieces.join("");
+  const by = (step: number) => [...r].every((ch, i) => i === 0 || +ch - +r[i - 1] === step);
+  return r.length >= 3 && (by(1) || (by(-1) && pieces.every((p) => p.length === 1)));
+}
+
+/**
+ * A list of ordinary numbers, as lessons are full of: a table ("7 14 21 28 35"), halving ("64 32 16 8 4 2 1"), a
+ * sorted list, a few scores. Its pieces are short and go steadily up or down; a phone number's don't.
+ */
+function numberList(pieces: string[]): boolean {
+  if (pieces.length < 3 || pieces.some((p) => p.length > 3)) return false;
+  // Scores and data sets ("45 67 89 92 34"): pairs that don't start the way a mobile number does.
+  if (pieces.every((p) => p.length === 2) && !/^[6-9]/.test(pieces[0])) return true;
+  const values = pieces.map(Number);
+  const steps = values.slice(1).map((v, i) => v - values[i]);
+  if (!steps.every((s) => s > 0) && !steps.every((s) => s < 0)) return false;
+  // Pieces of different lengths (6, 12, 18), or the same small step each time (60 65 70 75).
+  return new Set(pieces.map((p) => p.length)).size > 1 || (Math.abs(steps[0]) <= 20 && steps.every((s) => s === steps[0]));
+}
+
+/**
+ * Digits said the way people give a phone number, with nothing else to say that it's one: digit by digit (8 or
+ * more, "nine eight seven …"), or with a piece of 5 or more ("98765 43…"). Starts like a mobile number, from 6 to 9.
+ */
+function saidLikePhone(pieces: string[]): boolean {
+  const digits = pieces.join("");
+  if (!/^[6-9]/.test(digits) || counting(pieces) || /(\d)\1{4}/.test(digits)) return false;
+  if (pieces.some((p) => p.length >= 5)) return digits.length >= 7;
+  return digits.length >= 8 && pieces.every((p) => p.length === 1);
+}
 
 /**
  * Contact details while they're still being said (the speech reader's words so far), so the microphone can be
  * cut before the rest is heard. `recent` are the person's finished sentences from the last minute. With a
- * "reach me" word ("WhatsApp", "my number", "call me") 4 digits in a row are enough; without one, 7 that look
- * like a mobile number (from 6 to 9, not counting "1 2 3 4 …" or the same digit over and over). Emails,
- * usernames and links count straight away.
+ * "reach me" word ("WhatsApp", "my number", "call me") 6 digits in a row are enough; without one, only digits said
+ * the way a phone number is (see saidLikePhone), so answers, tables and lists of numbers don't cut anyone off.
+ * Emails, usernames and links count straight away.
  */
 export function speechEarlyContact(pending: string, recent: string[] = []): { kinds: ContactKind[]; masked: string } | null {
   if (!pending.trim()) return null;
@@ -1466,10 +1504,8 @@ export function speechEarlyContact(pending: string, recent: string[] = []): { ki
   const found = scanCore(pending, "chat", 0);
   const other = found.kinds.filter((k) => k !== "phone" && k !== "address");
   if (other.length) return { kinds: other, masked: maskMatches(pending, found.matches) };
-  const longest = spokenRuns(pending).reduce((a, r) => (r.length > a.length ? r : a), "");
-  if (!longest) return null;
   const cue = SPEECH_CUE.test([...recent.slice(-2), pending].join(" "));
-  const phoneLike = cue ? longest.length >= 4 : longest.length >= 7 && /^[6-9]/.test(longest) && !counting(longest) && !/(\d)\1{4}/.test(longest);
+  const phoneLike = spokenChunks(pending).some((r) => (cue ? r.join("").length >= 6 && !counting(r) && !numberList(r) : saidLikePhone(r)));
   if (!phoneLike) return null;
   return { kinds: ["phone"], masked: maskSpokenDigits(pending) };
 }

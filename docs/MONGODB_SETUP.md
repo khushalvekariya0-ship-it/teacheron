@@ -147,7 +147,9 @@ Caddy's `reverse_proxy` sets `X-Forwarded-For` by itself. The site reads the las
 one the proxy added), so keep the `X-Forwarded-For` line as above. The scheduled jobs
 (lesson reminders, finishing past lessons, expiring unanswered requests, closing classrooms, refund
 retries) run inside the server every 10 minutes; set `SCHEDULER=off` if an outside cron calls
-`GET /api/cron` (with `Authorization: Bearer <CRON_SECRET>`) instead.
+`GET /api/cron` (with `Authorization: Bearer <CRON_SECRET>`) instead. On Vercel, the GitHub workflow
+`.github/workflows/scheduler.yml` calls `/api/cron/tick` every 10 minutes; if the site's address changes, set the
+repository variable `SITE_URL` (GitHub → Settings → Secrets and variables → Actions → Variables).
 
 **Back up** both the database (`mongodump`) and the `UPLOAD_DIR` folder.
 

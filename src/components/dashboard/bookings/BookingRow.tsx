@@ -46,7 +46,7 @@ export function BookingRow({ booking: b, people, actor, now, tz }: { booking: Bo
   if (actor === "booker" && b.status === "pending" && !wrapUp) hint = <>Waiting for {people.tutor?.firstName ?? "the tutor"} to respond</>;
   else if (actor === "booker" && b.status === "payment_failed") hint = <span className="text-danger">Payment failed · action needed</span>;
   else if (wrapUp && actor === "tutor") hint = <span className="text-warning">Ended · mark as completed</span>;
-  else if (wrapUp) hint = <>Ended · completes automatically 24 hours after the lesson unless a problem is reported</>;
+  else if (wrapUp) hint = <>Ended · completes automatically 24 hours after the lesson. Something wrong? Report it on the lesson page</>;
   else if (b.status === "pending" && actor === "tutor") hint = <span className="text-ink-2">Needs your response</span>;
 
   const actions = (

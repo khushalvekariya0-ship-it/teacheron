@@ -223,7 +223,7 @@ function UsersInner() {
         open={bulkOpen}
         onOpenChange={setBulkOpen}
         title={`Suspend ${pluralize(bulkTargets.length, "account")}?`}
-        description="Suspended accounts can't sign in, book, message or apply to jobs until reactivated."
+        description="Suspended accounts can't sign in, book, message or apply to jobs until reactivated. Their upcoming lessons are cancelled and refunded in full, the other side is told, and their open jobs are paused."
         label="Reason (applies to every selected account)"
         placeholder="e.g. Coordinated spam messages reported on Sep 30"
         confirmLabel="Suspend accounts"
@@ -476,7 +476,7 @@ function StatusActions({ user }: { user: User }) {
         open={open}
         onOpenChange={setOpen}
         title={suspending ? `Suspend ${fullName(user)}?` : `Reactivate ${fullName(user)}?`}
-        description={suspending ? "They won't be able to sign in, book, message or apply to jobs. Upcoming lessons are not cancelled automatically." : "They'll regain full access immediately."}
+        description={suspending ? "They won't be able to sign in, book, message or apply to jobs. Their upcoming lessons are cancelled and refunded in full, the other side is told, and their open jobs are paused." : "They'll regain full access immediately. Lessons that were cancelled aren't booked again, and their jobs stay paused until they reopen them."}
         placeholder={suspending ? "e.g. Repeated off-platform payment requests (report rpt_04)" : "e.g. Identity confirmed with support"}
         confirmLabel={suspending ? "Suspend account" : "Reactivate account"}
         tone={suspending ? "danger" : "default"}
@@ -486,7 +486,7 @@ function StatusActions({ user }: { user: User }) {
             toast.error(res.error);
             return false;
           }
-          toast.success(suspending ? "Account suspended" : "Account reactivated", { description: "Recorded in the audit log." });
+          toast.success(suspending ? "Account suspended" : "Account reactivated", { description: [res.data.lessons ? `${pluralize(res.data.lessons, "lesson")} cancelled and refunded.` : "", res.data.jobs ? `${pluralize(res.data.jobs, "job")} paused.` : "", "Recorded in the audit log."].filter(Boolean).join(" ") });
           return true;
         }}
       />

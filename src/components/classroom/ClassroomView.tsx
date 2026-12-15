@@ -172,6 +172,27 @@ function LessonGate({ booking, me, actor, lessonHref, lessonLink, now }: { booki
     };
   }, [booking.id, attempt]);
 
+  // The tutor may open an ended class again: look now and then, while the lesson's time isn't over.
+  const waiting = !!info?.endedAt && classWindow(booking, null, now).canJoin;
+  React.useEffect(() => {
+    if (!waiting) return;
+    const t = window.setInterval(() => setAttempt((n) => n + 1), 20_000);
+    return () => window.clearInterval(t);
+  }, [waiting]);
+  const [reopening, setReopening] = React.useState(false);
+  const reopen = async () => {
+    setReopening(true);
+    try {
+      const r = await fetch("/api/classroom/reopen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: booking.id }) });
+      const d = (await r.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!r.ok || !d?.ok) toast.error(d?.error ?? "The class couldn't be opened again. Please try again.");
+      else setInfo((i) => (i ? { ...i, endedAt: null } : i));
+    } catch {
+      toast.error("Check your internet connection and try again.");
+    }
+    setReopening(false);
+  };
+
   if (failed && !info) {
     return (
       <Gate>
@@ -197,13 +218,34 @@ function LessonGate({ booking, me, actor, lessonHref, lessonLink, now }: { booki
     );
   }
 
+  // Ended by the tutor while the lesson's time isn't over: they can open it again.
+  const canReopen = waiting;
   const ended = (
     <Gate>
       <EmptyState
         icon={<CalendarX2 />}
-        title={booking.status === "confirmed" || booking.status === "in_progress" || booking.status === "completed" ? "This lesson has ended" : "This lesson isn't taking place"}
-        description="Notes, homework, shared whiteboards and the transcript are on the lesson page."
-        action={lessonLink}
+        title={canReopen ? "The class was ended" : booking.status === "confirmed" || booking.status === "in_progress" || booking.status === "completed" ? "This lesson has ended" : "This lesson isn't taking place"}
+        description={
+          canReopen
+            ? actor === "booker"
+              ? "The tutor ended this class. If they open it again, this page takes you back in. Notes and whiteboards are on the lesson page."
+              : "Ended by mistake? You can open it again until the lesson's time is over. The whiteboard comes back as it was."
+            : "Notes, homework, shared whiteboards and the transcript are on the lesson page."
+        }
+        action={
+          canReopen && actor !== "booker" ? (
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button loading={reopening} onClick={() => void reopen()}>
+                Open the class again
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href={lessonHref}>View lesson details</Link>
+              </Button>
+            </div>
+          ) : (
+            lessonLink
+          )
+        }
       />
     </Gate>
   );
@@ -451,7 +493,7 @@ function Room({
               </ul>
               {liveSoon ? (
                 <p className="mt-3">
-                  When the live classroom opens ({EARLY_MINUTES} minutes before the lesson), you see and hear each other, share screens and use one whiteboard together.
+                  When the live classroom opens ({EARLY_MINUTES} minutes before the lesson), you see and hear each other, share screens and use one whiteboard together. What the tutor draws here before class is put on that whiteboard.
                 </p>
               ) : (
                 <>

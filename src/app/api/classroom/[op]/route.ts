@@ -3,7 +3,7 @@ import { z } from "zod";
 import { siteOrigin } from "@/server/auth";
 import { helperScript } from "@/server/board-helper";
 import {
-  acceptPush, appealFromClass, boardMaybeShown, cameraBack, checkClassImage, checkSharedScreenFrame, endOwnPause, liftRestriction, classInfo, ClassError, CLASS_REPORT_REASONS, collectPushes, decideGuest, deleteBoard, deleteRecap, removeGuest, writeRecapAgain, endClass, guestClassImage, guestFromClaim, guestScreenFrame,
+  acceptPush, appealFromClass, boardMaybeShown, cameraBack, checkClassImage, checkSharedScreenFrame, endOwnPause, liftRestriction, classInfo, ClassError, CLASS_REPORT_REASONS, collectPushes, decideGuest, deleteBoard, deleteRecap, removeGuest, writeRecapAgain, endClass, keepBoardPage, loadBoardState, reopenClass, saveBoardState, guestClassImage, guestFromClaim, guestScreenFrame,
   guestSpeech, joinTicket, knock, listBoards, loadLesson, markAttendance, noteRecording, pollGuest, pushCode, pushCodeLesson, recapFor, reportFromClass, reportHeard, reportSpeech, saveSnapshots, saveTranscript, setGuestLink, shareBoard, storeBoardImage,
   summarise, waitingGuests, validPushCode, type ClassGuest, type Lesson,
 } from "@/server/classroom";
@@ -20,6 +20,7 @@ import type { User } from "@/lib/types";
  *   GET  /api/classroom/info?id=         the room's state for this viewer (and the guest link for the host)
  *   GET  /api/classroom/join?id=         a LiveKit join token (participants, inside the lesson's window)
  *   POST /api/classroom/end              { id }  host: end the class for everyone
+ *   POST /api/classroom/reopen           { id }  host: open a class that was ended by mistake (inside the lesson's window)
  *   POST /api/classroom/guest-link       { id, enabled, rotate? }  host: guest link on / off / new code
  *   POST /api/classroom/knock            { id, code, name }  guest (no account): ask to join → { claim }
  *   GET  /api/classroom/guest?claim=     guest polls: a token only once the host admitted them
@@ -39,6 +40,10 @@ import type { User } from "@/lib/types";
  *   POST /api/classroom/board-image      { id, image }  tutor or student: a picture for the whiteboard (checked) → { url }
  *   POST /api/classroom/share-board      { id, title, image, recipients }  tutor or student: save a copy of the board
  *                                        to the lesson page (recipients: the tutor's only)
+ *   POST /api/classroom/keep-board       { id, page, pages, image }  host's page: keeps this page of the board on the
+ *                                        lesson page by itself (one copy per page)
+ *   GET  /api/classroom/board-state?id=  host: the live board as it was last saved
+ *   POST /api/classroom/board-state      { id, strokes, meta }  host's page: saves the live board every few seconds
  *   GET  /api/classroom/boards?id=       boards shared from this lesson
  *   POST /api/classroom/delete-board     { id, boardId }  host
  *   POST /api/classroom/push-code        { id }  host: code for the desktop snipping helper
@@ -121,6 +126,10 @@ export async function GET(request: Request, ctx: RouteContext<"/api/classroom/[o
         if (!storageReady()) return json({ ok: true, boards: [] });
         return json({ ok: true, boards: await listBoards(user, await lessonOf(q.get("id"))) });
       }
+      case "board-state": {
+        const user = await signedIn();
+        return json({ ok: true, board: await loadBoardState(user, await lessonOf(q.get("id"))) });
+      }
       case "recap": {
         const user = await signedIn();
         return json({ ok: true, recap: await recapFor(user, await lessonOf(q.get("id"))) });
@@ -162,6 +171,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/classroom/[
       case "end": {
         const user = await signedIn();
         return json({ ok: true, ...(await endClass(user, await lessonOf(body.id))) });
+      }
+      case "reopen": {
+        const user = await signedIn();
+        await reopenClass(user, await lessonOf(body.id));
+        return json({ ok: true });
       }
       case "guest-link": {
         const user = await signedIn();
@@ -329,6 +343,30 @@ export async function POST(request: Request, ctx: RouteContext<"/api/classroom/[
         const v = z.object({ id, title: z.string().max(200), image: dataUrl, recipients: z.array(z.string().max(80)).max(50) }).safeParse(body);
         if (!v.success) return json({ ok: false, error: "There's no board to share." }, { status: 400 });
         return json({ ok: true, board: await shareBoard(user, await lessonOf(v.data.id), v.data) });
+      }
+      case "keep-board": {
+        const user = await signedIn();
+        if (!storageReady()) return json({ ok: false, error: "File storage isn't connected yet." }, { status: 503 });
+        const stop = limited(`class-keep-board:${user.id}`, 120, 10);
+        if (stop) return stop;
+        const v = z.object({ id, page: z.number().int().min(0).max(59), pages: z.number().int().min(1).max(60), image: dataUrl }).safeParse(body);
+        if (!v.success) return json({ ok: false, error: "There's no board to keep." }, { status: 400 });
+        return json({ ok: true, kept: await keepBoardPage(user, await lessonOf(v.data.id), v.data) });
+      }
+      case "board-state": {
+        const user = await signedIn();
+        const stop = limited(`class-board-state:${user.id}`, 90, 10);
+        if (stop) return stop;
+        const v = z
+          .object({
+            id,
+            strokes: z.array(z.record(z.string(), z.unknown())).max(20_000),
+            meta: z.object({ page: z.number().int().min(0).max(59), pages: z.number().int().min(1).max(60), paper: z.enum(["plain", "grid", "lines"]) }),
+          })
+          .safeParse(body);
+        if (!v.success) return json({ ok: false, error: "There's no board to save." }, { status: 400 });
+        await saveBoardState(user, await lessonOf(v.data.id), v.data.strokes, v.data.meta);
+        return json({ ok: true });
       }
       case "delete-board": {
         const user = await signedIn();

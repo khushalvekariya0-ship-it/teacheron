@@ -5,8 +5,9 @@ import { useRoomContext } from "@livekit/components-react";
 import { ConnectionState, RoomEvent, type Participant } from "livekit-client";
 import {
   ArrowDownToLine, ArrowUpToLine, Check, ChevronDown, ChevronLeft, ChevronRight, Circle, Copy, Download, Eraser, Eye, FileDown, FileUp, Highlighter, ImageDown, ImagePlus, Minus,
-  MousePointer2, MoveUpRight, Pencil, PenLine, Plus, Redo2, Save, Scissors, Share2, Square, Trash2, Triangle, Type, Undo2, X,
+  MousePointer2, MoveUpRight, Pencil, PenLine, Plus, Redo2, Save, Scissors, Share2, Square, Trash2, Triangle, Type, Undo2, X, ZoomIn, ZoomOut,
 } from "lucide-react";
+import { BOARD_H, BOARD_W, takePracticeBoard } from "@/lib/board-carry";
 import { readMeta, TOPIC } from "@/lib/classroom";
 import { scanContact } from "@/lib/domain/contact";
 import { handwrittenContacts, handwrittenNumbers, judge, nearNew } from "@/lib/handwriting/digits";
@@ -28,6 +29,13 @@ import { PDF_MAX_PAGES, readPdfPages } from "./pdfPages";
  *
  * The student draws once the host lets them (a booked student can from the start; a guest only when the host
  * says so). Then they have the same tools, pictures and PDFs included; they undo and clear only their own work.
+ *
+ * Every screen shows the same sheet (BOARD_W × BOARD_H, made smaller or larger to fit, never stretched), so a mark
+ * lands on the same word of a worksheet on a phone and a laptop. A small screen can zoom in and move round the
+ * sheet (scroll, or two fingers); that view is its own and changes nothing for the others.
+ *
+ * The host's page saves the board every few seconds (board-state), so it comes back after a refresh or when an
+ * ended class is opened again, and keeps a picture of each page on the lesson page (keep-board).
  *
  * Layers: the paper and pictures are painted first, the ink on a layer of its own above them, so the eraser rubs
  * out ink only (never a worksheet or the paper's lines) and the highlighter lets the text under it show through.
@@ -61,7 +69,7 @@ interface Stroke {
   y?: number;
   w?: number;
   h?: number;
-  /** On-screen aspect ratio of an image, so it keeps its shape when the board changes size. */
+  /** Aspect ratio of an image, so it keeps its shape when the board changes size. */
   sar?: number;
   /** The board page it's on (0, the first, when missing). */
   page?: number;
@@ -107,6 +115,11 @@ const COLORS = ["#15140f", "#e5582f", "#2563eb", "#16a34a", "#d97706", "#7c3aed"
 const HL_COLORS = ["#facc15", "#4ade80", "#f472b6", "#60a5fa", "#fb923c"];
 const SIZES = [2, 4, 8, 14, 22];
 const HIGHLIGHT_ALPHA = 0.4;
+/** How much larger than the whole sheet a screen can show it. */
+const ZOOMS = [1, 1.5, 2, 3];
+/** The host's board is saved this often (when it changed), and its pages are kept on the lesson page this often. */
+const SAVE_EVERY = 15_000;
+const KEEP_EVERY = 5 * 60_000;
 /** Line widths for a size: the highlighter is broad, the pencil fine. */
 const highlighterWidth = (size: number) => size * 2.5 + 8;
 const pencilWidth = (size: number) => Math.max(1, size * 0.6);
@@ -240,7 +253,7 @@ function numberAcrossTexts(texts: string[]): { digits: string; parts: number[] }
 function drawPaper(ctx: CanvasRenderingContext2D, paper: Paper) {
   if (paper === "plain") return;
   const { width: w, height: h } = ctx.canvas;
-  const step = Math.max(16, Math.round(w / 40));
+  const step = w / 40;
   ctx.save();
   ctx.strokeStyle = paper === "grid" ? "#dfe6ee" : "#d5dfea";
   ctx.lineWidth = 1;
@@ -292,6 +305,7 @@ export function MeetingWhiteboard({
   onCanDrawChange,
   onCaught,
   checkDrawings = true,
+  keepRef,
 }: {
   isHost: boolean;
   bookingId: string;
@@ -303,6 +317,8 @@ export function MeetingWhiteboard({
   onCaught?: (res: SafetyResult) => void;
   /** Read this person's drawings for contact details (Admin → Chat safety → Settings: pictures). */
   checkDrawings?: boolean;
+  /** Gets the function that saves the board and keeps its pages on the lesson page (called when the host leaves). */
+  keepRef?: React.RefObject<(() => Promise<void>) | null>;
 }) {
   const room = useRoomContext();
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -324,6 +340,10 @@ export function MeetingWhiteboard({
   // True until the board arrives or this client changes it: a host who refreshed holds an empty board,
   // and must not announce it as the lesson (that would wipe everyone's).
   const awaitingSyncRef = React.useRef(true);
+  // The people in the class had the board (a saved copy isn't needed).
+  const fromRoomRef = React.useRef(false);
+  // The saved copy was looked at: from then on this host's board may be saved over it.
+  const loadedRef = React.useRef(false);
   const [histDepth, setHistDepth] = React.useState({ undo: 0, redo: 0 });
   const [inkColor, setInkColor] = React.useState(COLORS[0]);
   const [hlColor, setHlColor] = React.useState(HL_COLORS[0]);
@@ -411,6 +431,8 @@ export function MeetingWhiteboard({
   const drawStroke = React.useCallback((ctx: CanvasRenderingContext2D, s: Stroke) => {
     const cw = ctx.canvas.width;
     const ch = ctx.canvas.height;
+    // Sizes are for a sheet BOARD_W wide: lines and letters keep their size next to the worksheet on every screen.
+    const k = cw / BOARD_W;
     if (s.tool === "image" && s.url) {
       const cached = imgCache.current.get(s.url);
       if (cached === undefined) {
@@ -451,7 +473,7 @@ export function MeetingWhiteboard({
     ctx.save();
     ctx.strokeStyle = s.color ?? "#15140f";
     ctx.fillStyle = s.color ?? "#15140f";
-    ctx.lineWidth = size;
+    ctx.lineWidth = size * k;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     const p0 = pts[0];
@@ -465,26 +487,26 @@ export function MeetingWhiteboard({
       // See-through, so writing under it stays readable; darker where it crosses ink.
       ctx.globalCompositeOperation = "multiply";
       ctx.globalAlpha = HIGHLIGHT_ALPHA;
-      ctx.lineWidth = highlighterWidth(size);
+      ctx.lineWidth = highlighterWidth(size) * k;
       ctx.lineCap = "butt";
       path(pts);
     } else if (s.tool === "pencil") {
       // A fine line with a light, uneven second pass: graphite rather than ink.
-      const w = pencilWidth(size);
+      const w = pencilWidth(size) * k;
       const rnd = grain(s.id || "pencil");
       ctx.lineWidth = w;
       ctx.globalAlpha = 0.78;
       path(pts);
       ctx.globalAlpha = 0.32;
-      ctx.lineWidth = Math.max(0.6, w * 0.6);
+      ctx.lineWidth = w * 0.6;
       path(pts.map((p) => ({ x: p.x + (rnd() - 0.5) * w * 1.6, y: p.y + (rnd() - 0.5) * w * 1.6 })));
     } else if (s.tool === "text") {
-      ctx.font = `${size * 4}px ui-sans-serif, system-ui, sans-serif`;
+      ctx.font = `${size * 4 * k}px ui-sans-serif, system-ui, sans-serif`;
       ctx.fillText(s.text ?? "", p0.x, p0.y);
     } else if ((s.tool === "line" || s.tool === "arrow") && pts.length >= 2) {
       path([p0, p1]);
       if (s.tool === "arrow") {
-        const head = Math.max(10, size * 3.5);
+        const head = Math.max(10, size * 3.5) * k;
         const a = Math.atan2(p1.y - p0.y, p1.x - p0.x);
         path([
           { x: p1.x - head * Math.cos(a - 0.45), y: p1.y - head * Math.sin(a - 0.45) },
@@ -754,6 +776,7 @@ export function MeetingWhiteboard({
           const clean = list.map(cleanStroke).filter((s): s is Stroke => !!s);
           if (!fromHost && clean.length === 0) return;
           awaitingSyncRef.current = false;
+          fromRoomRef.current = true;
           if (msg.meta && typeof msg.meta === "object") applyMeta(msg.meta as Record<string, unknown>);
           // This person's drawings still being checked aren't in anyone else's board yet: keep them.
           strokesRef.current = [...clean, ...strokesRef.current.filter((s) => heldRef.current.has(s.id) && !clean.some((c) => c.id === s.id))];
@@ -896,10 +919,9 @@ export function MeetingWhiteboard({
     let waitMore = 0;
     try {
       const mine = strokesRef.current.filter((s) => s.id.startsWith(`${myId}-`) && DRAWN.includes(s.tool as Tool));
-      const canvas = canvasRef.current;
       const ink = (list: Stroke[]) => list.filter((s) => HANDWRITING.includes(s.tool as Tool)).map((s) => ({ pts: s.pts ?? [] }));
       // Only the writing near the new strokes is read (a busy board stays quick to check).
-      const near = nearNew(mine, (s) => batch.has(s.id), canvas?.width || 1280, canvas?.height || 800);
+      const near = nearNew(mine, (s) => batch.has(s.id), BOARD_W, BOARD_H);
       // A handwritten phone number this drawing adds (one already on the board before doesn't count again).
       let local: string | null = null;
       let written: "email" | "social" | "link" | null = null;
@@ -907,8 +929,8 @@ export function MeetingWhiteboard({
       let growing = false;
       try {
         const [after, before] = await Promise.all([
-          handwrittenNumbers(ink(near), canvas?.width || 1280, canvas?.height || 800, 5),
-          handwrittenNumbers(ink(near.filter((s) => !batch.has(s.id))), canvas?.width || 1280, canvas?.height || 800, 5),
+          handwrittenNumbers(ink(near), BOARD_W, BOARD_H, 5),
+          handwrittenNumbers(ink(near.filter((s) => !batch.has(s.id))), BOARD_W, BOARD_H, 5),
         ]);
         const known = new Set(before.map((n) => n.digits));
         const fresh = after.filter((n) => !known.has(n.digits));
@@ -918,8 +940,8 @@ export function MeetingWhiteboard({
         // Emails and usernames written by hand ("riley@gmail.com", "riley gmail", "whatsapp riley").
         if (!local) {
           const [cAfter, cBefore] = await Promise.all([
-            handwrittenContacts(ink(near), canvas?.width || 1280, canvas?.height || 800),
-            handwrittenContacts(ink(near.filter((s) => !batch.has(s.id))), canvas?.width || 1280, canvas?.height || 800),
+            handwrittenContacts(ink(near), BOARD_W, BOARD_H),
+            handwrittenContacts(ink(near.filter((s) => !batch.has(s.id))), BOARD_W, BOARD_H),
           ]);
           const seen = new Set(cBefore.map((c) => c.text));
           const freshContacts = cAfter.filter((c) => !seen.has(c.text));
@@ -954,8 +976,8 @@ export function MeetingWhiteboard({
         return;
       }
       const c = document.createElement("canvas");
-      c.width = 1280;
-      c.height = 800;
+      c.width = BOARD_W;
+      c.height = BOARD_H;
       const ctx = c.getContext("2d");
       if (ctx) {
         ctx.fillStyle = "#ffffff";
@@ -1083,23 +1105,46 @@ export function MeetingWhiteboard({
     send({ type: TOPIC.grant, ids: grantedKey ? grantedKey.split(",") : [] });
   }, [isHost, grantedKey, send]);
 
-  // The canvas follows its box.
+  // The sheet is as large as its area allows, always in the same proportions (and larger when zoomed in).
+  const areaRef = React.useRef<HTMLDivElement>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const sheetRef = React.useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = React.useState(1);
   React.useEffect(() => {
     const canvas = canvasRef.current;
-    const box = canvas?.parentElement;
-    if (!canvas || !box) return;
+    const area = areaRef.current;
+    const sheet = sheetRef.current;
+    if (!canvas || !area || !sheet) return;
     const resize = () => {
-      const { width, height } = box.getBoundingClientRect();
-      canvas.width = Math.max(1, Math.floor(width));
-      canvas.height = Math.max(1, Math.floor(height));
+      const { width, height } = area.getBoundingClientRect();
+      const w = Math.max(1, Math.floor(Math.min(width, (height * BOARD_W) / BOARD_H) * zoom));
+      const h = Math.max(1, Math.round((w * BOARD_H) / BOARD_W));
+      if (canvas.width === w && canvas.height === h) return;
+      canvas.width = w;
+      canvas.height = h;
+      sheet.style.width = `${w}px`;
+      sheet.style.height = `${h}px`;
       redraw();
       refreshSel();
     };
     resize();
     const ro = new ResizeObserver(resize);
-    ro.observe(box);
+    ro.observe(area);
     return () => ro.disconnect();
-  }, [redraw, refreshSel]);
+  }, [redraw, refreshSel, zoom]);
+  /** Zooms this screen's view, keeping the middle of what's shown in the middle. */
+  const zoomTo = (next: number) => {
+    const el = scrollRef.current;
+    const cx = el ? (el.scrollLeft + el.clientWidth / 2) / Math.max(1, el.scrollWidth) : 0.5;
+    const cy = el ? (el.scrollTop + el.clientHeight / 2) / Math.max(1, el.scrollHeight) : 0.5;
+    setTextPos(null);
+    setZoom(next);
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        if (el) el.scrollTo(cx * el.scrollWidth - el.clientWidth / 2, cy * el.scrollHeight - el.clientHeight / 2);
+      }),
+    );
+  };
 
   /* ── pointer helpers ─────────────────────────────────────────────────── */
 
@@ -1258,8 +1303,26 @@ export function MeetingWhiteboard({
     if (t !== "select") selectImage(null);
   };
 
+  // Two fingers move a zoomed-in sheet instead of drawing on it.
+  const panRef = React.useRef<{ x: number; y: number } | null>(null);
+  const middle = (t: React.TouchList) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+
   const onDown = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!canDraw) return;
+    if ("touches" in e && e.touches.length > 1) {
+      panRef.current = middle(e.touches);
+      if (drawing.current) {
+        // The first finger had started a line: it isn't one.
+        drawing.current = false;
+        currentRef.current = null;
+        redraw();
+      }
+      return;
+    }
+    if (!canDraw) {
+      // Nothing to draw with: one finger moves the sheet.
+      if ("touches" in e && e.touches.length) panRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      return;
+    }
     setShapesOpen(false);
     setSaveOpen(false);
     const pt = getXY(e);
@@ -1284,6 +1347,14 @@ export function MeetingWhiteboard({
   };
 
   const onMove = (e: React.MouseEvent | React.TouchEvent) => {
+    if (panRef.current && "touches" in e) {
+      const at = e.touches.length > 1 ? middle(e.touches) : canDraw || !e.touches.length ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      if (at) {
+        scrollRef.current?.scrollBy(panRef.current.x - at.x, panRef.current.y - at.y);
+        panRef.current = at;
+      }
+      return;
+    }
     if (!canDraw || !drawing.current || !currentRef.current) return;
     const pts = currentRef.current.pts!;
     if (pts.length >= MAX_POINTS) return;
@@ -1291,7 +1362,11 @@ export function MeetingWhiteboard({
     redraw();
   };
 
-  const onUp = () => {
+  const onUp = (e?: React.MouseEvent | React.TouchEvent) => {
+    if (panRef.current) {
+      if (!e || !("touches" in e) || !e.touches.length) panRef.current = null;
+      return;
+    }
     if (!canDraw || !drawing.current) return;
     drawing.current = false;
     const cur = currentRef.current;
@@ -1335,8 +1410,8 @@ export function MeetingWhiteboard({
       const earlier = split.parts.filter((i) => i < myTexts.length).map((i) => myTexts[i]);
       const ids = new Set(earlier.map((x) => x.id));
       const c = document.createElement("canvas");
-      c.width = 1280;
-      c.height = 800;
+      c.width = BOARD_W;
+      c.height = BOARD_H;
       const ctx = c.getContext("2d");
       if (ctx) {
         ctx.fillStyle = "#ffffff";
@@ -1883,6 +1958,152 @@ export function MeetingWhiteboard({
     }
   };
 
+  /* ── keeping the board ───────────────────────────────────────────────── */
+
+  // Page pictures already on the lesson page, as they were when kept.
+  const keptPages = React.useRef(new Map<number, string>());
+  const savedState = React.useRef("");
+  const savingState = React.useRef(false);
+
+  /** Saves the board as it is (drawings still being checked are left out), when it changed since the last time. */
+  const saveState = async () => {
+    if (!isHost || !loadedRef.current || savingState.current) return;
+    const strokes = strokesRef.current.filter((s) => !heldRef.current.has(s.id)).map(slim);
+    const body = JSON.stringify({ id: bookingId, strokes, meta: metaNow() });
+    if (body === savedState.current || (!strokes.length && !savedState.current)) return;
+    savingState.current = true;
+    try {
+      const res = await fetch("/api/classroom/board-state", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: body.length < 60_000 });
+      // Too large to save: it isn't sent again and again, only once it changes.
+      if (res.ok || res.status === 413 || res.status === 400) savedState.current = body;
+    } catch {
+      // offline: tried again in a moment
+    } finally {
+      savingState.current = false;
+    }
+  };
+
+  /** A picture of each page that changed goes to the lesson page (the newest copy of a page replaces the one before). */
+  const keepPages = async () => {
+    if (!isHost || guest) return;
+    const list = strokesRef.current.filter((s) => !heldRef.current.has(s.id));
+    const sheet = document.createElement("canvas");
+    sheet.width = BOARD_W;
+    sheet.height = BOARD_H;
+    const layer = document.createElement("canvas");
+    const sx = sheet.getContext("2d");
+    if (!sx) return;
+    for (let n = 0; n < pagesRef.current; n++) {
+      const mine = list.filter((s) => pageOf(s) === n);
+      if (!mine.some((s) => s.tool !== "eraser")) continue;
+      const as = JSON.stringify([paperRef.current, mine]);
+      if (keptPages.current.get(n) === as) continue;
+      await loadPictures(mine);
+      paintPage(sx, layer, mine, n, paperRef.current, null, "#ffffff");
+      const res = await postJson("/api/classroom/keep-board", { id: bookingId, page: n, pages: pagesRef.current, image: sendable(sheet) });
+      if (res.ok) keptPages.current.set(n, as);
+    }
+  };
+
+  const latest = React.useRef({ saveState, keepPages });
+  React.useEffect(() => {
+    latest.current = { saveState, keepPages };
+  });
+  React.useEffect(() => {
+    if (!isHost) return;
+    const save = window.setInterval(() => void latest.current.saveState(), SAVE_EVERY);
+    const keep = window.setInterval(() => void latest.current.keepPages(), KEEP_EVERY);
+    const now = () => void latest.current.saveState();
+    const hidden = () => document.visibilityState === "hidden" && now();
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("pagehide", now);
+    return () => {
+      window.clearInterval(save);
+      window.clearInterval(keep);
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("pagehide", now);
+    };
+  }, [isHost]);
+  React.useEffect(() => {
+    if (!keepRef || !isHost) return;
+    keepRef.current = async () => {
+      await latest.current.saveState();
+      await latest.current.keepPages();
+    };
+    return () => {
+      keepRef.current = null;
+    };
+  }, [keepRef, isHost]);
+
+  /**
+   * The host's board when the class opens: what the people in it already have (asked for above), else the saved
+   * copy, else what the tutor drew before class in this browser.
+   */
+  const restore = async (): Promise<boolean> => {
+    const res = await fetch(`/api/classroom/board-state?id=${encodeURIComponent(bookingId)}`).catch(() => null);
+    const data = (await res?.json().catch(() => null)) as { ok?: boolean; board?: { strokes?: unknown; meta?: Record<string, unknown> } | null } | null;
+    if (!res?.ok || !data?.ok) return false;
+    if (fromRoomRef.current) {
+      loadedRef.current = true;
+      return true;
+    }
+    const drawnSince = strokesRef.current;
+    if (data.board) {
+      // Something is stored: from now on an emptied board is saved too.
+      savedState.current = "stored";
+      const have = new Set(drawnSince.map((s) => s.id));
+      const saved = (Array.isArray(data.board.strokes) ? data.board.strokes : []).map(cleanStroke).filter((s): s is Stroke => !!s && !have.has(s.id));
+      if (saved.length) {
+        strokesRef.current = [...saved, ...drawnSince];
+        rebaseHistory((list) => [...saved, ...list]);
+      }
+      if (data.board.meta && !drawnSince.length) applyMeta(data.board.meta);
+      if (saved.length || pagesRef.current > 1 || paperRef.current !== "plain") {
+        awaitingSyncRef.current = false;
+        broadcastSnapshot();
+      }
+      redraw();
+    } else if (!drawnSince.length) {
+      const before = takePracticeBoard(bookingId);
+      if (before.length) {
+        pushHistory();
+        const strokes = before.map((s): Stroke => ({ id: nextStrokeId(), ...s }));
+        strokesRef.current.push(...strokes);
+        // Read for contact details first, like anything drawn here.
+        if (gate) for (const s of strokes) hold(s.id);
+        else broadcastSnapshot();
+        redraw();
+        flash("Your board from before class is here ✓", 4000);
+      }
+    }
+    loadedRef.current = true;
+    return true;
+  };
+  const restoreRef = React.useRef(restore);
+  React.useEffect(() => {
+    restoreRef.current = restore;
+  });
+  React.useEffect(() => {
+    if (!isHost) return;
+    let t: number | undefined;
+    let tries = 0;
+    const start = (wait: number) => {
+      window.clearTimeout(t);
+      t = window.setTimeout(async () => {
+        if (loadedRef.current || (await restoreRef.current()) || ++tries > 20) return;
+        start(5000);
+      }, wait);
+    };
+    // Anyone already in the class is given a moment to hand the board back: theirs is the newest.
+    const connected = () => !loadedRef.current && start(room.remoteParticipants.size ? 3500 : 300);
+    if (room.state === ConnectionState.Connected) connected();
+    room.on(RoomEvent.Connected, connected);
+    return () => {
+      window.clearTimeout(t);
+      room.off(RoomEvent.Connected, connected);
+    };
+  }, [room, isHost]);
+
   /** A copy of this page on the lesson page (read for contact details on the server first). */
   const saveCopy = async (copyTitle: string, recipients: string[]) => {
     const flat = flatten();
@@ -2264,7 +2485,9 @@ export function MeetingWhiteboard({
       )}
 
       {/* ── Canvas ── */}
-      <div className="relative flex-1 overflow-hidden">
+      <div ref={areaRef} className="relative min-h-0 flex-1 overflow-hidden bg-line">
+        <div ref={scrollRef} className={cn("absolute inset-0 flex", zoom > 1 ? "overflow-auto" : "overflow-hidden")}>
+        <div ref={sheetRef} className="relative m-auto shrink-0 overflow-hidden bg-white" data-board-sheet="">
         <canvas
           ref={canvasRef}
           data-board-canvas=""
@@ -2278,70 +2501,8 @@ export function MeetingWhiteboard({
           onTouchStart={onDown}
           onTouchMove={onMove}
           onTouchEnd={onUp}
+          onTouchCancel={onUp}
         />
-
-        {/* Pages: whoever can draw turns them for everyone; the others see where they are. */}
-        {(canDraw || pages > 1) && (
-          <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 border border-line bg-surface/95 px-1 py-1 text-xs text-ink shadow-lg" data-board-pages="">
-            {canDraw && (
-              <button type="button" onClick={() => goPage(page - 1)} disabled={page === 0} className="grid size-7 place-items-center hover:bg-sunken disabled:opacity-35" aria-label="Previous page">
-                <ChevronLeft className="size-4" />
-              </button>
-            )}
-            <span className="px-1 font-medium tabular-nums" aria-live="polite">
-              Page {page + 1} of {pages}
-            </span>
-            {canDraw && (
-              <>
-                <button type="button" onClick={() => goPage(page + 1)} disabled={page >= pages - 1} className="grid size-7 place-items-center hover:bg-sunken disabled:opacity-35" aria-label="Next page">
-                  <ChevronRight className="size-4" />
-                </button>
-                <button type="button" onClick={addPage} className="grid size-7 place-items-center hover:bg-sunken" aria-label="New page" title="New page">
-                  <Plus className="size-4" />
-                </button>
-              </>
-            )}
-            {isHost && (
-              <>
-                <span className="mx-0.5 h-5 w-px bg-line" />
-                <div className="relative">
-                  <button type="button" onClick={() => setPaperOpen((v) => !v)} className="h-7 px-2 hover:bg-sunken" aria-expanded={paperOpen} title="Paper: plain, squared or lined">
-                    {PAPERS.find((x) => x.key === paper)?.label} ▾
-                  </button>
-                  {paperOpen && (
-                    <div className="absolute bottom-9 left-0 w-28 border border-line bg-surface shadow-xl">
-                      {PAPERS.map((x) => (
-                        <button
-                          key={x.key}
-                          type="button"
-                          onClick={() => {
-                            setPaperOpen(false);
-                            sendMeta({ paper: x.key });
-                          }}
-                          className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-sunken", paper === x.key && "text-brand")}
-                        >
-                          {x.label}
-                          {paper === x.key && <Check className="ml-auto size-3.5" aria-hidden />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {/* The privacy alert in full, at the foot of the board (the toolbar line is too short for it, and the
-            top is where people write). */}
-        {privacyAlert && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3" role="alert" data-board-alert>
-            <div className="max-w-xl bg-danger px-4 py-3 text-sm text-white shadow-2xl">
-              <p className="font-bold">TutorLink Privacy Protection Alert!</p>
-              <p className="mt-0.5">{pasteMsg.replace(/^TutorLink Privacy Protection Alert! /, "")}</p>
-            </div>
-          </div>
-        )}
 
         {/* Handles live in the page, not on the canvas: the canvas is what gets saved and shared. */}
         {canDraw && tool === "select" && selBox && selectedId && (
@@ -2400,12 +2561,8 @@ export function MeetingWhiteboard({
           </>
         )}
 
-        {canDraw && tool === "select" && !selBox && (
-          <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 bg-night/85 px-3 py-1 text-xs text-white">Click a picture to move or resize it</div>
-        )}
-
         {canDraw && textPos && (
-          <div className="absolute z-20 flex flex-col gap-1" style={{ left: Math.max(4, textPos.x), top: Math.max(4, textPos.y - 40) }}>
+          <div className="absolute z-20 flex flex-col gap-1" style={{ left: Math.max(4, textPos.x), top: Math.max(4, textPos.y - 40), maxWidth: "100%" }}>
             <div className="flex gap-1.5 shadow-xl">
               <input
                 autoFocus
@@ -2430,6 +2587,93 @@ export function MeetingWhiteboard({
             </div>
             {textError && <p className="bg-white px-2 py-1 text-xs font-medium text-danger" role="alert">{textError}</p>}
           </div>
+        )}
+        </div>
+        </div>
+
+        {/* Pages: whoever can draw turns them for everyone; the others see where they are. */}
+        {(canDraw || pages > 1) && (
+          <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 border border-line bg-surface/95 px-1 py-1 text-xs text-ink shadow-lg" data-board-pages="">
+            {canDraw && (
+              <button type="button" onClick={() => goPage(page - 1)} disabled={page === 0} className="grid size-7 place-items-center hover:bg-sunken disabled:opacity-35" aria-label="Previous page">
+                <ChevronLeft className="size-4" />
+              </button>
+            )}
+            <span className="px-1 font-medium tabular-nums" aria-live="polite">
+              Page {page + 1} of {pages}
+            </span>
+            {canDraw && (
+              <>
+                <button type="button" onClick={() => goPage(page + 1)} disabled={page >= pages - 1} className="grid size-7 place-items-center hover:bg-sunken disabled:opacity-35" aria-label="Next page">
+                  <ChevronRight className="size-4" />
+                </button>
+                <button type="button" onClick={addPage} className="grid size-7 place-items-center hover:bg-sunken" aria-label="New page" title="New page">
+                  <Plus className="size-4" />
+                </button>
+              </>
+            )}
+            {isHost && (
+              <>
+                <span className="mx-0.5 h-5 w-px bg-line" />
+                <div className="relative">
+                  <button type="button" onClick={() => setPaperOpen((v) => !v)} className="h-7 px-2 hover:bg-sunken" aria-expanded={paperOpen} title="Paper: plain, squared or lined">
+                    {PAPERS.find((x) => x.key === paper)?.label} ▾
+                  </button>
+                  {paperOpen && (
+                    <div className="absolute bottom-9 left-0 w-28 border border-line bg-surface shadow-xl">
+                      {PAPERS.map((x) => (
+                        <button
+                          key={x.key}
+                          type="button"
+                          onClick={() => {
+                            setPaperOpen(false);
+                            sendMeta({ paper: x.key });
+                          }}
+                          className={cn("flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-sunken", paper === x.key && "text-brand")}
+                        >
+                          {x.label}
+                          {paper === x.key && <Check className="ml-auto size-3.5" aria-hidden />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* This screen's own view of the sheet. */}
+        <div className="absolute bottom-3 right-3 z-10 flex items-center border border-line bg-surface/95 text-xs text-ink shadow-lg" data-board-zoom="">
+          <button type="button" onClick={() => zoomTo(ZOOMS[Math.max(0, ZOOMS.indexOf(zoom) - 1)])} disabled={zoom === ZOOMS[0]} className="grid size-8 place-items-center hover:bg-sunken disabled:opacity-35" aria-label="Zoom out">
+            <ZoomOut className="size-4" />
+          </button>
+          <span className="w-10 text-center font-medium tabular-nums" aria-live="polite">{zoom * 100}%</span>
+          <button
+            type="button"
+            onClick={() => zoomTo(ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(zoom) + 1)])}
+            disabled={zoom === ZOOMS[ZOOMS.length - 1]}
+            className="grid size-8 place-items-center hover:bg-sunken disabled:opacity-35"
+            aria-label="Zoom in"
+            title="Zoom in (only on your screen). Move the board by scrolling, or with two fingers."
+          >
+            <ZoomIn className="size-4" />
+          </button>
+        </div>
+
+        {/* The privacy alert in full, at the foot of the board (the toolbar line is too short for it, and the
+            top is where people write). */}
+        {privacyAlert && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3" role="alert" data-board-alert>
+            <div className="max-w-xl bg-danger px-4 py-3 text-sm text-white shadow-2xl">
+              <p className="font-bold">TutorLink Privacy Protection Alert!</p>
+              <p className="mt-0.5">{pasteMsg.replace(/^TutorLink Privacy Protection Alert! /, "")}</p>
+            </div>
+          </div>
+        )}
+
+        {canDraw && tool === "select" && !selBox && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 bg-night/85 px-3 py-1 text-xs text-white">Click a picture to move or resize it</div>
         )}
 
         {!canDraw && (

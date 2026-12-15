@@ -62,10 +62,12 @@ stateDiagram-v2
   confirmed --> rescheduled: booker · tutor [reschedule window]
   confirmed --> no_show_student: tutor · admin [after grace]
   confirmed --> no_show_tutor: booker · admin · system [after grace]
+  confirmed --> disputed: booker · tutor [after the end, dispute window]
 
   in_progress --> completed: tutor · system · admin
   in_progress --> no_show_student: tutor · admin [after grace]
   in_progress --> no_show_tutor: booker · admin · system [after grace]
+  in_progress --> disputed: booker · tutor [after the end, dispute window]
 
   completed --> disputed: booker · tutor [dispute window]
   no_show_student --> disputed: booker [dispute window]
@@ -105,6 +107,7 @@ stateDiagram-v2
 | `in_progress` | `completed` | tutor, system, admin | — | `transitionBooking` |
 | `in_progress` | `no_show_student` | tutor, admin | `afterGrace` | `transitionBooking` |
 | `in_progress` | `no_show_tutor` | booker, admin, system | `afterGrace` | `transitionBooking` |
+| `confirmed`, `in_progress` | `disputed` | booker, tutor | `afterEnd`: now ≥ end, and `withinDisputeWindow` | `openDispute` only (no need to wait until the lesson is marked completed) |
 | `completed` | `disputed` | booker, tutor | `withinDisputeWindow`: now ≤ end + 7 days | `openDispute` only |
 | `no_show_student` | `disputed` | booker | `withinDisputeWindow` | `openDispute` only |
 | `no_show_tutor` | `refunded` | admin, system | — | `transitionBooking` |
@@ -128,7 +131,7 @@ Terminal states: `cancelled_by_student`, `cancelled_by_tutor`, `rescheduled`, `r
 | `withinDisputeWindow` | `now ≤ endUtc + disputeWindowDays` | "Disputes must be opened within 7 days of the lesson." |
 | `canReschedule` | `now < startUtc − rescheduleMinHours` **and** reschedule count < `maxReschedulesPerBooking`, where count = `rescheduled` events in this booking's history + 1 if `rescheduledFromId` is set | "Lessons can be rescheduled up to 12 hours before the start time." / "This lesson has reached the reschedule limit." |
 
-**Create validations** (`createBooking`): signed-in student or parent; not suspended; parental consent not pending; idempotency key not already used (a retry returns the existing booking); tutor exists; parent must pick one of their own children; tutor teaches the mode and subject; online requires `online_lessons`; trial rules above; `withinAvailability` (minimum notice, maximum advance days, 15-minute alignment, offered session length or trial length); no overlap with a blocking booking ± the tutor's buffer; coupon valid if supplied.
+**Create validations** (`createBooking`): signed-in student or parent; not suspended; parental consent not pending; neither side has blocked the other; idempotency key not already used (a retry returns the existing booking); tutor exists; parent must pick one of their own children; tutor teaches the mode and subject; online requires `online_lessons`; trial rules above; `withinAvailability` (minimum notice, maximum advance days, 15-minute alignment, offered session length or trial length); no overlap with a blocking booking ± the tutor's buffer; coupon valid if supplied.
 
 ### Side effects
 
@@ -144,10 +147,11 @@ Terminal states: `cancelled_by_student`, `cancelled_by_tutor`, `rescheduled`, `r
 | `→ rescheduled` | Payment records re-pointed to the new booking. | Old booking becomes terminal `rescheduled`; a **new** booking is created with `rescheduledFromId`, a new meeting URL, idempotency key `{old}_r{n}`, status `confirmed` if the tutor rescheduled or the old booking was confirmed, otherwise `pending`. Availability and overlap are re-checked. Notify the other party. |
 | `→ disputed` | None (production: earnings frozen). | `Dispute` record created (details ≥ 30 chars, one open dispute per booking); notify the other party. |
 | `disputed → refunded / completed` | Full refund ⇒ `refunded`; partial ⇒ `partially_refunded`; credit ⇒ platform credit (production: `account_credit_entries`); no refund ⇒ unchanged. | Dispute `resolved` (or `rejected` for no refund); audit `dispute.resolve`; notify booker. |
+| Suspended account (`closeForSuspended`) | Its upcoming `pending` / `confirmed` lessons are cancelled with a full refund (or the hold released), as `system`. | The other side is told once; the account's published jobs become `paused`. Staff suspending (`setUserStatus`): all lessons at once. Paused by the class protection: each lesson a day before it starts (`closeSuspendedAccount`, scheduler). |
 | Any staff (`admin`) transition | — | Audit `booking.transition` with from/to. |
 | Every transition | — | History event `{ at, by, from, to, note }`; notification to the counterparty. |
 
-**Refund rule** (`cancellationRefund`): paid = price − discount; nothing charged ⇒ no refund. Cancelled by tutor or staff ⇒ full refund. Cancelled by the booker ≥ free window before start (24 h; 4 h for trials) ⇒ full refund; later ⇒ 50 %. Amounts are integer cents (`percentOf`, rounded half-up).
+**Refund rule** (`cancellationRefund`): paid = price − discount; nothing charged ⇒ no refund. Cancelled by tutor or staff ⇒ full refund. Cancelled by the booker ≥ free window before start (24 h; 4 h for trials) ⇒ full refund; later ⇒ 50 %. A lesson the booker moved (or asked to move) when cancelling was already late stays a late cancellation wherever it moves to: the first history entry of the new booking carries `lateMoveFromUtc` (`lateMoveStart`); a move the tutor makes on their own clears it. Amounts are integer cents (`percentOf`, rounded half-up).
 
 **Meeting link** (`meetingLinkVisible`): online lessons in `confirmed` or `in_progress`, from 15 minutes before start until the end.
 

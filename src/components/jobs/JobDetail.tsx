@@ -56,7 +56,7 @@ export function JobDetail({ id }: { id: string }) {
 
   const job = React.useMemo(() => requirements.find((r) => r.id === id), [requirements, id]);
   const ownerRole = React.useMemo(() => (job ? users.find((u) => u.id === job.ownerId)?.role : undefined), [users, job]);
-  const applicants = React.useMemo(() => applications.filter((a) => a.requirementId === id && a.status !== "withdrawn").length, [applications, id]);
+  const applicants = React.useMemo(() => (job?.otherApplicants ?? 0) + applications.filter((a) => a.requirementId === id && a.status !== "withdrawn").length, [applications, id, job]);
   const existing = React.useMemo(
     () => (tutor ? applications.find((a) => a.requirementId === id && a.tutorId === tutor.id && a.status !== "withdrawn") : undefined),
     [applications, id, tutor],

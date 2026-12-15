@@ -9,7 +9,7 @@ import { ago, db, nowIso } from "./db";
 import { runAction } from "./engine";
 import { loadPricing } from "./pricing";
 import { env, type PaymentProvider } from "./env";
-import { checkoutScriptUrl, createOrder, fetchPayment, listRefunds, methodLabel, razorpayKeyId, refundPayment, validPaymentSignature } from "./razorpay";
+import { checkoutScriptUrl, createOrder, fetchOrderPayments, fetchPayment, listRefunds, methodLabel, razorpayKeyId, refundPayment, validPaymentSignature } from "./razorpay";
 import { cancelPaymentIntent, createCheckoutSession, createRefund, fetchCheckoutSession, listRefunds as listStripeRefunds, stripeMethodLabel, stripePublishableKey, type StripePaymentIntent } from "./stripe";
 
 /*
@@ -25,6 +25,8 @@ import { cancelPaymentIntent, createCheckoutSession, createRefund, fetchCheckout
  *                  It checks the payment with the provider itself (right order, amount, currency; held or
  *                  taken), then does what was paid for with that checked payment. If that fails (the time was
  *                  just taken…), a taken payment is refunded at once and a held one is released.
+ *   checkOpenOrders (scheduler) asks the provider about orders nobody confirmed: the provider couldn't be
+ *                  reached at that moment, or the browser closed and the webhook never came.
  */
 
 export type CheckoutKind = "booking" | "booking_retry" | "study_credits" | "lead_credits" | "plan";
@@ -141,26 +143,37 @@ export async function startCheckout(me: User, kind: CheckoutKind, payload: Recor
   return ok({ provider, orderId: order.id, keyId: razorpayKeyId(), amount: p.amount, currency: p.currency, description: p.description, checkoutUrl: checkoutScriptUrl(), name, email: me.email, method });
 }
 
-/** The provider's own record of an order's payment: whether it can be used, and the checked payment if so. */
-async function checkPayment(provider: PaymentProvider, orderId: string, paymentId: string, amount: number, currency: string, hold: boolean): Promise<{ payment: VerifiedPayment | null; declined: boolean; seen: string }> {
+/** The provider couldn't answer (down, too slow, wrong key), as opposed to "there is no such payment". */
+const couldNotRead = (e: unknown) => ![400, 404].includes(Number((e as { status?: number }).status));
+
+/**
+ * The provider's own record of an order's payment: whether it can be used, and the checked payment if so.
+ * `unread`: the provider couldn't be asked just now, so nothing is known about the payment.
+ */
+async function checkPayment(provider: PaymentProvider, orderId: string, paymentId: string, amount: number, currency: string, hold: boolean): Promise<{ payment: VerifiedPayment | null; declined: boolean; unread?: boolean; seen: string }> {
+  let unread = false;
+  const missing = (e: unknown) => {
+    unread = couldNotRead(e);
+    return null;
+  };
   if (provider === "demo") {
     // Accepted only while test payments are still switched on (not once real keys have been added).
     if (env.paymentProvider !== "demo") return { payment: null, declined: true, seen: "test payments are off" };
     return { payment: { provider, paymentId: orderId.replace("demo_order_", "demo_pay_"), orderId, amount, currency: asCurrency(currency), captured: !hold, method: "Test card" }, declined: false, seen: "test" };
   }
   if (provider === "stripe") {
-    const s = await fetchCheckoutSession(orderId).catch(() => null);
+    const s = await fetchCheckoutSession(orderId).catch(missing);
     const pi = s && s.payment_intent && typeof s.payment_intent === "object" ? (s.payment_intent as StripePaymentIntent) : null;
     const seen = `${s?.status ?? "?"}/${pi?.status ?? "?"} ${pi?.amount ?? ""} ${pi?.currency ?? ""}`;
     const usable =
       !!pi && s!.status === "complete" && (!paymentId || pi.id === paymentId) && pi.amount === amount && pi.currency === currency.toLowerCase() && (pi.status === "requires_capture" || pi.status === "succeeded");
-    if (!usable) return { payment: null, declined: pi?.status === "canceled" || s?.status === "expired", seen };
+    if (!usable) return { payment: null, declined: pi?.status === "canceled" || s?.status === "expired", unread, seen };
     return { payment: { provider, paymentId: pi.id, orderId, amount: pi.amount, currency: asCurrency(currency), captured: pi.status === "succeeded", method: stripeMethodLabel(pi.latest_charge) }, declined: false, seen };
   }
-  const p = await fetchPayment(paymentId).catch(() => null);
+  const p = await fetchPayment(paymentId).catch(missing);
   const seen = `${p?.status ?? "?"} ${p?.amount ?? ""} ${p?.currency ?? ""}`;
   const usable = !!p && p.order_id === orderId && p.amount === amount && p.currency === currency && (p.status === "authorized" || p.status === "captured");
-  if (!usable) return { payment: null, declined: p?.status === "failed", seen };
+  if (!usable) return { payment: null, declined: p?.status === "failed", unread, seen };
   return { payment: { provider, paymentId, orderId, amount: p.amount, currency: asCurrency(p.currency), captured: p.status === "captured", method: methodLabel(p) }, declined: false, seen };
 }
 
@@ -206,10 +219,14 @@ export async function finishCheckout(
     d.updateOne("payment_orders", { id: orderId }, { $set: { status, result_id: resultId, error: error ?? null, updated_at: nowIso() } });
 
   const provider: PaymentProvider = demo ? "demo" : claimed.provider === "stripe" || stripe ? "stripe" : "razorpay";
-  const { payment, declined, seen } = await checkPayment(provider, orderId, paymentId, Number(claimed.amount), String(claimed.currency), claimed.hold === true);
+  const { payment, declined, unread, seen } = await checkPayment(provider, orderId, paymentId, Number(claimed.amount), String(claimed.currency), claimed.hold === true);
   if (!payment) {
-    // Let a later confirmation (or the webhook) try again if the provider just hadn't recorded it yet.
-    await d.updateOne("payment_orders", { id: orderId, status: "processing" }, { $set: { status: "created", payment_id: null, updated_at: nowIso() } });
+    // Let a later confirmation, the webhook or the scheduler (checkOpenOrders) try again.
+    await d.updateOne("payment_orders", { id: orderId, status: "processing" }, { $set: { status: "created", payment_id: null, unread: !!unread, updated_at: nowIso() } });
+    if (unread) {
+      console.error("[checkout] the payment service couldn't be read", orderId.slice(0, 12), provider);
+      return fail("We couldn't reach the payment service to confirm your payment. Please don't pay again: we keep checking, and if your payment went through, this is finished on its own within a few minutes.", "payment_unread");
+    }
     console.error("[checkout] payment didn't match its order", orderId.slice(0, 12), provider, seen);
     return fail(declined ? "The payment didn't go through. Nothing was charged." : "We couldn't confirm that payment yet. If money left your account, it will be returned automatically.");
   }
@@ -228,6 +245,16 @@ export async function finishCheckout(
             ? await runAction("buyCredits", [String(payload.packId)], actor, opts.onNotified, ctx)
             : await runAction("changePlan", [String(payload.plan)], actor, opts.onNotified, ctx);
   if (r.ok) {
+    // Answered with something saved earlier (the same booking, paid for by another order in the meantime): this
+    // payment wasn't used, so it goes back.
+    if (!(await d.findOne("payments", { provider_payment_id: payment.paymentId, amount_cents: { $gt: 0 } }, { projection: { id: 1 } }))) {
+      const reason = "This was already paid for.";
+      await d.updateOne("payment_orders", { id: orderId }, { $set: { giving_back: reason, updated_at: nowIso() } });
+      const back = await giveBack(orderId, provider, payment);
+      if (back.settled) await done("failed", resultIdOf(r.data), `${reason} ${back.told}`);
+      console.info("[checkout] paid twice, given back", orderId.slice(0, 12), kind);
+      return ok({ kind, resultId: resultIdOf(r.data) });
+    }
     await done("done", resultIdOf(r.data));
     console.info("[checkout] paid", orderId.slice(0, 12), kind);
     return ok({ kind, resultId: resultIdOf(r.data) });
@@ -235,14 +262,17 @@ export async function finishCheckout(
   // It couldn't be used (the time was just taken, a code ran out…): give the money back straight away. The
   // reason is saved first, so if the server stops here the scheduler gives the money back and doesn't start over.
   await d.updateOne("payment_orders", { id: orderId }, { $set: { giving_back: r.error, updated_at: nowIso() } });
-  const message = `${r.error} ${await giveBack(orderId, provider, payment)}`;
-  await done("failed", null, message);
+  const back = await giveBack(orderId, provider, payment);
+  const message = `${r.error} ${back.told}`;
+  // A refund that couldn't be sent stays "processing", and the scheduler sends it (finishStuckOrders).
+  if (back.settled) await done("failed", null, message);
   console.info("[checkout] not completed", orderId.slice(0, 12), kind, r.error);
   return fail(message);
 }
 
-/** Returns a payment that couldn't be used; safe to repeat. Returns the sentence to tell the person. */
-async function giveBack(orderId: string, provider: PaymentProvider, payment: VerifiedPayment): Promise<string> {
+/** Returns a payment that couldn't be used; safe to repeat. `told`: the sentence for the person; `settled`: false when the refund still has to be sent. */
+async function giveBack(orderId: string, provider: PaymentProvider, payment: VerifiedPayment): Promise<{ told: string; settled: boolean }> {
+  let settled = true;
   let after = "Your payment wasn't taken: the hold is released automatically.";
   if (!payment.captured && provider === "stripe") {
     // Release the card hold now rather than in about 7 days.
@@ -258,9 +288,10 @@ async function giveBack(orderId: string, provider: PaymentProvider, payment: Ver
     } catch (e) {
       console.error("[checkout] couldn't refund an unused payment", orderId.slice(0, 12), (e as Error).message);
       after = "We'll refund your payment; if you don't see it in a few days, contact us.";
+      settled = false;
     }
   }
-  return after;
+  return { told: after, settled };
 }
 
 /**
@@ -280,9 +311,11 @@ export async function finishStuckOrders(onNotified?: (list: AppNotification[]) =
         await d.updateOne("payment_orders", { id: orderId }, { $set: { status: "done", result_id: paid.booking_id ?? paid.id, updated_at: nowIso() } });
       } else if (o.giving_back) {
         const provider = o.provider as PaymentProvider;
-        const { payment } = await checkPayment(provider, orderId, String(o.payment_id ?? ""), Number(o.amount), String(o.currency), o.hold === true);
+        const { payment, unread } = await checkPayment(provider, orderId, String(o.payment_id ?? ""), Number(o.amount), String(o.currency), o.hold === true);
+        if (unread) continue; // next time
         // A hold that was already let go can't be read as a payment any more: nothing is left to return.
-        const after = payment ? await giveBack(orderId, provider, payment) : "Your payment wasn't taken.";
+        const { told: after, settled } = payment ? await giveBack(orderId, provider, payment) : { told: "Your payment wasn't taken.", settled: true };
+        if (!settled) continue;
         await d.updateOne("payment_orders", { id: orderId }, { $set: { status: "failed", error: `${o.giving_back} ${after}`, updated_at: nowIso() } });
       } else {
         await d.updateOne("payment_orders", { id: orderId }, { $set: { status: "created", updated_at: nowIso() } });
@@ -293,4 +326,60 @@ export async function finishStuckOrders(onNotified?: (list: AppNotification[]) =
     }
   }
   return rows.length;
+}
+
+/**
+ * Orders still open that may have been paid: the provider couldn't be read when the browser or the webhook
+ * confirmed them, or neither ever did. Each is looked up at the provider (first after 10 minutes, then every two
+ * hours, for 3 days) and finished like any other; a payment form that ran out unused is closed.
+ */
+export async function checkOpenOrders(onNotified?: (list: AppNotification[]) => void): Promise<number> {
+  const d = await db();
+  const rows = await d.find(
+    "payment_orders",
+    {
+      status: "created",
+      provider: { $in: ["stripe", "razorpay"] },
+      created_at: { $gt: ago(3 * 86_400) },
+      $or: [{ unread: true }, { checked_at: null, created_at: { $lt: ago(10 * 60) } }, { checked_at: { $lt: ago(2 * 3600) } }],
+    },
+    { sort: { unread: -1, created_at: 1 }, limit: 20 },
+  );
+  const down = new Set<string>(); // not asked again in this round
+  let finished = 0;
+  for (const o of rows) {
+    const orderId = String(o.id);
+    const provider = String(o.provider);
+    if (down.has(provider)) continue;
+    // Only one server looks at it (the old time is part of the filter).
+    if (!(await d.updateOne("payment_orders", { id: orderId, status: "created", checked_at: o.checked_at ?? null }, { $set: { checked_at: nowIso() } }))) continue;
+    try {
+      let paymentId: string | null = null;
+      let over = false;
+      if (provider === "stripe") {
+        const s = await fetchCheckoutSession(orderId);
+        const pi = s.payment_intent && typeof s.payment_intent === "object" ? s.payment_intent : null;
+        if (s.status === "complete" && (pi?.status === "requires_capture" || pi?.status === "succeeded")) paymentId = pi.id;
+        over = s.status === "expired" || pi?.status === "canceled";
+      } else {
+        paymentId = (await fetchOrderPayments(orderId)).find((p) => p.status === "authorized" || p.status === "captured")?.id ?? null;
+      }
+      if (paymentId) {
+        const r = await finishCheckout(orderId, paymentId, { onNotified });
+        console.info("[checkout] open order looked up:", orderId.slice(0, 12), r.ok ? "finished" : r.error);
+        if (!r.ok && r.code === "payment_unread") down.add(provider);
+        else finished++;
+      } else {
+        await d.updateOne("payment_orders", { id: orderId, status: "created" }, { $set: { unread: false, ...(over ? { status: "failed", error: "This payment wasn't completed. Nothing was charged." } : {}), updated_at: nowIso() } });
+      }
+    } catch (e) {
+      if (!couldNotRead(e)) await d.updateOne("payment_orders", { id: orderId, status: "created" }, { $set: { status: "failed", unread: false, error: "This payment wasn't completed. Nothing was charged.", updated_at: nowIso() } });
+      else {
+        down.add(provider);
+        await d.updateOne("payment_orders", { id: orderId, status: "created" }, { $set: { unread: true } });
+      }
+      console.error("[checkout] open order", orderId.slice(0, 12), (e as Error).message);
+    }
+  }
+  return finished;
 }

@@ -136,7 +136,7 @@ export const PLANS: Record<ActionName, Plan> = {
   respondToReview: self,
 
   startConversation: async (L, me, [tutorId]) => {
-    await Promise.all([L.self(me), L.tutors([str(tutorId)])]);
+    await Promise.all([L.self(me), L.tutors([str(tutorId)]), L.usersByTutor([str(tutorId)])]);
   },
   contactLearner: async (L, me, [source]) => {
     const s = (source ?? {}) as { bookingId?: unknown; requirementId?: unknown };
@@ -255,9 +255,14 @@ export const PLANS: Record<ActionName, Plan> = {
     const tutor = vr?.tutor_id as string;
     await Promise.all([L.tutors([tutor]), L.usersByTutor([tutor]), L.load("verification_requests", { tutor_id: tutor ?? "" })]);
   },
-  setUserStatus: async (L, me, [userId]) => {
-    await Promise.all([L.self(me), L.users([str(userId)])]);
+  grantMonthlyCredits: async (L, _me, [tutorId]) => {
+    const t = str(tutorId) ?? "";
+    await Promise.all([L.tutors([t]), L.usersByTutor([t]), L.load("subscriptions", { tutor_id: t }), L.load("lead_transactions", { tutor_id: t })]);
   },
+  setUserStatus: async (L, me, [userId, status]) => {
+    await Promise.all([L.self(me), status === "suspended" ? suspendedWorld(L, str(userId)) : L.users([str(userId)])]);
+  },
+  closeSuspendedAccount: (L, _me, [userId]) => suspendedWorld(L, str(userId)),
   setReportStatus: async (L, me, [id]) => {
     const [[rep]] = await Promise.all([L.byId("reports", [str(id)]), L.self(me)]);
     // An accepted appeal reactivates the account it is about.
@@ -378,13 +383,24 @@ export const PLANS: Record<ActionName, Plan> = {
     const tutorIds = due.map((b) => b.tutor_id as string);
     await Promise.all([
       L.byId("disputes", bookingIds, "booking_id"),
-      L.byId("payments", bookingIds, "booking_id"),
+      // Weekly lessons share one payment, named only on the first lesson's row: the rows of the same order are
+      // needed to refund a later week (see onlineCharge in src/lib/domain/actions.ts).
+      L.byId("payments", bookingIds, "booking_id").then((rows) => L.byId("payments", rows.filter((p) => !p.provider_payment_id).map((p) => p.provider_order_id as string | null), "provider_order_id")),
       L.users(due.map((b) => b.booker_id as string)),
       L.usersByTutor(tutorIds),
       L.tutors(tutorIds),
     ]);
   },
 };
+
+/** A suspended account with its lessons, jobs and payments, and the people on the other side of its upcoming lessons. */
+async function suspendedWorld(L: Loader, userId: string | undefined) {
+  await L.world([userId]);
+  const u = L.data.users.find((x) => x.id === userId);
+  const theirs = L.data.bookings.filter((b) => (b.bookerId === userId || (!!u?.tutorId && b.tutorId === u.tutorId)) && (b.status === "pending" || b.status === "confirmed"));
+  const tutors = theirs.map((b) => b.tutorId);
+  await Promise.all([L.users(theirs.map((b) => b.bookerId)), L.usersByTutor(tutors), L.tutors(tutors)]);
+}
 
 async function disputePlan(L: Loader, me: User | null, [id]: unknown[]) {
   const [d] = await L.byId("disputes", [str(id)]);

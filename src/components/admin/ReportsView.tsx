@@ -646,7 +646,7 @@ function SuspendAccount({ user, report, noAccountName }: { user: User | null; re
         open={open}
         onOpenChange={setOpen}
         title={`Suspend ${fullName(user)}?`}
-        description="They won't be able to sign in, book, message or apply to jobs until reactivated. Upcoming lessons are not cancelled automatically."
+        description="They won't be able to sign in, book, message or apply to jobs until reactivated. Their upcoming lessons are cancelled and refunded in full, the other side is told, and their open jobs are paused."
         placeholder={`e.g. ${report.reason} — confirmed (report ${report.id})`}
         confirmLabel="Suspend account"
         tone="danger"

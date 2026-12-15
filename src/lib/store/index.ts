@@ -131,7 +131,8 @@ interface ClientOnly {
   /** A social account without an email adds one: a code goes to it, then finishAddEmail() confirms it. */
   startAddEmail(email: string): Promise<Result>;
   finishAddEmail(code: string): Promise<Result>;
-  resendParentalConsent(): Promise<Result>;
+  /** Sends the approval email again; with an address, corrects the parent's email first. */
+  resendParentalConsent(parentEmail?: string): Promise<Result>;
   /**
    * Pays with Razorpay (UPI, cards…): the server makes the order for the exact amount, Razorpay's window
    * takes the payment, the server checks it and does what was paid for (books the lesson, adds credits…).
@@ -167,7 +168,7 @@ const ACTIONS: (keyof DomainActions)[] = [
   "loadStarterCatalog", "addListSubjects", "logConversationAccess", "contactLearner", "warnChatUser", "restrictChat", "setContactFlagStatus", "requestChatUnlock", "declineChatUnlock", "setStaffAccess", "saveContactSafety", "appealContactFlag", "decideAppeal", "updateUserDetails", "deleteAccount", "setTutorListing", "takeDownRequirement", "sendAnnouncement", "saveBlogPost", "deleteBlogPost", "saveFaq", "deleteFaq", "moveFaq", "saveTestimonial", "deleteTestimonial",
 ];
 /** Actions the scheduler or a public link run; the browser never calls them. */
-const SERVER_ONLY = new Set<keyof DomainActions>(["confirmParentalConsent", "runScheduledJobs", "recordContactFlag"]);
+const SERVER_ONLY = new Set<keyof DomainActions>(["confirmParentalConsent", "runScheduledJobs", "recordContactFlag", "expireVerification", "grantMonthlyCredits", "closeSuspendedAccount"]);
 
 async function post(url: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> | null }> {
   try {
@@ -469,8 +470,8 @@ export const useApp = create<AppState>()(
           const r = await auth("add-email-verify", { code });
           return r.ok ? ok(undefined) : r;
         },
-        resendParentalConsent: async () => {
-          const r = await auth("consent", {});
+        resendParentalConsent: async (parentEmail) => {
+          const r = await auth("consent", { parentEmail });
           return r.ok ? ok(undefined) : r;
         },
         async payOnline(kind, payload) {

@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { FileText, Info, Monitor, Paperclip, Pencil, ShieldCheck, Shuffle, Upload, UserRound, Users, X } from "lucide-react";
 import type { Child, Grade, Role } from "@/lib/types";
@@ -24,6 +23,7 @@ import { LIMITS, STEPS, formatToModes, type Attachment, type Format, type ReqFor
 import { uploadFile } from "@/lib/upload";
 import { LocationFields } from "@/components/domain/LocationFields";
 import { postalLabel, postalRequired } from "@/lib/postal";
+import { QuickAddChild } from "@/components/domain/QuickAddChild";
 
 /* ─── Step 1 · Learner & subject ───────────────────────────────────────────── */
 
@@ -43,17 +43,13 @@ export function StepLearner({ role, kids, firstName, titleAuto, setTitleAuto }: 
     <div className="space-y-7">
       {role === "parent" ? (
         kids.length === 0 ? (
-          <InlineAlert
-            tone="warning"
-            title="Add your child first"
-            action={
-              <Button asChild size="sm" variant="secondary">
-                <Link href="/dashboard/children">Add a child</Link>
-              </Button>
-            }
-          >
-            Requirements from parent accounts are posted for one of your children. Add a child profile, then come back — your progress here is saved.
-          </InlineAlert>
+          <QuickAddChild
+            onAdded={(kid) => {
+              setValue("childId", kid.id, { shouldDirty: true, shouldValidate: true });
+              setValue("grade", kid.grade, { shouldDirty: true, shouldValidate: !!errors.grade });
+              refreshTitle(subject, kid.grade);
+            }}
+          />
         ) : (
           <GroupField legend="Who is this for?" error={errors.childId?.message} hint="Your child's name is never shown to tutors.">
             <Controller

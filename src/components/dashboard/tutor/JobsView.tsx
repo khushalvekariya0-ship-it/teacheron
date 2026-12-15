@@ -107,7 +107,7 @@ export function JobsView() {
           match: scoreTutor(tutor, requirementCriteria(req)),
           saved: saved.has(req.id),
           applicationStatus: mineApp?.status,
-          applicants: apps.filter((a) => a.status !== "withdrawn").length,
+          applicants: (req.otherApplicants ?? 0) + apps.filter((a) => a.status !== "withdrawn").length,
         };
       });
   }, [requirements, applications, tutor, saved]);

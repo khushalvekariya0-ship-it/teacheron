@@ -1,0 +1,21 @@
+# Keeps lesson reminders, finished lessons, refunds and alerts on time: Vercel's free plan runs a cron only
+# once a day, so this asks the live site to run its jobs every 10 minutes. It needs no secret (the address
+# does nothing if the jobs ran in the last 5 minutes). GitHub can start a run a few minutes late, and turns
+# the schedule off after 60 days without a commit: switch it on again under Actions → Scheduler.
+name: Scheduler
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: scheduler
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run the site's jobs
+        run: curl --fail --silent --show-error --max-time 90 --retry 2 --retry-delay 10 "${SITE_URL}/api/cron/tick"
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://tutor-two-puce.vercel.app' }}

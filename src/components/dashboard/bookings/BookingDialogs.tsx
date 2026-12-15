@@ -4,7 +4,7 @@ import * as React from "react";
 import { CalendarClock, Info, Repeat } from "lucide-react";
 import type { Booking, BookingStatus, Tutor } from "@/lib/types";
 import type { Actor } from "@/lib/booking";
-import { cancellationRefund, lateToReschedule, policySummary } from "@/lib/booking";
+import { cancellationRefund, lateMoveStart, lateToReschedule, policySummary } from "@/lib/booking";
 import { useApp } from "@/lib/store";
 import { useNow, useViewerTimezone } from "@/lib/store/hooks";
 import { formatDateTime, percentOf } from "@/lib/format";
@@ -217,6 +217,7 @@ export function RescheduleDialog({
   // Inside the late window the person who booked asks the tutor instead (the lesson stays until accepted).
   const now = useNow();
   const asking = actor === "booker" && lateToReschedule(booking, now, policy);
+  const lateMove = actor === "booker" && !suggest && policy.lateCancellationRefundPercent < 100 && !!lateMoveStart(booking, now, policy);
   const autoConfirm = !asking && !suggest && (actor === "tutor" || booking.status === "confirmed");
 
   const close = (o: boolean) => {
@@ -287,6 +288,12 @@ export function RescheduleDialog({
                 ? "The new time is confirmed right away and the other person is notified."
                 : `${tutor.firstName} will need to accept the new time. Your current request is replaced.`}
           </p>
+          {lateMove && (
+            <p className="flex items-start gap-2 rounded-lg border border-line bg-canvas px-3 py-2.5 text-[13px] text-ink-2">
+              <Info className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden />
+              The free cancellation time for this lesson has passed. You can still move it, but if you cancel it afterwards you get {policy.lateCancellationRefundPercent}% back.
+            </p>
+          )}
           {error && (
             <p role="alert" className="rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-[13px] text-danger">
               {error}

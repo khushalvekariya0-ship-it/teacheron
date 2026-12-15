@@ -14,7 +14,7 @@ import { endAllSessions } from "./local-auth";
 import { env, liveVideoReady } from "./env";
 import { broadcastToRoom, closeRoom, mintToken, removeFromRoom, setPublishAllowed } from "./livekit";
 import { contactSafety } from "./safety-settings";
-import { PRIVATE_BUCKET, fileStamp, removeFile, signedDownload, storePrivateBytes } from "./media";
+import { PRIVATE_BUCKET, fileStamp, pathOfSignedDownload, removeFile, signedDownload, storePrivateBytes } from "./media";
 import { checkImageBytes, checkScreenFrame } from "./scan";
 import { qrKinds } from "@/lib/domain/qr";
 import { readTextWithAI } from "./ai-read";
@@ -187,6 +187,15 @@ export async function endClass(user: User, lesson: Lesson): Promise<{ disconnect
   await upsertSession(lesson.booking.id, { ended_at: { $ifNull: ["$ended_at", lit(nowIso())] }, ended_by: { $ifNull: ["$ended_by", lit(user.id)] } });
   await auditDirect(user.id, "classroom.end", "booking", lesson.booking.id);
   return { disconnected: await closeRoom(roomFor(lesson.booking.id)) };
+}
+
+/** "End class" pressed by mistake: the host opens the class again, while the lesson's time isn't over. */
+export async function reopenClass(user: User, lesson: Lesson): Promise<void> {
+  requireRole(user, lesson, true);
+  const w = classWindow(lesson.booking, null, Date.now());
+  if (!w.canJoin) throw new ClassError("This lesson's time is over, so its class can't be opened again.", 409);
+  await upsertSession(lesson.booking.id, { ended_at: null, ended_by: null });
+  await auditDirect(user.id, "classroom.reopen", "booking", lesson.booking.id);
 }
 
 /** Rooms of lessons whose window is over are closed (people can't keep a free room open after the lesson). */
@@ -665,7 +674,7 @@ async function pauseRepeatOffender(user: User, name: string, origin: string, lim
   await (await db()).updateOne("users", { _id: user.id, status: "active" }, { $set: { status: "suspended" } });
   await endAllSessions(user.id);
   await auditDirect(user.id, "user.suspend", "user", user.id, { reason: `Automatic: removed from ${lessons} lessons for sharing contact details` });
-  await alertModerators({ title: "Account paused for review", body: `${name} was removed from ${lessons} lessons for sharing contact details, so their account was paused. Reactivate it or keep it suspended in Admin → Users.`, href: `/admin/users?id=${user.id}` }, origin);
+  await alertModerators({ title: "Account paused for review", body: `${name} was removed from ${lessons} lessons for sharing contact details, so their account was paused. Reactivate it or keep it suspended in Admin → Users. Until then their open jobs are paused, and each upcoming lesson is cancelled and refunded a day before it starts.`, href: `/admin/users?id=${user.id}` }, origin);
   return true;
 }
 
@@ -1100,6 +1109,81 @@ export async function shareBoard(user: User, lesson: Lesson, input: { title: str
   return { id: row.id as string, title, createdAt: iso(row.created_at)! };
 }
 
+/**
+ * A page of the board kept on the lesson page without anyone asking (while the class runs and when the host
+ * leaves), so the work isn't lost. One copy per page: a newer one replaces it. The drawings were already checked
+ * as they were made, so a copy that can't be kept is left out quietly.
+ */
+export async function keepBoardPage(user: User, lesson: Lesson, input: { page: number; pages: number; image: string }): Promise<boolean> {
+  requireRole(user, lesson, true);
+  const img = decodeImage(input.image, 8 * 1024 * 1024);
+  if (!(await checkImageBytes(img.bytes)).ok) return false;
+  const path = `classroom/${lesson.booking.id}/board-${fileStamp()}.${img.ext}`;
+  await storePrivateBytes(path, img.bytes, img.type);
+  const d = await db();
+  const key = `auto-${lesson.booking.id}-${input.page}`;
+  const first = !(await d.count("class_boards", { booking_id: lesson.booking.id, auto_page: { $ne: null } }));
+  const before = await d.findOneAndUpdate(
+    "class_boards",
+    { _id: key },
+    {
+      $set: { title: input.page || input.pages > 1 ? `Whiteboard, page ${input.page + 1}` : "Whiteboard", image_path: path, shared_by: user.id, shared_by_name: user.firstName ?? "", created_at: nowIso() },
+      $setOnInsert: { id: globalThis.crypto.randomUUID(), booking_id: lesson.booking.id, auto_page: input.page, recipients: [] },
+    },
+    { upsert: true, returnBefore: true },
+  );
+  if (before?.image_path) await removeFile(PRIVATE_BUCKET, String(before.image_path)).catch((e) => console.error("[classroom] couldn't delete an older board picture", (e as Error)?.message));
+  else if (first && user.id !== lesson.booking.bookerId) {
+    await notifyDirect(lesson.booking.bookerId, { title: "The whiteboard from your lesson", body: "What was drawn in class is on the lesson page.", href: `/dashboard/bookings/${lesson.booking.id}` });
+  }
+  return true;
+}
+
+/** The most one saved board may take (JSON). */
+const MAX_BOARD_STATE = 3_400_000;
+
+/**
+ * The live board itself (its drawings, pages and paper), saved by the host's page every few seconds, so it comes
+ * back after a refresh or when the class is opened again. Pictures are kept as their stored path, never as a link
+ * (links expire): only ones the server signed for this lesson.
+ */
+export async function saveBoardState(user: User, lesson: Lesson, strokes: Record<string, unknown>[], meta: { page: number; pages: number; paper: string }): Promise<void> {
+  requireRole(user, lesson, true);
+  const clean: Record<string, unknown>[] = [];
+  for (const s of strokes) {
+    if (s.tool === "image") {
+      const path = typeof s.url === "string" ? pathOfSignedDownload(s.url) : null;
+      if (!path?.startsWith(`classroom/${lesson.booking.id}/`)) continue;
+      const { url: _url, ...rest } = s;
+      void _url;
+      clean.push({ ...rest, path });
+    } else if (s.tool !== "text" || (typeof s.text === "string" && !scanContact(s.text, "chat").found)) clean.push(s);
+  }
+  const json = JSON.stringify(clean);
+  if (json.length > MAX_BOARD_STATE) throw new ClassError("The board is too large to save.", 413);
+  await upsertSession(lesson.booking.id, { board: lit({ strokes: json, meta, at: nowIso() }) });
+}
+
+/** The saved board, with fresh links for its pictures, or null. */
+export async function loadBoardState(user: User, lesson: Lesson): Promise<{ strokes: Record<string, unknown>[]; meta: { page: number; pages: number; paper: string } } | null> {
+  requireRole(user, lesson, true);
+  const row = await (await db()).findOne("class_sessions", { _id: lesson.booking.id }, { projection: { board: 1 } });
+  const board = row?.board as { strokes: string; meta: { page: number; pages: number; paper: string } } | null | undefined;
+  if (!board) return null;
+  const strokes = JSON.parse(board.strokes) as Record<string, unknown>[];
+  const seconds = linkSeconds(lesson);
+  return {
+    meta: board.meta,
+    strokes: await Promise.all(
+      strokes.map(async (s) => {
+        if (s.tool !== "image") return s;
+        const { path, ...rest } = s;
+        return { ...rest, url: await signedDownload(String(path), seconds) };
+      }),
+    ),
+  };
+}
+
 export async function listBoards(user: User, lesson: Lesson) {
   requireRole(user, lesson);
   const rows = await (await db()).find("class_boards", { booking_id: lesson.booking.id }, { sort: { created_at: -1 }, limit: 100, projection: { id: 1, title: 1, image_path: 1, shared_by_name: 1, created_at: 1 } });
@@ -1110,8 +1194,8 @@ export async function deleteBoard(user: User, lesson: Lesson, id: string) {
   requireRole(user, lesson, true);
   if (!/^[0-9a-f-]{36}$/.test(id)) throw new ClassError("That board doesn't exist.", 404);
   const d = await db();
-  const board = await d.findOne("class_boards", { _id: id, booking_id: lesson.booking.id }, { projection: { image_path: 1 } });
-  if (!board || !(await d.deleteOne("class_boards", { _id: id, booking_id: lesson.booking.id }))) throw new ClassError("That board doesn't exist.", 404);
+  const board = await d.findOne("class_boards", { id, booking_id: lesson.booking.id }, { projection: { image_path: 1 } });
+  if (!board || !(await d.deleteOne("class_boards", { id, booking_id: lesson.booking.id }))) throw new ClassError("That board doesn't exist.", 404);
   await removeFile(PRIVATE_BUCKET, String(board.image_path)).catch((e) => console.error("[classroom] couldn't delete a board's picture", (e as Error)?.message));
 }
 

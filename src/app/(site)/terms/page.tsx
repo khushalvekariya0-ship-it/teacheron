@@ -102,6 +102,7 @@ const sections = (P: BookingPolicy): DocSection[] => [
           <li>Regular lessons may be cancelled free of charge up to {P.freeCancellationHours} hours before the start time. Later cancellations are refunded at {P.lateCancellationRefundPercent}%.</li>
           <li>Trial lessons may be cancelled free of charge up to {P.trialFreeCancellationHours} hours before the start time.</li>
           <li>Lessons may be rescheduled up to {P.rescheduleMinHours} hours before the start time, up to {P.maxReschedulesPerBooking} times per booking.</li>
+          <li>If a Client moves a lesson when its free cancellation time has already passed and later cancels it, it counts as a late cancellation. This does not apply to a new time the Tutor chose without being asked.</li>
           <li>If a Tutor cancels, or a Tutor no-show is confirmed, the Client is refunded in full. A no-show may be reported {P.noShowGraceMinutes} minutes after the start time.</li>
           <li>If a student does not attend, the lesson is {P.studentNoShowRefundPercent === 0 ? "not refunded" : `refunded at ${P.studentNoShowRefundPercent}%`}.</li>
           <li>Booking requests that require Tutor approval are authorized when requested and charged when the Tutor confirms.</li>

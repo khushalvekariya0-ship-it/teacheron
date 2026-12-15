@@ -72,6 +72,7 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 - [x] Local currencies; tutor plans and lead-credit packs that staff can edit; promo codes
 - [x] Tutor payouts sent by hand: what each tutor is owed, recording a payout, marking one failed
 - [x] Live classroom: video, screen share, whiteboard, PDF worksheets, guests, device check, recording to the person's device, captions, attendance (needs LiveKit)
+- [x] The class whiteboard is saved by itself, looks the same on every screen, and a class ended by mistake can be opened again
 - [x] Optional AI recap of a lesson (needs a Gemini key)
 - [x] Tutors' own Zoom / Google Meet links (off by default, behind a feature flag)
 - [x] Add a lesson to Google Calendar or download an `.ics` file

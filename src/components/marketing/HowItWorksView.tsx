@@ -38,7 +38,7 @@ function buildSteps(pricing: Pricing): Record<Audience, Step[]> {
       {
         title: "Compare and message",
         body: "Put up to three tutors side by side, then ask questions before you commit. Messaging is free and stays on the platform.",
-        points: ["Compare rates, experience, verification and availability", "Phone numbers and emails are masked in messages", "Parents see conversations about their children"],
+        points: ["Compare rates, experience, verification and availability", "Phone numbers and emails are masked in messages", "Parents write to tutors from their own account"],
         visual: <MessageVignette />,
       },
       {

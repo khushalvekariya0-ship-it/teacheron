@@ -123,7 +123,7 @@ export function CreditsView() {
             <ol className="space-y-4">
               {[
                 { icon: Send, title: `${CREDITS_PER_APPLICATION} credit per application`, body: "Credits are used only when you send an application. Messaging families who contact you is always free." },
-                { icon: Repeat, title: `${plan.monthlyLeadCredits} credits each month on ${plan.name}`, body: planPrice(pricing, plan.id, tutor.currency).amount ? "Monthly credits are added each time you pay for a month of your plan. Unused credits roll over." : "Upgrade to Professional or Premium for more monthly credits." },
+                { icon: Repeat, title: `${plan.monthlyLeadCredits} credits each month on ${plan.name}`, body: planPrice(pricing, plan.id, tutor.currency).amount ? "Monthly credits are added each time you pay for a month of your plan. Unused credits roll over." : "They are added every 30 days, and unused credits roll over. Paid plans include more." },
                 { icon: Tag, title: "Top up any time", body: "Buy a pack below when you need more. Larger packs cost less per credit." },
               ].map((s, i) => (
                 <li key={s.title} className="flex gap-3">

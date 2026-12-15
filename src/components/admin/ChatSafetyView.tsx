@@ -667,7 +667,7 @@ function PersonActions({ person }: { person: Person }) {
         open={dialog === "suspend"}
         onOpenChange={(o) => !o && setDialog(null)}
         title={`Suspend ${fullName(u)}?`}
-        description="They won't be able to sign in, book, message or apply to jobs until reactivated. Upcoming lessons are not cancelled automatically."
+        description="They won't be able to sign in, book, message or apply to jobs until reactivated. Their upcoming lessons are cancelled and refunded in full, the other side is told, and their open jobs are paused."
         placeholder="e.g. Repeatedly shared contact details after a warning and a pause"
         confirmLabel="Suspend account"
         tone="danger"

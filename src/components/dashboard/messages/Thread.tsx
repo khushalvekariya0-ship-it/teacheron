@@ -92,6 +92,8 @@ export function Thread({ view, now, tz, onBack }: { view: ConversationView; now:
   const yesterday = addDays(today, -1);
   const dayLabel = (d: string) => (d === today ? "Today" : d === yesterday ? "Yesterday" : fmtKey(d, { weekday: "long", month: "short", day: "numeric", ...(d.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}) }));
   const myLast = [...messages].reverse().find((m) => m.senderId === selfId);
+  // A parent's own account, or a student aged 13 to 17 with theirs (whose parent has no account here).
+  const familyIsParent = (view.isTutorView ? view.user?.role : me.role) === "parent";
   const blockedByMe = c.blockedBy === selfId;
   const tutorSlug = view.tutor?.slug;
   const context = [view.subjectLabel, view.childName && `for ${view.childName}`].filter(Boolean).join(" · ");
@@ -172,7 +174,11 @@ export function Thread({ view, now, tz, onBack }: { view: ConversationView; now:
       {c.involvesMinor && (
         <div role="note" className="flex items-start gap-2.5 border-b border-line bg-canvas px-4 py-2.5 text-[12.5px] leading-snug text-ink-2">
           <ShieldCheck className="mt-px size-4 shrink-0 text-ink" aria-hidden />
-          <p>This conversation involves a student under 18. It&apos;s visible to the parent account and may be reviewed by Trust &amp; Safety if reported.</p>
+          {familyIsParent ? (
+            <p>This conversation is about a student under 18 and is in the parent&apos;s account. Trust &amp; Safety may review it if it&apos;s reported.</p>
+          ) : (
+            <p>This student is under 18 and has a parent&apos;s approval to use TutorLink. Messages are between the student and the tutor: the parent isn&apos;t sent a copy. Keep everything on TutorLink; Trust &amp; Safety may review the conversation if it&apos;s reported.</p>
+          )}
         </div>
       )}
       {c.reported && (
@@ -267,7 +273,7 @@ export function Thread({ view, now, tz, onBack }: { view: ConversationView; now:
           <Ban className="size-4 shrink-0" aria-hidden />
           {blockedByMe ? (
             <>
-              <span>You blocked this conversation, so neither of you can send messages.</span>
+              <span>You blocked this person: no messages, new lessons or job applications between you.</span>
               <Button size="sm" variant="secondary" onClick={unblock}>Unblock</Button>
             </>
           ) : (
@@ -282,7 +288,7 @@ export function Thread({ view, now, tz, onBack }: { view: ConversationView; now:
         open={blockOpen}
         onOpenChange={setBlockOpen}
         title={`Block ${view.counterpart}?`}
-        description="Neither of you can send new messages here until you unblock. Existing messages stay visible, and lessons you've booked aren't affected."
+        description="Until you unblock, neither of you can send messages, and they can't book lessons with you or apply to your jobs. Existing messages stay visible. Lessons already booked stay as they are: cancel them on the lesson page if you don't want them."
         confirmLabel="Block"
         tone="danger"
         onConfirm={async () => {

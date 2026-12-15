@@ -43,6 +43,8 @@ const finishFromWebhook = async (orderId: string, paymentId: string, request: Re
   const origin = env.siteUrl || new URL(request.url).origin;
   const r = await finishCheckout(orderId, paymentId, { onNotified: (created) => after(() => emailNotifications(created, origin)) });
   console.info("[pay/webhook]", label, "finished an order:", r.ok ? "done" : r.error);
+  // Answered with an error, so the provider sends this event again.
+  if (!r.ok && r.code === "payment_unread") throw new Error("the payment couldn't be read");
 };
 
 const recordRefund = (rowId: string | undefined, refundId: string | undefined) =>

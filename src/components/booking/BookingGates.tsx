@@ -8,6 +8,7 @@ import { ROLE_LABEL } from "@/lib/data/users";
 import { homeFor } from "@/lib/permissions";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ParentApprovalActions } from "@/components/student/ParentApproval";
 
 function GateShell({ icon, title, children, actions }: { icon: React.ReactNode; title: string; children: React.ReactNode; actions: React.ReactNode }) {
   return (
@@ -86,9 +87,12 @@ export function ConsentGate({ me, onClose }: { me: User; onClose: () => void }) 
       icon={<Hourglass />}
       title="Waiting for a parent or guardian"
       actions={
-        <Button variant="secondary" size="lg" onClick={onClose}>
-          Close
-        </Button>
+        <div className="flex flex-col items-center gap-3">
+          <ParentApprovalActions />
+          <Button variant="secondary" size="lg" onClick={onClose}>
+            Close
+          </Button>
+        </div>
       }
     >
       Students under 18 need approval before booking. We&rsquo;ve asked {me.parentalConsent?.parentEmail ?? "your parent or guardian"} to approve your account. You can keep browsing tutors in the meantime.

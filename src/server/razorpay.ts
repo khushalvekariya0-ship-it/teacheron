@@ -99,6 +99,9 @@ export interface RazorpayPayment {
 
 export const fetchPayment = (paymentId: string) => call<RazorpayPayment>("GET", `/v1/payments/${encodeURIComponent(paymentId)}`);
 
+/** Every payment tried for an order (to find one whose confirmation never reached this server). */
+export const fetchOrderPayments = async (orderId: string) => (await call<{ items: RazorpayPayment[] }>("GET", `/v1/orders/${encodeURIComponent(orderId)}/payments`)).items ?? [];
+
 export const capturePayment = (paymentId: string, amount: number, currency: Currency) =>
   call<RazorpayPayment>("POST", `/v1/payments/${encodeURIComponent(paymentId)}/capture`, { amount, currency });
 

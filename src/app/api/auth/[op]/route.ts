@@ -662,8 +662,11 @@ export async function POST(request: Request, ctx: Ctx) {
       case "consent": {
         const session = await currentSession();
         if (!session) return fail("Please sign in to continue.", 401);
-        const r = await sendConsentRequest(session.user.id, siteOrigin(request));
-        return r.ok ? json({ ok: true }) : fail(r.error);
+        const parsed = z.object({ parentEmail: z.string().trim().max(254).pipe(z.email()).optional() }).safeParse(body ?? {});
+        if (!parsed.success) return fail("Enter a valid email address for your parent or guardian.");
+        const r = await sendConsentRequest(session.user.id, siteOrigin(request), parsed.data.parentEmail);
+        if (!r.ok) return fail(r.error);
+        return json({ ok: true, ...(parsed.data.parentEmail ? { state: await buildState(session.user.id) } : {}) });
       }
 
       default:

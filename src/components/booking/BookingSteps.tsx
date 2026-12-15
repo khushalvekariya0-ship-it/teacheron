@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
 import { Checkbox, RadioCards, Segmented } from "@/components/ui/Controls";
 import { InlineAlert } from "@/components/ui/States";
+import { QuickAddChild } from "@/components/domain/QuickAddChild";
 import { BookingCalendar } from "@/components/domain/BookingCalendar";
 import { PAY_METHOD_LABEL } from "@/lib/data/platform";
 import { useApp } from "@/lib/store";
@@ -93,6 +94,7 @@ export function DetailsStep({
   learners: Child[];
 }) {
   const [childTouched, setChildTouched] = React.useState(false);
+  const [addingChild, setAddingChild] = React.useState(false);
   const selectedChild = learners.find((c) => c.id === draft.childId);
   const trialLabel = tutor.trial.priceCents === 0 ? "Free" : formatMoney(tutor.trial.priceCents, tutor.currency);
 
@@ -184,17 +186,15 @@ export function DetailsStep({
 
       {me.role === "parent" ? (
         learners.length === 0 ? (
-          <InlineAlert
-            tone="warning"
-            title="Add your child first"
-            action={
-              <Button asChild size="sm" variant="secondary">
-                <Link href="/dashboard/children">Add a child</Link>
-              </Button>
-            }
-          >
-            Lessons booked from a parent account are for a child profile. It takes a minute and keeps their lessons and progress together.
-          </InlineAlert>
+          <QuickAddChild onAdded={(c) => set({ childId: c.id })} />
+        ) : addingChild ? (
+          <QuickAddChild
+            onAdded={(c) => {
+              set({ childId: c.id });
+              setAddingChild(false);
+            }}
+            onCancel={() => setAddingChild(false)}
+          />
         ) : (
           <Field
             label="Who is this lesson for?"
@@ -203,9 +203,9 @@ export function DetailsStep({
             hint={
               <>
                 Not listed?{" "}
-                <Link href="/dashboard/children" className="font-medium text-navy underline-offset-4 hover:underline">
+                <button type="button" onClick={() => setAddingChild(true)} className="font-medium text-navy underline-offset-4 hover:underline">
                   Add a child
-                </Link>
+                </button>
               </>
             }
           >

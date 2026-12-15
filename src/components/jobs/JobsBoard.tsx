@@ -104,7 +104,7 @@ export function JobsBoard() {
       .map((job) => ({
         job,
         ownerRole: roleById.get(job.ownerId),
-        applicants: counts.get(job.id) ?? 0,
+        applicants: (job.otherApplicants ?? 0) + (counts.get(job.id) ?? 0),
         distance: jobDistance(job, point),
         match: tutor ? scoreTutor(tutor, criteriaFromRequirement(job)).percent : null,
         applied: mine.get(job.id),

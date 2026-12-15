@@ -92,7 +92,7 @@ const SECTIONS: DocSection[] = [
         <ul>
           <li><strong>Speech:</strong> is normally turned into text on each person&rsquo;s own device. Where that is switched off or cannot run, the browser&rsquo;s own speech recognition may be used, and the browser maker (such as Google or Microsoft) may process the audio. If contact details are heard, only a masked excerpt is sent to us.</li>
           <li><strong>Whiteboard, shared screen and camera:</strong> pictures are read automatically from time to time to find text and QR codes. If we switch on an outside text-reading service (Google Gemini), these pictures may be sent to it for that purpose. We do not use them to recognize faces.</li>
-          <li><strong>What we keep:</strong> attendance, a masked note of contact details that were found, any warnings or restrictions and your requests for review, plus captions (with contact details masked) and whiteboard pictures saved to the lesson. If we switch on AI lesson recaps, the masked captions may be sent to Google Gemini to write a summary.</li>
+          <li><strong>What we keep:</strong> attendance, a masked note of contact details that were found, any warnings or restrictions and your requests for review, plus captions (with contact details masked) and the class&rsquo;s whiteboard, saved to the lesson. If we switch on AI lesson recaps, the masked captions may be sent to Google Gemini to write a summary.</li>
           <li><strong>Recordings:</strong> a participant with an account can record the lesson. The recording is saved on that person&rsquo;s own device, not on our servers, and everyone in the class sees who is recording. We log when a recording starts and stops.</li>
         </ul>
       </>

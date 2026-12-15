@@ -3,12 +3,12 @@ import { closeFinishedClassrooms, forgetOldSafetyRecords, liftExpiredRestriction
 import { checkCatalogCopy } from "./catalog-cache";
 import { placeJob, placeTutor } from "./geocode";
 import type { AppNotification } from "@/lib/types";
-import { ago, db, nowIso } from "./db";
+import { ago, db, fromNow, nowIso } from "./db";
 import { runAction } from "./engine";
 import { dueBookings } from "./plan";
 import { env } from "./env";
 import { emailNotifications } from "./notify-email";
-import { finishStuckOrders } from "./checkout";
+import { checkOpenOrders, finishStuckOrders } from "./checkout";
 import { retryHoldOps, retryPendingRefunds } from "./payment-ops";
 import { checkSearchAlerts } from "./search-alerts";
 import { refreshTutorStats } from "./tutor-stats";
@@ -17,8 +17,9 @@ import { removeUnattachedFiles } from "./file-cleanup";
 /*
  * Lifecycle jobs (expire unanswered booking requests, auto-complete finished lessons). They run every
  * 10 minutes from a timer inside the server process (src/instrumentation.ts, on a long-running Node server)
- * or from the cron endpoint (/api/cron, e.g. a Vercel Cron), and, as a fallback, at most once every
- * 5 minutes after a page load — whichever server instance claims the slot first runs them.
+ * or from the cron endpoint (/api/cron, e.g. a Vercel Cron), and at most once every 5 minutes after a page
+ * load or a call to /api/cron/tick (GitHub's schedule, every 10 minutes) — whichever server instance claims
+ * the slot first runs them.
  */
 
 /**
@@ -65,12 +66,53 @@ async function finishPayments(): Promise<number> {
   const onNotified = (created: AppNotification[]) => void emails.push(emailNotifications(created));
   const { tried, failedCaptures } = await retryHoldOps();
   for (const f of failedCaptures) await runAction("markPaymentFailed", [f.bookingId, f.reason], { userId: null }, onNotified);
-  const orders = await finishStuckOrders(onNotified);
+  const orders = (await finishStuckOrders(onNotified)) + (await checkOpenOrders(onNotified));
   await Promise.all(emails);
   return tried + orders;
 }
 
+/** The free plan's credits, once every 30 days (paid plans add theirs with each payment). Looked at once a day. */
+async function addMonthlyCredits(): Promise<number> {
+  const d = await db();
+  const key = "monthly_credits";
+  await d.updateOne("platform_settings", { _id: key }, { $setOnInsert: { key, value: { lastRunAt: "1970-01-01T00:00:00.000Z" }, updated_at: nowIso() } }, { upsert: true });
+  if (!(await d.updateOne("platform_settings", { _id: key, "value.lastRunAt": { $lt: ago(24 * 3600) } }, { $set: { value: { lastRunAt: nowIso() }, updated_at: nowIso() } }))) return 0;
+  const due = await d.aggregate<{ _id: string }>("lead_transactions", [
+    { $match: { reason: /monthly credits$/ } },
+    { $group: { _id: "$tutor_id", last: { $max: "$created_at" } } },
+    { $match: { last: { $lt: ago(30 * 24 * 3600) } } },
+  ]);
+  // The action looks again at the plan, the account and the last time.
+  for (const t of due) await runAction("grantMonthlyCredits", [t._id], { userId: null }).catch((e) => console.error("[scheduler] monthly credits", t._id, (e as Error).message));
+  return due.length;
+}
+
+/**
+ * Accounts that are suspended (also the ones the class protection paused on its own): their lessons starting
+ * within a day are cancelled and refunded, and their open jobs paused, so nobody waits for them. A suspension by
+ * staff does this for all their lessons at once (setUserStatus).
+ */
+async function closeSuspendedAccounts(): Promise<number> {
+  const d = await db();
+  const suspended = await d.find("users", { status: "suspended" }, { projection: { id: 1, tutor_id: 1 } });
+  if (!suspended.length) return 0;
+  const ids = suspended.map((u) => u.id as string);
+  const tutorIds = suspended.map((u) => u.tutor_id as string | null).filter((t): t is string => !!t);
+  const [lessons, jobs] = await Promise.all([
+    d.find("bookings", { status: { $in: ["pending", "confirmed"] }, start_utc: { $gt: nowIso(), $lte: fromNow(24 * 3600) }, $or: [{ booker_id: { $in: ids } }, { tutor_id: { $in: tutorIds } }] }, { projection: { booker_id: 1, tutor_id: 1 } }),
+    d.find("requirements", { status: "published", owner_id: { $in: ids } }, { projection: { owner_id: 1 } }),
+  ]);
+  const due = suspended.filter((u) => lessons.some((b) => b.booker_id === u.id || (!!u.tutor_id && b.tutor_id === u.tutor_id)) || jobs.some((r) => r.owner_id === u.id));
+  const emails: Promise<number>[] = [];
+  for (const u of due) {
+    await runAction("closeSuspendedAccount", [u.id], { userId: null }, (created) => void emails.push(emailNotifications(created))).catch((e) => console.error("[scheduler] suspended account", u.id, (e as Error).message));
+  }
+  await Promise.all(emails);
+  return due.length;
+}
+
 export async function runScheduler(): Promise<number> {
+  const closedAccounts = await closeSuspendedAccounts().catch((e) => (console.error("[scheduler] suspended accounts", e), 0));
   const lessons = await runLessonJobs();
   // Live classrooms of finished lessons are closed, so a room can't be kept open after the lesson.
   const closed = await closeFinishedClassrooms().catch((e) => (console.error("[scheduler] classrooms", e), 0));
@@ -94,15 +136,16 @@ export async function runScheduler(): Promise<number> {
   // records older than the retention period (Admin → Chat safety → Settings).
   const lifted = await liftExpiredRestrictions().catch((e) => (console.error("[scheduler] restrictions", e), 0));
   const forgotten = await forgetOldSafetyRecords().catch((e) => (console.error("[scheduler] retention", e), 0));
-  // Lessons completed and response time on tutor profiles (and the Top tutor badge).
-  const stats = await refreshTutorStats().catch((e) => (console.error("[scheduler] tutor stats", e), 0));
   // New tutors and jobs for people's saved searches (at once, daily or weekly, as each person chose).
   const alerts = await checkSearchAlerts().catch((e) => (console.error("[scheduler] search alerts", e), 0));
+  const credits = await addMonthlyCredits().catch((e) => (console.error("[scheduler] monthly credits", e), 0));
+  // Lessons completed and response time on tutor profiles (and the Top tutor badge). After everything people wait for: it reads a lot.
+  const stats = await refreshTutorStats().catch((e) => (console.error("[scheduler] tutor stats", e), 0));
   // Once a day: uploads that were never attached to a message, homework, job or profile.
   await removeUnattachedFiles().catch((e) => console.error("[scheduler] files", e));
   // The quick copy of the subject catalog, made again once a day.
   await db().then(checkCatalogCopy).catch((e) => console.error("[scheduler] catalog copy", e));
-  return lessons + closed + refunds + payments + lifted + forgotten + stats + alerts + expired;
+  return closedAccounts + lessons + closed + refunds + payments + lifted + forgotten + stats + alerts + expired + credits;
 }
 
 export async function maybeRunScheduler(): Promise<void> {

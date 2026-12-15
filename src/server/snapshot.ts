@@ -10,6 +10,7 @@ import { fileNameContact, maskMatches } from "@/lib/domain/contact";
 import { db, nowIso, type Q } from "./db";
 import { Loader } from "./load";
 import { env } from "./env";
+import { withoutExceptionNotes } from "./public";
 
 /*
  * What the browser receives: the public marketplace (listed tutors, published reviews and jobs, the
@@ -201,9 +202,34 @@ export async function buildState(userId: string | null, started?: Promise<Loader
   const named = (u: User) => staff || u.id === myId || !!u.tutorId || met.has(u.id);
   // Chat moderators also see warnings and pauses (Admin → Chat safety).
   d.users = d.users.map((u) => (u.id === myId || fullUsers ? u : moderator && u.chatModeration ? { ...stub(u), chatModeration: u.chatModeration } : named(u) ? stub(u) : stranger(u)));
+  // Another family's child, as a tutor sees them: the name, grade, goals and "Notes for tutors" once a lesson is
+  // booked for them, never the birth year. Without one (only a conversation, e.g. about a job the tutor applied
+  // to), just "a student" and the grade.
+  if (!staff) {
+    const taught = new Set(d.bookings.filter((b) => !!b.childId && !!me?.tutorId && b.tutorId === me.tutorId && !b.status.startsWith("cancelled")).map((b) => b.childId));
+    const booked = new Set(d.bookings.map((b) => b.childId));
+    d.children = d.children.map((c) => {
+      if (c.parentId === myId) return c;
+      if (taught.has(c.id)) return { ...c, birthYear: undefined };
+      return { id: c.id, parentId: c.parentId, firstName: booked.has(c.id) ? c.firstName : "Student", grade: c.grade, learningGoals: [], subjects: [] };
+    });
+    // Why a tutor blocked a date ("doctor's appointment") is their own note; others only need the hours.
+    d.registeredTutors = d.registeredTutors.map((t) => (t.id === me?.tutorId ? t : withoutExceptionNotes(t)));
+  }
   // Other people's job posts: which child it's for and the files' names and places stay with the family.
   if (!staff) {
     d.requirements = d.requirements.map((r) => (r.ownerId === myId ? r : { ...r, childId: undefined, attachments: r.attachments?.map((f, i) => ({ name: `File ${i + 1}`, sizeKb: f.sizeKb })) }));
+  }
+  // A tutor is only sent their own applications: how many others applied comes as a number.
+  const openJobs = d.requirements.filter((r) => r.status === "published").map((r) => r.id);
+  if (openJobs.length) {
+    const totals = await L.db.aggregate<{ _id: string; n: number }>("applications", [
+      { $match: { requirement_id: { $in: openJobs }, status: { $ne: "withdrawn" } } },
+      { $group: { _id: "$requirement_id", n: { $sum: 1 } } },
+    ]);
+    const total = new Map(totals.map((t) => [t._id, t.n]));
+    for (const a of d.applications) if (a.status !== "withdrawn" && total.has(a.requirementId)) total.set(a.requirementId, total.get(a.requirementId)! - 1);
+    d.requirements = d.requirements.map((r) => ((total.get(r.id) ?? 0) > 0 ? { ...r, otherApplicants: total.get(r.id) } : r));
   }
   if (!moderator) {
     d.contactFlags = [];

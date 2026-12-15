@@ -31,6 +31,10 @@ async function safe<T>(fallback: T, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The tutor's own notes on their blocked dates and special hours stay with them. */
+export const withoutExceptionNotes = (t: Tutor): Tutor =>
+  t.exceptions?.some((e) => e.note) ? { ...t, exceptions: t.exceptions.map((e) => ({ date: e.date, type: e.type, ...(e.windows ? { windows: e.windows } : {}) })) } : t;
+
 /** Tutors shown publicly, with rating and review count from published reviews. Throws when the database can't be read. */
 export async function readListedTutors(): Promise<Tutor[]> {
   const d = await db();
@@ -47,7 +51,7 @@ export async function readListedTutors(): Promise<Tutor[]> {
   return rows.map((row) => {
     const r = byTutor.get(row.id as string);
     return {
-      ...fromRowWith<Tutor>(spec("tutors").cols, row),
+      ...withoutExceptionNotes(fromRowWith<Tutor>(spec("tutors").cols, row)),
       rating: r?.n_reviews ? Math.round(Number(r.avg_rating) * 10) / 10 : null,
       reviewCount: Number(r?.n_reviews ?? 0),
     };

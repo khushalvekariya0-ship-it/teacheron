@@ -19,6 +19,7 @@ export const toMin = (hhmm: string): number => {
 export const toHHMM = (min: number): string => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
 export function timeLabel(hhmm: string): string {
+  if (hhmm === "24:00") return "midnight";
   const m = toMin(hhmm);
   const h = Math.floor(m / 60);
   const mm = m % 60;
@@ -27,13 +28,11 @@ export function timeLabel(hhmm: string): string {
   return `${h12}:${String(mm).padStart(2, "0")} ${suffix}`;
 }
 
-const FIRST = 5 * 60; // 5:00 AM
-const LAST = 23 * 60 + 30; // 11:30 PM
-/** 30-minute steps. */
-export const TIME_OPTIONS = Array.from({ length: (LAST - FIRST) / 30 + 1 }, (_, i) => {
-  const v = toHHMM(FIRST + i * 30);
-  return { value: v, label: timeLabel(v) };
-});
+const DAY_END = 24 * 60;
+/** 30-minute steps over the whole day: tutors also teach families in other time zones. */
+const steps = (from: number, to: number) => Array.from({ length: (to - from) / 30 + 1 }, (_, i) => toHHMM(from + i * 30));
+const START_OPTIONS = steps(0, DAY_END - 30).map((v) => ({ value: v, label: timeLabel(v) }));
+const END_OPTIONS = steps(30, DAY_END).map((v) => ({ value: v, label: v === "24:00" ? "Midnight" : timeLabel(v) }));
 
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 /** Monday-first display order. */
@@ -81,8 +80,13 @@ function nextRange(ranges: Range[]): Range | null {
   if (!ranges.length) return { start: "16:00", end: "19:00" };
   const lastEnd = Math.max(...ranges.map((r) => toMin(r.end)));
   const start = Math.ceil(lastEnd / 30) * 30 + 30;
-  if (start >= LAST) return null;
-  return { start: toHHMM(start), end: toHHMM(Math.min(LAST, start + 120)) };
+  // Nothing left in the evening: offer the hours before the first range.
+  if (start >= DAY_END) {
+    const first = Math.min(...ranges.map((r) => toMin(r.start)));
+    const end = Math.floor(first / 30) * 30 - 30;
+    return end >= 30 ? { start: toHHMM(Math.max(0, end - 120)), end: toHHMM(end) } : null;
+  }
+  return { start: toHHMM(start), end: toHHMM(Math.min(DAY_END, start + 120)) };
 }
 
 /* ─── Range list (shared by the weekly editor and custom date hours) ────────── */
@@ -118,7 +122,7 @@ export function RangeList({
                 aria-describedby={error ? errorId : undefined}
                 className="min-w-0 flex-1"
                 value={r.start}
-                options={TIME_OPTIONS}
+                options={START_OPTIONS}
                 onChange={(e) => onChange(ranges.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))}
               />
               <span className="text-sm text-muted" aria-hidden>
@@ -130,7 +134,7 @@ export function RangeList({
                 aria-describedby={error ? errorId : undefined}
                 className="min-w-0 flex-1"
                 value={r.end}
-                options={TIME_OPTIONS}
+                options={END_OPTIONS}
                 onChange={(e) => onChange(ranges.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))}
               />
               <button

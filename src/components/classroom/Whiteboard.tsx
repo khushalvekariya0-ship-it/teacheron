@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Circle, Download, Eraser, Hand, Highlighter, Minus, Pencil, Plus, Redo2, Square, Trash2, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { practiceKey } from "@/lib/board-carry";
 import { useTheme } from "@/lib/theme";
 import { ConfirmDialog, Tooltip } from "@/components/ui/Overlay";
 
@@ -65,7 +66,7 @@ const MAX_ZOOM = 5;
 const GRID = 28;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
-const storageKey = (roomId: string) => `tutorlink-board:${roomId}`;
+const storageKey = practiceKey;
 
 function loadStrokes(roomId: string): Stroke[] {
   try {

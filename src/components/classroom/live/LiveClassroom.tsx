@@ -306,7 +306,7 @@ function Joiner({ bookingId, title, ticket: given, chat, onRefresh, onLeave, onR
             setEnded({ title: "Couldn't connect to the class", message: "We couldn't reach the video server. Check your internet connection and try again.", rejoin: true });
             return;
           }
-          if (reason === DisconnectReason.ROOM_DELETED) setEnded({ title: "The class has ended", message: "The tutor ended the class for everyone. Notes and shared boards are on the lesson page.", rejoin: false });
+          if (reason === DisconnectReason.ROOM_DELETED) setEnded({ title: "The class has ended", message: "The tutor ended the class for everyone. Notes and the whiteboard are on the lesson page. If they open the class again, you can rejoin.", rejoin: !ticket.identity.startsWith("guest-") });
           else if (reason === DisconnectReason.PARTICIPANT_REMOVED) setEnded({ title: "You were removed", message: ticket.identity.startsWith("guest-") ? "The tutor ended your visit, or left the class. Guests can only stay while the tutor is there." : "The tutor removed you from the class.", rejoin: false });
           else if (reason === DisconnectReason.DUPLICATE_IDENTITY) setEnded({ title: "Opened somewhere else", message: "You joined this class from another tab or device, so this one was closed.", rejoin: true });
           else setEnded({ title: "You left the class", message: "The connection closed. You can rejoin while the lesson is on.", rejoin: true });
@@ -1317,9 +1317,14 @@ function MeetingRoom({
 
   /* ── leaving ── */
 
+  /** Set by the whiteboard: saves it, and keeps its pages on the lesson page. */
+  const keepBoardRef = React.useRef<(() => Promise<void>) | null>(null);
+
   const leave = async (endForEveryone: boolean) => {
     setLeaving(true);
     leavingRef.current = true;
+    // The whiteboard goes to the lesson page (a slow connection isn't waited for more than 15 seconds).
+    const board = isHost ? Promise.race([keepBoardRef.current?.() ?? null, new Promise((r) => window.setTimeout(r, 15_000))]).catch(() => {}) : null;
     if (recordingRef.current) await stopRecording();
     if (isHost && endForEveryone) {
       try {
@@ -1334,6 +1339,7 @@ function MeetingRoom({
     captionsOnRef.current = false;
     stopRecognition();
     void attend();
+    await board;
     await room.disconnect();
     onLeave();
   };
@@ -1500,7 +1506,7 @@ function MeetingRoom({
             </div>
           </div>
           <div className="min-h-0 flex-1">
-            <MeetingWhiteboard isHost={isHost} bookingId={bookingId} title={title} participants={others} onCanDrawChange={setBoardCanDraw} onCaught={(res) => caught("board", res)} checkDrawings={safety.images && safety.whiteboard} />
+            <MeetingWhiteboard isHost={isHost} bookingId={bookingId} title={title} participants={others} onCanDrawChange={setBoardCanDraw} onCaught={(res) => caught("board", res)} checkDrawings={safety.images && safety.whiteboard} keepRef={keepBoardRef} />
           </div>
         </div>
 

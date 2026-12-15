@@ -19,8 +19,10 @@ const beforeStart: Rule["guard"] = (b, now) => (now < startMs(b) ? null : "This 
 const afterStart: Rule["guard"] = (b, now) => (now >= startMs(b) ? null : "Available once the lesson has started.");
 const afterGrace: Rule["guard"] = (b, now, p) =>
   now >= startMs(b) + p.noShowGraceMinutes * 60_000 ? null : `No-shows can be reported ${p.noShowGraceMinutes} minutes after the start time.`;
-const withinDisputeWindow: Rule["guard"] = (b, now, p) =>
+const withinDisputeWindow = (b: Booking, now: number, p: BookingPolicy) =>
   now <= endMs(b) + p.disputeWindowDays * 86_400_000 ? null : `Disputes must be opened within ${p.disputeWindowDays} days of the lesson.`;
+/** A lesson that has ended can be reported at once, without waiting for it to be marked as completed. */
+const afterEnd: Rule["guard"] = (b, now, p) => (now >= endMs(b) ? withinDisputeWindow(b, now, p) : "You can report a problem once the lesson has ended.");
 // The tutor can move their own lesson until it starts (the student is told); the person who booked it, up to
 // the platform's notice (Admin → Settings → booking policy).
 const canReschedule: Rule["guard"] = (b, now, p, actor) => {
@@ -98,11 +100,13 @@ export const TRANSITIONS: Record<BookingStatus, Partial<Record<BookingStatus, Ru
     rescheduled: { actors: ["booker", "tutor"], guard: canReschedule },
     no_show_student: { actors: ["tutor", "admin"], guard: afterGrace },
     no_show_tutor: { actors: ["booker", "admin", "system"], guard: afterGrace },
+    disputed: { actors: ["booker", "tutor"], guard: afterEnd },
   },
   in_progress: {
     completed: { actors: ["tutor", "system", "admin"] },
     no_show_student: { actors: ["tutor", "admin"], guard: afterGrace },
     no_show_tutor: { actors: ["booker", "admin", "system"], guard: afterGrace },
+    disputed: { actors: ["booker", "tutor"], guard: afterEnd },
   },
   completed: { disputed: { actors: ["booker", "tutor"], guard: withinDisputeWindow } },
   no_show_student: { disputed: { actors: ["booker"], guard: withinDisputeWindow } },
@@ -129,6 +133,19 @@ export function availableTransitions(b: Booking, actor: Actor, now = Date.now(),
   return (Object.keys(TRANSITIONS[b.status]) as BookingStatus[]).filter((to) => canTransition(b, to, actor, now, policy).ok);
 }
 
+/** How long before the lesson it can be cancelled for free. */
+const freeHours = (b: Pick<Booking, "type">, p: BookingPolicy) => (b.type === "trial" ? p.trialFreeCancellationHours : p.freeCancellationHours);
+
+/**
+ * When the person who booked moves a paid lesson at a moment when cancelling it would be late: the start time
+ * that counts from (the first one, if it's moved again). Null when cancelling would still be free. Without this,
+ * moving a lesson to next week and cancelling it then would avoid the late-cancellation fee.
+ */
+export function lateMoveStart(b: Booking, now: number, p: BookingPolicy): string | null {
+  if (b.status !== "confirmed" || b.priceCents - b.discountCents <= 0) return null;
+  return b.history[0]?.lateMoveFromUtc ?? (now > startMs(b) - freeHours(b, p) * 3_600_000 ? b.startUtc : null);
+}
+
 /** Refund owed when a booking is cancelled, per policy. Returns integer cents. */
 export function cancellationRefund(b: Booking, by: "booker" | "tutor" | "admin", now = Date.now(), policy = DEFAULT_POLICY): { refundCents: number; rule: string } {
   const paid = b.priceCents - b.discountCents;
@@ -137,7 +154,13 @@ export function cancellationRefund(b: Booking, by: "booker" | "tutor" | "admin",
   // A request the tutor hasn't accepted yet (weekly lessons are paid when booked) is never a late cancellation.
   if (b.status === "pending") return { refundCents: paid, rule: "Cancelled before the tutor accepted — full refund." };
   const hoursLeft = (startMs(b) - now) / 3_600_000;
-  const freeWindow = b.type === "trial" ? policy.trialFreeCancellationHours : policy.freeCancellationHours;
+  const freeWindow = freeHours(b, policy);
+  if (b.history[0]?.lateMoveFromUtc) {
+    return {
+      refundCents: percentOf(paid, policy.lateCancellationRefundPercent),
+      rule: `Moved less than ${freeWindow} hours before its earlier time, then cancelled — ${policy.lateCancellationRefundPercent}% refund, as for a late cancellation.`,
+    };
+  }
   if (hoursLeft >= freeWindow) return { refundCents: paid, rule: `Cancelled ${freeWindow}+ hours before the lesson — full refund.` };
   return {
     refundCents: percentOf(paid, policy.lateCancellationRefundPercent),
@@ -150,6 +173,7 @@ export function policySummary(type: Booking["type"], policy = DEFAULT_POLICY): s
   return [
     `Free cancellation up to ${free} hours before the lesson.`,
     `Later cancellations are refunded at ${policy.lateCancellationRefundPercent}%.`,
+    `If you move a lesson less than ${free} hours before it starts and cancel it afterwards, the ${policy.lateCancellationRefundPercent}% refund applies too.`,
     `Reschedule up to ${policy.rescheduleMinHours} hours before, up to ${policy.maxReschedulesPerBooking} times.`,
     policy.tutorNoShowRefundPercent >= 100
       ? `If your tutor doesn't show, you're refunded in full.`
