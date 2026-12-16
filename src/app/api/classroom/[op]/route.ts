@@ -10,6 +10,7 @@ import {
 import { backendStatus } from "@/server/env";
 import { clientIp, json, rateLimit, readJson, sameOrigin, serverError, tooMany } from "@/server/http";
 import { storageReady } from "@/server/media";
+import { warmScreenReaders } from "@/server/ocr";
 import { currentSession } from "@/server/session";
 import { subjectName } from "@/lib/data/catalog";
 import type { User } from "@/lib/types";
@@ -31,8 +32,10 @@ import type { User } from "@/lib/types";
  *                                        sends their claim (`guest`) and gets the guest rules
  *   POST /api/classroom/heard            { id, speaker, kinds, excerpt? }  this device heard contact details in what
  *                                        someone else in the lesson said (on-device speech reader)
- *   POST /api/classroom/screen-frame     { id, image, record?, excerpt?, guest? }  a shared-screen frame, checked before
- *                                        others see it → { checked, found, kinds, boxes, maskable }
+ *   POST /api/classroom/screen-ready     { id, guest? }  about to share a screen: starts the text reader
+ *   POST /api/classroom/screen-frame     { id, image, record?, excerpt?, rest?, guest? }  a shared-screen frame, checked
+ *                                        before others see it (`rest`: only what changed, with what was read on the
+ *                                        rest before) → { checked, found, kinds, boxes, maskable, lines, codes }
  *   POST /api/classroom/attend           { id, guest? }  "still here" from a person's class page (once a minute):
  *                                        attendance on the lesson page (GET info → attendance)
  *   POST /api/classroom/recording        { id, on }  this person started / stopped recording on their own device
@@ -58,6 +61,15 @@ export const dynamic = "force-dynamic";
 
 const id = z.string().min(3).max(80);
 const dataUrl = z.string().max(12_000_000);
+
+/** A shared screen's parts that changed, and the texts read on the rest of it before (src/lib/screen/changes.ts). */
+const share = z.number().min(0).max(1);
+const screenTexts = z.array(z.object({ text: z.string().max(8000), box: z.tuple([share, share, share, share]), words: z.boolean().optional() }));
+const screenRest = z.object({
+  parts: z.array(z.object({ y: share, h: share.gt(0), top: share, height: share.gt(0), at: z.number().int().min(0).max(1000) })).min(1).max(6),
+  lines: screenTexts.max(1000),
+  codes: screenTexts.max(20),
+});
 
 async function signedIn(): Promise<User> {
   const session = await currentSession();
@@ -236,18 +248,28 @@ export async function POST(request: Request, ctx: RouteContext<"/api/classroom/[
         if (!v.success) return json({ ok: false, error: "That safety check wasn't valid." }, { status: 400 });
         return json({ ok: true, ...(await reportHeard(user, await lessonOf(v.data.id), v.data.speaker, v.data.kinds, v.data.excerpt ?? "", siteOrigin(request))) });
       }
+      case "screen-ready": {
+        // Someone is about to share their screen: the text reader starts now, not with their first picture.
+        const v = z.object({ id }).safeParse(body);
+        if (!v.success) return json({ ok: false, error: "Which lesson?" }, { status: 400 });
+        const { user, guest } = await checker(body, await lessonOf(v.data.id));
+        const stop = limited(`class-screen-ready:${user ? user.id : `guest:${guest.id}`}`, 30, 10);
+        if (stop) return stop;
+        await warmScreenReaders();
+        return json({ ok: true });
+      }
       case "screen-frame": {
         // One frame of the person's shared screen, checked before the others see it (the page sends out only
         // frames this says are clean, or with the contact details blacked out and checked again). A guest's too.
-        const v = z.object({ id, image: z.string().max(5_600_000), record: z.boolean().optional(), excerpt: z.string().max(80).optional() }).safeParse(body);
+        const v = z.object({ id, image: z.string().max(5_600_000), record: z.boolean().optional(), excerpt: z.string().max(80).optional(), rest: screenRest.optional() }).safeParse(body);
         if (!v.success) return json({ ok: false, error: "That frame wasn't valid." }, { status: 400 });
         const lesson = await lessonOf(v.data.id);
         const { user, guest } = await checker(body, lesson);
-        const stop = limited(`class-screen-frame:${user ? user.id : `guest:${guest.id}`}`, 1500, 10);
+        const stop = limited(`class-screen-frame:${user ? user.id : `guest:${guest.id}`}`, 3600, 10);
         if (stop) return stop;
         const handwriting = (v.data.excerpt ?? "").replace(/[^0-9?]/g, "").slice(0, 40);
-        if (guest) return json({ ok: true, ...(await guestScreenFrame(guest, lesson, v.data.image, !!v.data.record, handwriting)) });
-        return json({ ok: true, ...(await checkSharedScreenFrame(user, lesson, v.data.image, siteOrigin(request), !!v.data.record, handwriting)) });
+        if (guest) return json({ ok: true, ...(await guestScreenFrame(guest, lesson, v.data.image, !!v.data.record, handwriting, v.data.rest, request.signal)) });
+        return json({ ok: true, ...(await checkSharedScreenFrame(user, lesson, v.data.image, siteOrigin(request), !!v.data.record, handwriting, v.data.rest, request.signal)) });
       }
       case "camera-back": {
         // The person's own page when their camera's time off is over (the server checks the time).

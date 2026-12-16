@@ -1,10 +1,11 @@
 "use client";
 
 import { Track, type LocalTrackPublication, type Room } from "livekit-client";
-import { judge, numbersInPicture } from "@/lib/handwriting/digits";
 import type { ContactKind } from "@/lib/domain/contact";
+import { bandsToRead, changedRows, firstPiece, inkPerRow, keptTexts, type Band, type ScreenPart, type ScreenText } from "@/lib/screen/changes";
 import type { SafetyResult } from "./LessonSafety";
 import { guestPass } from "./guestPass";
+import { startPictureReader } from "./pictureReader";
 
 /*
  * Protected screen share: the screen is checked BEFORE anyone else sees it.
@@ -18,7 +19,9 @@ import { guestPass } from "./guestPass";
  *   5. Can't be blacked out (handwriting, or it's spread over the picture), the check failed or is too late →
  *      the others see a "paused" card instead ("paused"). An unchecked picture is never drawn.
  *
- * Others see the screen a second or so late, and only pictures that changed are checked again.
+ * The first picture is read whole. After that only the rows that changed are sent and read (src/lib/screen/changes.ts),
+ * so others see a typed line or an opened menu in well under a second; the rules still judge the whole screen's text.
+ * A page full of small text is read from the top in pieces, each shown once it's checked. What's shown is put together from checked rows only, never taken straight from the new picture.
  * Limits: a browser can't stop someone pointing a phone camera at their screen, and very small, unusual or
  * handwritten text can be missed by OCR.
  */
@@ -33,12 +36,18 @@ export const GUARD_TEXT = {
 };
 
 type Box = [number, number, number, number];
-type Answer = { found: boolean; checked?: boolean; kinds?: ContactKind[]; boxes?: Box[]; maskable?: boolean } & Partial<SafetyResult>;
+type Answer = { found: boolean; checked?: boolean; kinds?: ContactKind[]; boxes?: Box[]; maskable?: boolean; lines?: ScreenText[]; codes?: ScreenText[] } & Partial<SafetyResult>;
 
 /** Largest picture the others get; pictures are checked at CHECK_WIDTH (the server reads them at twice that). */
 const OUT_WIDTH = 1600;
 const CHECK_WIDTH = 1280;
-const CHECK_TIMEOUT_MS = 9000;
+const CHECK_TIMEOUT_MS = 15_000;
+/** At most this often a picture is checked (while something on the screen keeps moving). */
+const CHECK_EVERY_MS = 300;
+/** About as much text as is read at once (see firstPiece): a full page comes in pieces, from the top. */
+const PIECE_INK = 45_000;
+/** What the others see where a piece of the screen isn't checked yet. */
+const NOT_YET = "#d9d3c7";
 /** After this long showing the screen as it is, contact details shown again count as a new catch. */
 const NEW_CATCH_AFTER_MS = 20_000;
 
@@ -95,20 +104,31 @@ function drawCard(ctx: CanvasRenderingContext2D, w: number, h: number, kind: "ch
   ctx.fillText("Protected by TutorLink", w / 2, h / 2 + big * 1.4);
 }
 
-/** A small grey copy of a picture, to tell whether the next one changed at all. */
-function signature(src: CanvasImageSource): Uint8Array {
-  const c = canvas(240, 135);
-  const ctx = c.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(src, 0, 0, 240, 135);
-  const px = ctx.getImageData(0, 0, 240, 135).data;
-  const g = new Uint8Array(240 * 135);
-  for (let i = 0, p = 0; i < g.length; i++, p += 4) g[i] = (px[p] * 299 + px[p + 1] * 587 + px[p + 2] * 114) / 1000;
-  return g;
+/** A copy of a picture with these lines painted over in the colour beside them. */
+function without(px: ImageData, lines: ScreenText[]): ImageData {
+  const { width: w, height: h } = px;
+  const out = new ImageData(new Uint8ClampedArray(px.data), w, h);
+  const all = new Uint32Array(out.data.buffer);
+  for (const { box } of lines) {
+    const x0 = Math.max(0, Math.floor(box[0] * w) - 2), x1 = Math.min(w, Math.ceil((box[0] + box[2]) * w) + 2);
+    const y0 = Math.max(0, Math.floor(box[1] * h) - 2), y1 = Math.min(h, Math.ceil((box[1] + box[3]) * h) + 2);
+    const beside = all[y0 * w + x0];
+    for (let y = y0; y < y1; y++) all.fill(beside, y * w + x0, y * w + x1);
+  }
+  return out;
 }
-const unchanged = (a: Uint8Array, b: Uint8Array) => {
-  for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 6) return false;
-  return true;
-};
+
+const pixels = (c: HTMLCanvasElement) => c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height).data;
+
+/** What's known about the screen as it was last checked: the picture, its pixels, and the texts read on it. */
+interface Checked {
+  picture: HTMLCanvasElement;
+  px: Uint8ClampedArray;
+  lines: ScreenText[];
+  codes: ScreenText[];
+  /** Part of it is still to be read (those rows are left plain on the picture). */
+  unread: boolean;
+}
 
 export interface ScreenGuard {
   stop: () => Promise<void>;
@@ -130,8 +150,10 @@ export async function startScreenGuard(opts: {
   onBlocked: (until: string) => void;
 }): Promise<ScreenGuard> {
   const { room, bookingId } = opts;
+  // The server's text reader starts while the person is still choosing what to share.
+  void fetch("/api/classroom/screen-ready", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: bookingId, ...guestPass() }) }).catch(() => {});
   const raw = await navigator.mediaDevices.getDisplayMedia({
-    video: { frameRate: { ideal: 5, max: 10 }, width: { max: 1920 }, height: { max: 1080 }, cursor: "never" } as MediaTrackConstraints,
+    video: { frameRate: { ideal: 10, max: 15 }, width: { max: 1920 }, height: { max: 1080 }, cursor: "never" } as MediaTrackConstraints,
     audio: false,
   });
   const source = raw.getVideoTracks()[0];
@@ -150,11 +172,12 @@ export async function startScreenGuard(opts: {
   const octx = out.getContext("2d")!;
   drawCard(octx, W, H, "checking");
   let shown: HTMLCanvasElement | null = null;
-  const outTrack = out.captureStream(5).getVideoTracks()[0];
+  // (A picture goes out each time the canvas is drawn on.)
+  const outTrack = out.captureStream().getVideoTracks()[0];
   outTrack.contentHint = "detail";
   let pub: LocalTrackPublication | null = null;
   try {
-    pub = await room.localParticipant.publishTrack(outTrack, { source: Track.Source.ScreenShare, name: "screen", simulcast: false, videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 5 } });
+    pub = await room.localParticipant.publishTrack(outTrack, { source: Track.Source.ScreenShare, name: "screen", simulcast: false, videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 10 } });
   } catch (e) {
     source.stop();
     outTrack.stop();
@@ -163,6 +186,7 @@ export async function startScreenGuard(opts: {
   opts.onState("checking");
 
   const timers = backgroundSleep();
+  const reader = startPictureReader();
   let stopped = false;
   // The canvas stream only sends a picture when the canvas is drawn on: the current picture is drawn again
   // every second so someone joining late gets it too.
@@ -184,23 +208,60 @@ export async function startScreenGuard(opts: {
   const grab = (): HTMLCanvasElement | null => {
     if (!video.videoWidth || video.readyState < 2) return null;
     const c = canvas(W, H);
-    c.getContext("2d")!.drawImage(video, 0, 0, W, H);
+    c.getContext("2d", { willReadFrequently: true })!.drawImage(video, 0, 0, W, H);
     return c;
   };
 
-  /** The server reads printed text and QR codes; this browser reads handwritten numbers. */
-  const check = async (picture: HTMLCanvasElement, record: boolean): Promise<Answer | null> => {
-    const small = canvas(Math.min(CHECK_WIDTH, W), Math.round((Math.min(CHECK_WIDTH, W) / W) * H));
+  /** QR codes the server doesn't read even on the whole screen (reading them is switched off): not asked again. */
+  const notRead = new Set<string>();
+  /**
+   * The server reads printed text and QR codes; this browser reads handwritten numbers. With `bands`, only those
+   * rows are sent, together with what was read on the rest (`known`). `handwriting` is off for a picture that was
+   * read already and only had lines blacked out.
+   */
+  const check = async (picture: HTMLCanvasElement, record: boolean, bands: Band[] | null = null, known: { lines: ScreenText[]; codes: ScreenText[] } = { lines: [], codes: [] }, handwriting = true): Promise<Answer | null> => {
+    const k = Math.min(1, CHECK_WIDTH / W);
+    const small = canvas(Math.round(W * k), Math.round(H * k));
     const sctx = small.getContext("2d", { willReadFrequently: true })!;
+    sctx.imageSmoothingQuality = "high";
     sctx.drawImage(picture, 0, 0, small.width, small.height);
-    const stop = new AbortController();
-    const t = window.setTimeout(() => stop.abort(), CHECK_TIMEOUT_MS);
-    const server = (async (): Promise<Answer | null> => {
+    const px = sctx.getImageData(0, 0, small.width, small.height);
+
+    let sent = small;
+    let rest: { parts: ScreenPart[]; lines: ScreenText[]; codes: ScreenText[] } | undefined;
+    if (bands?.length) {
+      // The changed rows, one under the other with a little room between them.
+      const room = 24;
+      const rows = bands.map((b) => {
+        const top = Math.floor(b.top * k);
+        return { top, h: Math.min(small.height, Math.ceil(b.bottom * k)) - top };
+      });
+      sent = canvas(small.width, rows.reduce((n, b) => n + b.h + room, room));
+      const ctx = sent.getContext("2d")!;
+      const { kept, at } = keptTexts(known.lines, bands, H);
+      const parts: ScreenPart[] = [];
+      let y = 0;
+      rows.forEach((b, i) => {
+        // The room has the colour of the rows' own edge, so it doesn't look like a part of the page.
+        const p = (b.top * small.width) * 4;
+        ctx.fillStyle = `rgb(${px.data[p]}, ${px.data[p + 1]}, ${px.data[p + 2]})`;
+        ctx.fillRect(0, y, sent.width, sent.height - y);
+        y += room;
+        ctx.drawImage(small, 0, b.top, small.width, b.h, 0, y, small.width, b.h);
+        parts.push({ y: y / sent.height, h: b.h / sent.height, top: b.top / small.height, height: b.h / small.height, at: at[i] });
+        y += b.h;
+      });
+      rest = { parts, lines: kept, codes: keptTexts(known.codes, bands, H).kept };
+    }
+
+    const post = async (body: Record<string, unknown>): Promise<Answer | null> => {
+      const stop = new AbortController();
+      const t = window.setTimeout(() => stop.abort(), CHECK_TIMEOUT_MS);
       try {
         const res = await fetch("/api/classroom/screen-frame", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: bookingId, ...guestPass(), image: small.toDataURL("image/jpeg", 0.85), record }),
+          body: JSON.stringify({ id: bookingId, ...guestPass(), image: sent.toDataURL("image/jpeg", 0.85), ...(rest ? { rest } : {}), ...body }),
           signal: stop.signal,
         });
         if (!res.ok) return null;
@@ -211,28 +272,27 @@ export async function startScreenGuard(opts: {
       } finally {
         window.clearTimeout(t);
       }
-    })();
-    const handwritten = (async () => {
-      try {
-        const found = await numbersInPicture(sctx.getImageData(0, 0, small.width, small.height));
-        return found.find((n) => judge(n) === "phone")?.digits ?? null;
-      } catch {
-        return null;
-      }
-    })();
-    const [answer, phone] = await Promise.all([server, handwritten]);
+    };
+    const [answer, { phone: seen, code }] = await Promise.all([post({ record }), reader.read(px, handwriting)]);
+    let phone = seen;
     if (!answer) return null;
     if (answer.checked === false) return { found: false };
+    // A QR code that's complete only now (what covered part of it went away) isn't whole in the rows sent: then
+    // the whole screen is read.
+    if (code && !bands && !answer.codes?.some((c) => c.text === code.text)) notRead.add(code.text);
+    if (bands && code && !notRead.has(code.text) && !answer.codes?.some((c) => c.text === code.text) && !bands.some((b) => code.top >= b.top * k && code.bottom <= b.bottom * k)) {
+      const whole = await check(picture, record && !answer.found, null, undefined, handwriting);
+      return whole && answer.found ? { ...answer, ...whole, found: true, kinds: [...new Set([...(answer.kinds ?? []), ...(whole.kinds ?? [])])], strikes: whole.strikes ?? answer.strikes } : whole;
+    }
+    if (phone) {
+      // Large printed letters can look like handwritten digits ("Quadratic worksheet"): what the server read there
+      // as plain words is taken out, and the rest is read again.
+      const words = (answer.lines ?? []).filter((l) => l.words);
+      if (words.length) phone = (await reader.read(without(px, words), true)).phone;
+    }
     if (phone) {
       // A handwritten number has no place to black out: the share pauses. The server records it (once).
-      let recorded: Answer | null = null;
-      if (record && !answer.found) {
-        recorded = await fetch("/api/classroom/screen-frame", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: bookingId, ...guestPass(), image: small.toDataURL("image/jpeg", 0.85), record: true, excerpt: phone }),
-        }).then((r) => (r.ok ? (r.json() as Promise<Answer>) : null)).catch(() => null);
-      }
+      const recorded = record && !answer.found ? await post({ record: true, excerpt: phone }) : null;
       return { ...answer, ...(recorded ?? {}), found: true, kinds: [...new Set([...(answer.kinds ?? []), "phone" as const])], maskable: false };
     }
     return answer;
@@ -240,7 +300,7 @@ export async function startScreenGuard(opts: {
 
   const masked = (picture: HTMLCanvasElement, boxes: Box[]) => {
     const c = canvas(W, H);
-    const ctx = c.getContext("2d")!;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
     ctx.drawImage(picture, 0, 0);
     for (const [x, y, w, h] of boxes) {
       const bx = Math.floor(x * W), by = Math.floor(y * H), bw = Math.ceil(w * W), bh = Math.ceil(h * H);
@@ -259,33 +319,82 @@ export async function startScreenGuard(opts: {
   // (finish is defined below; the loop only calls it once it's running.)
   // eslint-disable-next-line prefer-const
   let finish: () => Promise<void>;
-  let lastSig: Uint8Array | null = null;
+  /** The screen as it was last checked (null: the next picture is read whole). */
+  let last: Checked | null = null;
+  /** What the others get for it, kept for when a check that failed in between is over. */
+  let view: { picture: HTMLCanvasElement | "paused"; state: GuardState; kinds?: ContactKind[] } | null = null;
+  let failed = false;
+  /** The blacked-out lines that were checked again and came back clean. */
+  let hiddenOk: string | null = null;
   let catchOpen = false;
   let plainSince = 0;
+
+  const put = (next: NonNullable<typeof view>) => {
+    view = next;
+    failed = false;
+    show(next.picture);
+    opts.onState(next.state, next.kinds);
+  };
+
+  /** The last checked picture with the rows in `bands` from the new one: every pixel on it has been checked. */
+  const withBands = (from: Checked | null, picture: HTMLCanvasElement, bands: Band[], later: Band[]) => {
+    const c = canvas(W, H);
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    if (from) ctx.drawImage(from.picture, 0, 0);
+    // Not read yet: left plain, so it differs from the screen and is read next.
+    ctx.fillStyle = NOT_YET;
+    for (const b of later) ctx.fillRect(0, b.top, W, b.bottom - b.top);
+    for (const b of bands) ctx.drawImage(picture, 0, b.top, W, b.bottom - b.top, 0, b.top, W, b.bottom - b.top);
+    return c;
+  };
+
   const loop = async () => {
     while (!stopped) {
-      const picture = grab();
-      if (!picture) {
+      const grabbed = grab();
+      if (!grabbed) {
         await timers.sleep(200);
         continue;
       }
-      const sig = signature(picture);
-      if (lastSig && unchanged(sig, lastSig)) {
-        await timers.sleep(250);
-        continue;
+      const before = last;
+      const px = pixels(grabbed);
+      let bands: Band[] | null = null;
+      let from = 0;
+      if (before) {
+        const rows = changedRows(before.px, px, W, H);
+        if (!rows.includes(1)) {
+          if (failed && view) put(view); // back to a screen that was checked already
+          await timers.sleep(150);
+          continue;
+        }
+        // (More texts than the server takes back: read whole.)
+        bands = before.lines.length > 900 ? null : bandsToRead(rows, [...before.lines, ...before.codes]);
+        // Another page altogether: read whole. (Not while the rest of a page is still being read: that goes on.)
+        if (bands && !before.unread && bands.reduce((n, b) => n + b.bottom - b.top, 0) > H * 0.7) bands = null;
+        if (bands) from = rows.indexOf(1);
       }
+      const startedAt = Date.now();
+      const pace = () => timers.sleep(Math.max(0, CHECK_EVERY_MS - (Date.now() - startedAt)));
+      const piece = firstPiece(bands ?? [{ top: 0, bottom: H }], inkPerRow(px, W, H), PIECE_INK, from);
+      // What was known about rows that are read now or later is forgotten; the rest is kept.
+      let known = before ?? undefined;
+      if (piece.later.length) {
+        bands = piece.now;
+        known = before ? { ...before, lines: keptTexts(before.lines, piece.later, H).kept, codes: keptTexts(before.codes, piece.later, H).kept } : undefined;
+      }
+      const picture = bands ? withBands(before, grabbed, bands, piece.later) : grabbed;
       if (catchOpen && plainSince && Date.now() - plainSince > NEW_CATCH_AFTER_MS) catchOpen = false;
-      const answer = await check(picture, !catchOpen);
+      const answer = await check(picture, !catchOpen, bands, known);
       if (stopped) break;
       if (!answer) {
         // Couldn't be checked (offline, slow server): nothing new goes out; try again shortly.
+        failed = true;
         show("unchecked");
         opts.onState("paused");
-        lastSig = null;
         await timers.sleep(1000);
         continue;
       }
-      lastSig = sig;
+      const now: Checked = { picture, px: pixels(picture), lines: answer.lines ?? [], codes: answer.codes ?? [], unread: piece.later.length > 0 };
+      last = now;
       if (answer.found && !catchOpen) {
         catchOpen = true;
         if (answer.strikes !== undefined) opts.onCaught({ found: true, kinds: answer.kinds, strikes: answer.strikes, removed: answer.removed, suspended: answer.suspended, level: answer.level, mutedUntil: answer.mutedUntil });
@@ -299,24 +408,35 @@ export async function startScreenGuard(opts: {
         break;
       }
       if (!answer.found && !answer.boxes?.length) {
-        show(picture);
+        hiddenOk = null;
         if (!plainSince) plainSince = Date.now();
-        opts.onState("live");
+        put({ picture, state: "live" });
+        await pace();
         continue;
       }
       plainSince = 0;
       if (answer.maskable !== false && answer.boxes?.length) {
         const hidden = masked(picture, answer.boxes);
-        const again = await check(hidden, false);
-        if (stopped) break;
-        if (again && !again.found) {
-          show(hidden);
-          opts.onState(answer.found ? "hidden" : "live", answer.kinds);
+        // The rows with blacked-out lines are read again, unless it's the same lines as before and nothing near them changed.
+        const covered = new Uint8Array(H);
+        for (const [, y, , h] of answer.boxes) covered.fill(1, Math.max(0, Math.floor(y * H)), Math.min(H, Math.ceil((y + h) * H)));
+        const key = JSON.stringify(answer.boxes);
+        const nearby = !bands || bands.some((b) => covered.subarray(b.top, b.bottom).includes(1));
+        let clean = key === hiddenOk && !nearby;
+        if (!clean) {
+          const again = await check(hidden, false, bandsToRead(covered, [...now.lines, ...now.codes]), now, false);
+          if (stopped) break;
+          clean = !!again && !again.found;
+        }
+        hiddenOk = clean ? key : null;
+        if (clean) {
+          put({ picture: hidden, state: answer.found ? "hidden" : "live", kinds: answer.kinds });
+          await pace();
           continue;
         }
       }
-      show("paused");
-      opts.onState("paused", answer.kinds);
+      put({ picture: "paused", state: "paused", kinds: answer.kinds });
+      await pace();
     }
   };
 
@@ -324,6 +444,7 @@ export async function startScreenGuard(opts: {
     if (stopped) return;
     stopped = true;
     timers.close();
+    reader.close();
     window.clearInterval(keepAlive);
     source.removeEventListener("ended", ended);
     source.stop();

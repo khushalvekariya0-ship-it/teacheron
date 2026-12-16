@@ -15,7 +15,7 @@ import { env, liveVideoReady } from "./env";
 import { broadcastToRoom, closeRoom, mintToken, removeFromRoom, setPublishAllowed } from "./livekit";
 import { contactSafety } from "./safety-settings";
 import { PRIVATE_BUCKET, fileStamp, pathOfSignedDownload, removeFile, signedDownload, storePrivateBytes } from "./media";
-import { checkImageBytes, checkScreenFrame } from "./scan";
+import { checkImageBytes, checkScreenFrame, type FrameRest } from "./scan";
 import { qrKinds } from "@/lib/domain/qr";
 import { readTextWithAI } from "./ai-read";
 import { emailReady, escapeHtml, sendEmail } from "./email";
@@ -874,11 +874,12 @@ export async function checkClassImage(user: User, lesson: Lesson, source: "board
  * Digits the sharer's own browser read in handwriting on the frame count too; they have no place to black
  * out, so the page pauses the share instead (`maskable` false). `record`: the first catch while sharing is
  * recorded like any other catch (warnings, the ladder); the frames after it aren't counted again.
- * Nothing read from the frame is stored.
+ * `rest`: the picture holds only the parts that changed, with what was read on the rest of the screen before. Nothing
+ * read from the frame is stored; it goes back to the person sharing, for their next change.
  */
-async function readScreenFrame(s: Awaited<ReturnType<typeof contactSafety>>, dataUrl: string, handwriting: string) {
+async function readScreenFrame(s: Awaited<ReturnType<typeof contactSafety>>, dataUrl: string, handwriting: string, rest?: FrameRest, signal?: AbortSignal) {
   const img = decodeImage(dataUrl, 4 * 1024 * 1024);
-  const frame = await checkScreenFrame(img.bytes, s.qr);
+  const frame = await checkScreenFrame(img.bytes, s.qr, rest, signal);
   const kinds = new Set<ContactKind>(frame.kinds);
   let maskable = frame.maskable;
   const digits = handwriting.replace(/\?/g, "");
@@ -890,7 +891,7 @@ async function readScreenFrame(s: Awaited<ReturnType<typeof contactSafety>>, dat
   return { kinds, frame, maskable };
 }
 
-export async function checkSharedScreenFrame(user: User, lesson: Lesson, dataUrl: string, origin: string, record: boolean, handwriting = "") {
+export async function checkSharedScreenFrame(user: User, lesson: Lesson, dataUrl: string, origin: string, record: boolean, handwriting = "", rest?: FrameRest, signal?: AbortSignal) {
   requireRole(user, lesson);
   if (!windowOf(lesson).canJoin) throw new ClassError("This class isn't open.", 403);
   const s = await contactSafety();
@@ -898,12 +899,13 @@ export async function checkSharedScreenFrame(user: User, lesson: Lesson, dataUrl
   // Sharing is blocked for now after repeated catches on this person's screen: the page stops the share.
   const blocked = await sharingBlockedUntil(user.id, lesson.booking.id, "screen");
   if (blocked) return { checked: true as const, found: false as const, blockedUntil: blocked };
-  const { kinds, frame, maskable } = await readScreenFrame(s, dataUrl, handwriting);
+  const { kinds, frame, maskable } = await readScreenFrame(s, dataUrl, handwriting, rest, signal);
+  const read = { lines: frame.lines, codes: frame.codes };
   // Nothing found, though a long number may still need hiding while it's typed (not a catch).
-  if (!kinds.size) return { checked: true as const, found: false as const, boxes: frame.boxes, maskable: true };
+  if (!kinds.size) return { checked: true as const, found: false as const, boxes: frame.boxes, maskable: true, ...read };
   const caught = record ? await caughtInClass(user, lesson, "screen", [...kinds], `[${LIVE_WHERE.screen}]`, origin, "ocr") : {};
   const blockedUntil = record ? await sharingBlockedUntil(user.id, lesson.booking.id, "screen") : null;
-  return { checked: true as const, found: true as const, kinds: [...kinds], boxes: frame.boxes, maskable, ...caught, ...(blockedUntil ? { blockedUntil } : {}) };
+  return { checked: true as const, found: true as const, kinds: [...kinds], boxes: frame.boxes, maskable, ...read, ...caught, ...(blockedUntil ? { blockedUntil } : {}) };
 }
 
 /* ─── Guests: what they say, draw, show on camera or share is checked too ─────
@@ -1024,13 +1026,14 @@ export async function guestClassImage(guest: ClassGuest, lesson: Lesson, source:
 }
 
 /** One frame of a guest's shared screen, checked before the others see it (as checkSharedScreenFrame). */
-export async function guestScreenFrame(guest: ClassGuest, lesson: Lesson, dataUrl: string, record: boolean, handwriting = "") {
+export async function guestScreenFrame(guest: ClassGuest, lesson: Lesson, dataUrl: string, record: boolean, handwriting = "", rest?: FrameRest, signal?: AbortSignal) {
   const s = await contactSafety();
   if (!s.images || !s.screenShare) return { checked: false as const, found: false as const };
-  const { kinds, frame, maskable } = await readScreenFrame(s, dataUrl, handwriting);
-  if (!kinds.size) return { checked: true as const, found: false as const, boxes: frame.boxes, maskable: true };
+  const { kinds, frame, maskable } = await readScreenFrame(s, dataUrl, handwriting, rest, signal);
+  const read = { lines: frame.lines, codes: frame.codes };
+  if (!kinds.size) return { checked: true as const, found: false as const, boxes: frame.boxes, maskable: true, ...read };
   const caught = record ? await guestCaught(guest, lesson, "screen", [...kinds]) : {};
-  return { checked: true as const, found: true as const, kinds: [...kinds], boxes: frame.boxes, maskable, ...caught };
+  return { checked: true as const, found: true as const, kinds: [...kinds], boxes: frame.boxes, maskable, ...read, ...caught };
 }
 
 /**
