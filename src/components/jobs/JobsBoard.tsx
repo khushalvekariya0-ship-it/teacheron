@@ -6,9 +6,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, BellPlus, Briefcase, Coins, Inbox, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import type { AlertFrequency, ApplicationStatus, Requirement, Role } from "@/lib/types";
 import { useApp } from "@/lib/store";
-import { useCreditBalance, useFlag, useHydrated, useNow, useSession, useTutor } from "@/lib/store/hooks";
+import { useCreditBalance, useDistanceUnit, useFlag, useHydrated, useNow, useSession, useTutor } from "@/lib/store/hooks";
 import { LEVELS, LEVEL_LABEL, subjectName } from "@/lib/data/catalog";
-import { locationLabel } from "@/lib/data/geo";
+import { formatDistance, locationLabel } from "@/lib/data/geo";
 import { scoreTutor } from "@/lib/matching";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
@@ -33,14 +33,14 @@ function activeCount(f: JobFilters): number {
   return [f.subject, f.level, f.mode, f.location, f.minBudget, f.posted].filter(Boolean).length;
 }
 
-function describeFilters(f: JobFilters): string {
+function describeFilters(f: JobFilters, unit: "mi" | "km"): string {
   const parts: string[] = [];
   if (f.subject) parts.push(`${subjectName(f.subject)} jobs`);
   else if (f.q) parts.push(`“${f.q}” jobs`);
   else parts.push("All jobs");
   if (f.level) parts.push(LEVEL_LABEL[f.level]);
   if (f.mode) parts.push(f.mode === "online" ? "Online" : "In person");
-  if (f.location) parts.push(`Within ${f.radius} mi of ${locationLabel(f.location)}`);
+  if (f.location) parts.push(`Within ${formatDistance(f.radius, unit)} of ${locationLabel(f.location)}`);
   if (f.minBudget) parts.push(`$${f.minBudget}+/hr`);
   return parts.join(" · ");
 }
@@ -68,6 +68,7 @@ export function JobsBoard() {
   const toggleSavedJob = useApp((s) => s.toggleSavedJob);
   const tutor = useTutor(me?.role === "tutor" ? me.tutorId : undefined);
   const now = useNow(60_000);
+  const unit = useDistanceUnit();
 
   const params = useSearchParams();
   const router = useRouter();
@@ -229,14 +230,14 @@ export function JobsBoard() {
                   title="No jobs match these filters"
                   description={
                     filters.location && filters.radius < 50
-                      ? `Try widening the distance beyond ${filters.radius} miles, removing the budget minimum, or clearing filters.`
+                      ? `Try widening the distance beyond ${formatDistance(filters.radius, unit)}, removing the budget minimum, or clearing filters.`
                       : "Try a different keyword, a broader grade level, or clear your filters to see every open job."
                   }
                   action={
                     <>
                       {filters.location && filters.radius < 50 && (
                         <Button variant="secondary" onClick={() => update({ radius: 50 })}>
-                          Widen to 50 mi
+                          Widen to {formatDistance(50, unit)}
                         </Button>
                       )}
                       <Button
@@ -413,6 +414,7 @@ function Toolbar({
 
 function FiltersPanel({ filters, update, idPrefix }: { filters: JobFilters; update: (patch: Record<string, string | number | undefined>) => void; idPrefix: string }) {
   const id = (s: string) => `${idPrefix}-${s}`;
+  const unit = useDistanceUnit();
 
   return (
     <div className="space-y-5">
@@ -450,7 +452,7 @@ function FiltersPanel({ filters, update, idPrefix }: { filters: JobFilters; upda
           value={String(filters.radius)}
           disabled={!filters.location}
           onChange={(e) => update({ radius: Number(e.target.value) === DEFAULT_RADIUS ? undefined : e.target.value })}
-          options={RADIUS_CHOICES.map((r) => ({ value: String(r), label: `Within ${r} miles` }))}
+          options={RADIUS_CHOICES.map((r) => ({ value: String(r), label: `Within ${formatDistance(r, unit)}` }))}
         />
       </Field>
       <Field label="Minimum budget" id={id("budget")} hint="Jobs whose budget reaches at least this hourly rate.">
@@ -470,11 +472,12 @@ function FiltersPanel({ filters, update, idPrefix }: { filters: JobFilters; upda
 }
 
 function ActiveChips({ filters, update }: { filters: JobFilters; update: (patch: Record<string, string | number | undefined>) => void }) {
+  const unit = useDistanceUnit();
   const chips: { key: string; label: string; clear: Record<string, undefined> }[] = [];
   if (filters.subject) chips.push({ key: "subject", label: subjectName(filters.subject), clear: { subject: undefined } });
   if (filters.level) chips.push({ key: "level", label: LEVEL_LABEL[filters.level], clear: { level: undefined } });
   if (filters.mode) chips.push({ key: "mode", label: filters.mode === "online" ? "Online" : "In person", clear: { mode: undefined } });
-  if (filters.location) chips.push({ key: "location", label: `≤ ${filters.radius} mi of ${locationLabel(filters.location)}`, clear: { location: undefined, radius: undefined } });
+  if (filters.location) chips.push({ key: "location", label: `≤ ${formatDistance(filters.radius, unit)} of ${locationLabel(filters.location)}`, clear: { location: undefined, radius: undefined } });
   if (filters.minBudget) chips.push({ key: "minBudget", label: `$${filters.minBudget}+/hr`, clear: { minBudget: undefined } });
   if (filters.posted) chips.push({ key: "posted", label: POSTED_OPTIONS.find((o) => o.value === filters.posted)!.label, clear: { posted: undefined } });
   return (
@@ -503,7 +506,7 @@ function ActiveChips({ filters, update }: { filters: JobFilters; update: (patch:
 function SaveSearchButton({ filters }: { filters: JobFilters }) {
   const saveSearch = useApp((s) => s.saveSearch);
   const router = useRouter();
-  const suggested = describeFilters(filters);
+  const suggested = describeFilters(filters, useDistanceUnit());
   const [label, setLabel] = React.useState(suggested);
   const [syncedSuggested, setSyncedSuggested] = React.useState(suggested);
   if (suggested !== syncedSuggested) {

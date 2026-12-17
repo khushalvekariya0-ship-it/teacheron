@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Panel } from "@/components/marketing/Section";
 import { setLiveCatalog, subjectName } from "@/lib/data/catalog";
-import { listedTutors, publicCatalog, tutorBySlug } from "@/server/public";
+import { listedTutors, publicCatalog, tutorBySlug, tutorExists } from "@/server/public";
 import { truncate } from "@/lib/utils";
 import { SITE } from "@/lib/site";
 import { TutorProfileView } from "@/components/tutor-profile/TutorProfileView";
@@ -31,6 +32,7 @@ export async function generateMetadata(props: PageProps<"/tutors/[slug]">): Prom
 export default async function TutorProfilePage(props: PageProps<"/tutors/[slug]">) {
   const { slug } = await props.params;
   const tutor = await tutorBySlug(slug);
+  if (!tutor && !(await tutorExists(slug))) notFound();
   setLiveCatalog(await publicCatalog());
   const jsonLd = tutor
     ? {

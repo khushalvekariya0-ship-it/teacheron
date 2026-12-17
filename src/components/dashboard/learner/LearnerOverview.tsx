@@ -365,7 +365,7 @@ function Overview({ me }: { me: User }) {
       )}
 
       <Stagger className="space-y-4 lg:space-y-5" stagger={0.07} amount={0.05}>
-        <div className="grid gap-4 lg:grid-cols-3 lg:gap-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
           <StaggerItem className="lg:col-span-2">
             <NextLessonCard booking={next} tutor={next ? tutorMap.get(next.tutorId) : undefined} childName={childName(next?.childId)} tz={tz} />
           </StaggerItem>
@@ -466,7 +466,7 @@ function Overview({ me }: { me: User }) {
           </StaggerItem>
         )}
 
-        <div className="grid gap-4 lg:grid-cols-3 lg:gap-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
           <div className="space-y-4 lg:col-span-2 lg:space-y-5">
             <StaggerItem>
               <Card>

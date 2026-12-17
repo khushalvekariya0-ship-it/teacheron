@@ -389,7 +389,7 @@ function Wizard({ me, next }: { me: User; next: string | null }) {
           </motion.div>
         </AnimatePresence>
 
-        <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xl sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <div data-fixed-bottom="phone" className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xl sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
           <div className="flex items-center justify-between gap-3">
             {step === 1 ? (
               <Button asChild variant="ghost">

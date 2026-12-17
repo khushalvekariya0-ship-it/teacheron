@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import type { Booking, Child, Tutor, User, WeeklyWindow } from "@/lib/types";
+import type { Booking, Child, Payment, Tutor, User, WeeklyWindow } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useSession, useTutors } from "@/lib/store/hooks";
 import { zonedParts, zonedToUtc } from "@/lib/time";
 import { FREE_PLAN_ID, activePlanId, findPlan, starterPlan, type Plan } from "@/lib/data/platform";
-import { DAY_MS, isEarned, netCents } from "@/lib/earnings";
+import { DAY_MS, isEarned, keptCents, netCents } from "@/lib/earnings";
 import { asCurrency, currencySymbol, sumByCurrency, type Currency } from "@/lib/money";
 import { toast } from "@/components/ui/Toast";
 
@@ -44,7 +44,7 @@ export function useMyPlan(tutorId: string | undefined): { plan: Plan; status: st
 /* ─── Money (integer minor units, in each booking's own currency) ───────────── */
 
 // Shared with Admin → Payments and the server's payout check (src/lib/earnings.ts).
-export { EARNED_STATUSES, grossCents, isCleared, isEarned, netCents } from "@/lib/earnings";
+export { EARNED_STATUSES, grossCents, isCleared, isEarned, keptCents, netCents } from "@/lib/earnings";
 
 export const sumCents = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
 
@@ -88,8 +88,8 @@ export function weekBuckets(now: number, tz: string, weeks: number): { start: nu
   return out;
 }
 
-/** Net earnings per week from earned lessons (by lesson date); only lessons in `currency` when given. */
-export function weeklyNet(bookings: Booking[], now: number, tz: string, weeks: number, currency?: Currency): { label: string; value: number }[] {
+/** Net earnings per week from earned lessons (by lesson date), less refunds; only lessons in `currency` when given. */
+export function weeklyNet(bookings: Booking[], payments: Payment[], now: number, tz: string, weeks: number, currency?: Currency): { label: string; value: number }[] {
   const buckets = weekBuckets(now, tz, weeks);
   const earned = bookings.filter((b) => isEarned(b) && (!currency || asCurrency(b.currency) === currency));
   return buckets.map((w) => ({
@@ -97,7 +97,7 @@ export function weeklyNet(bookings: Booking[], now: number, tz: string, weeks: n
     value: sumCents(earned.filter((b) => {
       const s = new Date(b.startUtc).getTime();
       return s >= w.start && s < w.end;
-    }).map(netCents)),
+    }).map((b) => keptCents(b, payments))),
   }));
 }
 

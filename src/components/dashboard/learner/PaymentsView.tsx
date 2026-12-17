@@ -189,7 +189,7 @@ function Inner() {
           </div>
         </StaggerItem>
 
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
           <StaggerItem>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-[15px] font-semibold tracking-tight text-ink">History</h2>

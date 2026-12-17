@@ -24,7 +24,7 @@ export function AreaNav({ areas, icons = true, label = "Subject areas" }: { area
   }, [areas]);
 
   return (
-    <nav aria-label={label} className="sticky top-16 z-30 glass border-b border-line">
+    <nav aria-label={label} className="sticky top-16 z-20 glass border-b border-line">
       <div className="container-page">
         {/* Phones swipe sideways; wider screens wrap onto a second line so every area is in view. */}
         <ul className="scrollbar-none -mx-1 flex gap-1 overflow-x-auto px-1 py-2.5 lg:flex-wrap lg:overflow-visible">

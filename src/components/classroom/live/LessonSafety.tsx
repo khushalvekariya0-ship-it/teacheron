@@ -192,10 +192,10 @@ export function useSafetyAlerts(
 export function SafetyAlert({ alert, onDismiss }: { alert: { text: string; mine: boolean } | null; onDismiss: () => void }) {
   if (!alert) return null;
   return (
-    <div className="absolute inset-x-0 top-14 z-[57] flex justify-center px-3" role="alert">
-      <div className={cn("flex max-w-2xl items-start gap-3 px-4 py-3 text-sm font-medium shadow-2xl", alert.mine ? "bg-danger text-white" : "bg-warning text-black")}>
+    <div role="alert">
+      <div className={cn("flex items-start gap-3 px-4 py-2.5 text-sm font-medium short:py-1 short:text-xs", alert.mine ? "bg-danger text-white" : "bg-warning text-black")}>
         <span className="flex-1">{alert.text}</span>
-        <button type="button" onClick={onDismiss} className="shrink-0 opacity-80 hover:opacity-100" aria-label="Dismiss the warning">
+        <button type="button" onClick={onDismiss} className="-m-2 shrink-0 p-2 opacity-80 hover:opacity-100" aria-label="Dismiss the warning">
           <X className="size-4" />
         </button>
       </div>
@@ -329,12 +329,16 @@ export function AudioPausedBar({ bookingId, until, guest = false }: { bookingId:
 /** Shown when the class opens: what isn't allowed and that it's checked. */
 export function SafetyBanner({ onReport, onDevice = false, guest = false }: { onReport?: () => void; onDevice?: boolean; guest?: boolean }) {
   const [open, setOpen] = React.useState(true);
+  // On a phone the first line is enough to start with: the whole notice takes a fifth of the screen.
+  const [more, setMore] = React.useState(false);
   if (!open) return null;
   return (
-    <div className="flex items-start gap-2.5 border-b border-line bg-sunken px-3 py-2 text-[12.5px] leading-snug text-ink-2 md:px-4" role="note" data-safety-banner="">
+    <div className="flex items-start gap-2.5 border-b border-line bg-sunken px-3 py-2 text-[12.5px] leading-snug text-ink-2 md:px-4 short:py-1" role="note" data-safety-banner="">
       <ShieldCheck className="mt-0.5 size-4 shrink-0 text-live" aria-hidden />
       <p className="flex-1">
-        <span className="font-semibold text-ink">Keep it on TutorLink.</span> Phone numbers, emails and social media aren&apos;t allowed in class. They&apos;re checked automatically in what you say{" "}
+        <span className="font-semibold text-ink">Keep it on TutorLink.</span> Phone numbers, emails and social media aren&apos;t allowed in class.{" "}
+        <span className={cn(!more && "phone:hidden")}>
+        They&apos;re checked automatically in what you say{" "}
         {onDevice
           ? "(while your microphone is on, on your own device: your voice never leaves it)"
           : "(on a computer while your microphone is on, by your browser's speech recognition, which sends the audio to Google in Chrome or Microsoft in Edge to turn it into text)"}
@@ -342,6 +346,12 @@ export function SafetyBanner({ onReport, onDevice = false, guest = false }: { on
         {guest
           ? "As a guest, the first time your microphone or camera turns off for the rest of the class, and the second time you're removed from it."
           : "Said out loud, your microphone turns off for a few minutes; repeated tries are reported to our team."}
+        </span>
+        {!more && (
+          <button type="button" onClick={() => setMore(true)} className="hidden font-semibold text-ink underline underline-offset-2 phone:inline">
+            How it&apos;s checked
+          </button>
+        )}
         {onReport && (
           <>
             {" "}
@@ -351,7 +361,7 @@ export function SafetyBanner({ onReport, onDevice = false, guest = false }: { on
           </>
         )}
       </p>
-      <button type="button" onClick={() => setOpen(false)} className="shrink-0 text-muted hover:text-ink" aria-label="Hide this notice">
+      <button type="button" onClick={() => setOpen(false)} className="-m-2 shrink-0 p-2 text-muted hover:text-ink" aria-label="Hide this notice">
         <X className="size-4" />
       </button>
     </div>

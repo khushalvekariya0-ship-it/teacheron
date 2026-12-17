@@ -350,7 +350,7 @@ function PagesTab({ scan }: { scan: SeoScan }) {
 
 function SiteFile({ label, file, expected }: { label: string; file: string | null; expected: string }) {
   return (
-    <p className="flex items-center gap-2">
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className="font-mono text-[12.5px] text-ink">{label}</span>
       {file ? (
         <>

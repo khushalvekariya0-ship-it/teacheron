@@ -6,10 +6,10 @@ import type { Grade, Level, TutorCategory } from "@/lib/types";
 import { useSubjectSearch } from "@/lib/store/subject-search";
 import { formatRate, RADIUS_OPTIONS, ratePresets, type TutorSearch } from "@/lib/search";
 import { getSubject, subjectName, GRADES, GRADE_LABEL, LANGUAGES, LEARNING_SUPPORT, LEVELS, TIMES_OF_DAY, TUTOR_CATEGORIES } from "@/lib/data/catalog";
-import { useCatalog, useViewerCurrency } from "@/lib/store/hooks";
+import { useCatalog, useDistanceUnit, useViewerCurrency } from "@/lib/store/hooks";
 import type { Currency } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { locationLabel } from "@/lib/data/geo";
+import { formatDistance, locationLabel } from "@/lib/data/geo";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Overlay";
 import { Checkbox, ChipGroup, Segmented } from "@/components/ui/Controls";
 import { Field, Select } from "@/components/ui/Input";
@@ -186,6 +186,7 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
   const set = (patch: Patch) => onChange(applyPatch(value, patch));
   const catalog = useCatalog();
   const currency = useViewerCurrency();
+  const unit = useDistanceUnit();
   const schedule = effectiveSchedule(value);
   // The main subject: chosen directly, or the one the chosen specialty belongs to.
   const area = value.area ?? (value.subject ? getSubject(value.subject)?.category : undefined);
@@ -277,7 +278,7 @@ export function FilterBar({ value, onChange }: { value: TutorSearch; onChange: (
                   disabled={!value.location}
                   onChange={(e) => set({ radius: e.target.value ? Number(e.target.value) : undefined })}
                   placeholder="Tutor's own service area"
-                  options={RADIUS_OPTIONS.map((r) => ({ value: String(r), label: `Within ${r} miles` }))}
+                  options={RADIUS_OPTIONS.map((r) => ({ value: String(r), label: `Within ${formatDistance(r, unit)}` }))}
                 />
               </Field>
             </div>

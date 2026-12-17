@@ -131,7 +131,7 @@ export default async function LocationPage({ params }: Props) {
                 </p>
               </Reveal>
               <Reveal delay={0.3} className="mt-8 flex flex-wrap gap-3">
-                <Button asChild size="lg">
+                <Button asChild size="lg" className="max-sm:h-auto max-sm:min-h-12 max-sm:whitespace-normal max-sm:py-2">
                   <Link href={inPersonHref}>
                     <MapPin /> In-person tutors in {metro.city}
                   </Link>

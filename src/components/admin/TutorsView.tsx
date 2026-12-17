@@ -6,6 +6,7 @@ import { BadgeCheck, CircleDashed, CircleX, Clock3, Eye, EyeOff, ExternalLink, S
 import type { Tutor, VerificationKind, VerificationStatus } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useCatalog, useNow, usePricing, useTutors, useViewerTimezone } from "@/lib/store/hooks";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { FREE_PLAN_ID, activePlanId, findPlan, type Pricing } from "@/lib/data/platform";
 import { MODE_LABEL, TUTOR_CATEGORY_LABEL, subjectName, LEVEL_LABEL } from "@/lib/data/catalog";
 import { formatDate, formatDuration, pluralize } from "@/lib/format";
@@ -335,7 +336,7 @@ function TutorDetail({ tutor }: { tutor: Tutor }) {
             { label: "Category", value: TUTOR_CATEGORY_LABEL[tutor.category] },
             { label: "Experience", value: pluralize(tutor.experienceYears, "year") },
             { label: "Location", value: `${tutor.city}, ${tutor.state} ${tutor.zip}` },
-            { label: "Modes", value: tutor.modes.map((m) => (m === "in_person" ? `In person (${tutor.serviceRadiusMiles} mi)` : MODE_LABEL[m])).join(" · ") },
+            { label: "Modes", value: tutor.modes.map((m) => (m === "in_person" ? `In person (${formatDistance(tutor.serviceRadiusMiles, distanceUnit(tutor.country))})` : MODE_LABEL[m])).join(" · ") },
             { label: "Rate", value: `${formatMoney(tutor.hourlyRateCents, tutor.currency)}/hr` },
             { label: "Trial", value: tutor.trial.enabled ? `${formatDuration(tutor.trial.durationMin)} · ${tutor.trial.priceCents ? formatMoney(tutor.trial.priceCents, tutor.currency) : "Free"}` : "Not offered" },
             { label: "Booking", value: tutor.rules.requiresApproval ? "Requires approval" : "Instant booking" },

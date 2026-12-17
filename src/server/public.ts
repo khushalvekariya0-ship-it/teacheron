@@ -31,9 +31,12 @@ async function safe<T>(fallback: T, run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The tutor's own notes on their blocked dates and special hours stay with them. */
-export const withoutExceptionNotes = (t: Tutor): Tutor =>
-  t.exceptions?.some((e) => e.note) ? { ...t, exceptions: t.exceptions.map((e) => ({ date: e.date, type: e.type, ...(e.windows ? { windows: e.windows } : {}) })) } : t;
+/** What stays with the tutor (and staff): their postal code, and their notes on blocked dates and special hours. */
+export const withoutPrivateDetails = (t: Tutor): Tutor => ({
+  ...t,
+  zip: "",
+  ...(t.exceptions?.some((e) => e.note) ? { exceptions: t.exceptions.map((e) => ({ date: e.date, type: e.type, ...(e.windows ? { windows: e.windows } : {}) })) } : {}),
+});
 
 /** Tutors shown publicly, with rating and review count from published reviews. Throws when the database can't be read. */
 export async function readListedTutors(): Promise<Tutor[]> {
@@ -51,7 +54,7 @@ export async function readListedTutors(): Promise<Tutor[]> {
   return rows.map((row) => {
     const r = byTutor.get(row.id as string);
     return {
-      ...withoutExceptionNotes(fromRowWith<Tutor>(spec("tutors").cols, row)),
+      ...withoutPrivateDetails(fromRowWith<Tutor>(spec("tutors").cols, row)),
       rating: r?.n_reviews ? Math.round(Number(r.avg_rating) * 10) / 10 : null,
       reviewCount: Number(r?.n_reviews ?? 0),
     };
@@ -70,6 +73,19 @@ export const sitePolicy = cache(() =>
 );
 
 export const tutorBySlug = cache(async (slug: string): Promise<Tutor | undefined> => (await listedTutors()).find((t) => t.slug === slug || t.id === slug));
+
+/*
+ * Whether a page's address points at something in the database, whatever its state. A page answers 404 only
+ * when it doesn't: hidden tutors and closed or draft jobs aren't public, but their own people and admins
+ * open them by the same links. When the database can't be read the answer is yes, so a short outage never
+ * turns real pages into 404s.
+ */
+export const tutorExists = (slug: string) =>
+  safe(true, async () => (await (await db()).findOne("tutors", { $or: [{ slug }, { id: slug }] }, { projection: { id: 1 } })) !== null);
+
+export const requirementExists = (id: string) => safe(true, async () => (await (await db()).findOne("requirements", { id }, { projection: { id: 1 } })) !== null);
+
+export const subjectExists = (slug: string) => safe(true, async () => (await (await db()).findOne("subjects", { slug }, { projection: { slug: 1 } })) !== null);
 
 export const publishedRequirements = cache(() =>
   safe<Requirement[]>([], async () => {

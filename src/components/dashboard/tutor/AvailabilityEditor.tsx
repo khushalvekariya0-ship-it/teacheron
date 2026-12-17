@@ -115,12 +115,12 @@ export function RangeList({
             transition={{ duration: 0.2, ease: EASE }}
             className="overflow-hidden"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 sm:gap-2">
               <Select
                 aria-label={`${labelPrefix} range ${i + 1} start`}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId : undefined}
-                className="min-w-0 flex-1"
+                className="min-w-0 flex-1 max-sm:[&_button]:gap-1 max-sm:[&_button]:px-2 max-sm:[&_button]:text-sm"
                 value={r.start}
                 options={START_OPTIONS}
                 onChange={(e) => onChange(ranges.map((x, j) => (j === i ? { ...x, start: e.target.value } : x)))}
@@ -132,7 +132,7 @@ export function RangeList({
                 aria-label={`${labelPrefix} range ${i + 1} end`}
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? errorId : undefined}
-                className="min-w-0 flex-1"
+                className="min-w-0 flex-1 max-sm:[&_button]:gap-1 max-sm:[&_button]:px-2 max-sm:[&_button]:text-sm"
                 value={r.end}
                 options={END_OPTIONS}
                 onChange={(e) => onChange(ranges.map((x, j) => (j === i ? { ...x, end: e.target.value } : x)))}

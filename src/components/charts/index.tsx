@@ -19,6 +19,9 @@ export interface Datum {
 
 const SERIES = "var(--color-navy)";
 
+/** The width one date label needs under a chart, in px. */
+const LABEL_ROOM = 48;
+
 function niceMax(v: number): number {
   if (v <= 0) return 1;
   const pow = 10 ** Math.floor(Math.log10(v));
@@ -135,9 +138,12 @@ export function ColumnChart({
                   style={{ transformOrigin: `0px ${pad.top + innerH}px`, transformBox: "view-box" }}
                   transition={{ scaleY: { duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: i * 0.03 }, opacity: { duration: 0.2 } }}
                 />
-                <text x={x + barW / 2} y={height - 8} textAnchor="middle" className="fill-muted text-[11px]">
-                  {d.label}
-                </text>
+                {/* On a narrow screen only some weeks are named, counted back from the latest, so names never run together. */}
+                {(data.length - 1 - i) % Math.ceil(LABEL_ROOM / Math.max(band, 1)) === 0 && (
+                  <text x={x + barW / 2} y={height - 8} textAnchor="middle" className="fill-muted text-[11px]">
+                    {d.label}
+                  </text>
+                )}
                 {/* hit target is the full band, bigger than the mark */}
                 <rect
                   x={pad.left + band * i}
@@ -190,7 +196,7 @@ export function AreaChart({
   const area = `${line} L${x(data.length - 1)},${pad.top + innerH} L${x(0)},${pad.top + innerH} Z`;
   const ticks = [0, max / 2, max];
   const last = data.length - 1;
-  const labelEvery = Math.ceil(data.length / 6);
+  const labelEvery = Math.max(Math.ceil(data.length / 6), Math.ceil((LABEL_ROOM * data.length) / Math.max(width, 1)));
 
   const onMove = (e: React.PointerEvent<SVGRectElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -221,7 +227,7 @@ export function AreaChart({
             </g>
           ))}
           {data.map((d, i) =>
-            i % labelEvery === 0 || i === last ? (
+            (last - i) % labelEvery === 0 ? (
               <text key={d.label} x={x(i)} y={height - 8} textAnchor={i === 0 ? "start" : i === last ? "end" : "middle"} className="fill-muted text-[11px]">
                 {d.label}
               </text>

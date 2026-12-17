@@ -11,6 +11,7 @@ import { Tooltip } from "@/components/ui/Overlay";
 import { motion } from "@/components/motion";
 import { MatchBar } from "@/components/concierge/MatchVisuals";
 import { cn } from "@/lib/utils";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { APPLICATION_STATUS_META, budgetRange, locationLabel, modesLabel, postedAgo, postedByLabel, scheduleSummary } from "./jobUtils";
 
 export interface JobCardProps {
@@ -84,7 +85,7 @@ export function JobCard({ job, ownerRole, applicants, now, applied, saved, onTog
         <li className="inline-flex items-center gap-1.5">
           <MapPin className="size-3.5 text-subtle" aria-hidden />
           {locationLabel(job)}
-          {distance != null && <span className="text-muted">· {distance < 1 ? "<1" : Math.round(distance)} mi</span>}
+          {distance != null && <span className="text-muted">· {formatDistance(distance, distanceUnit(job.country))}</span>}
         </li>
         <li className="inline-flex items-center gap-1.5">
           {inPersonOnly ? <Users className="size-3.5 text-subtle" aria-hidden /> : <Monitor className="size-3.5 text-subtle" aria-hidden />}

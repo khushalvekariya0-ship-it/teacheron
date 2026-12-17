@@ -141,7 +141,7 @@ export function EarningsCalculator({ pricing, defaultRateCents, currency: given 
             return (
               <li key={r.plan.id}>
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink">
                     {r.plan.name}
                     {isBest && <Badge tone="accent" size="sm">Best for these numbers</Badge>}
                   </p>

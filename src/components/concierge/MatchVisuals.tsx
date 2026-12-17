@@ -8,6 +8,7 @@ import { subjectName, LEVEL_LABEL, gradeToLevel } from "@/lib/data/catalog";
 import { formatMoney } from "@/lib/money";
 import type { MatchCriteria } from "@/lib/matching";
 import { cn } from "@/lib/utils";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 
 /* ─── Status vocabulary (icon shape + word, never color alone) ─────────────── */
 
@@ -125,7 +126,7 @@ function clauseFor(f: FactorResult, r: MatchResult, c: MatchCriteria): string | 
       return `charges ${formatMoney(t.hourlyRateCents, t.currency)}/hr, within your budget`;
     case "location":
       if (r.distanceMiles != null && c.modes?.includes("in_person") && t.modes.includes("in_person")) {
-        return `can meet in person (about ${Math.max(1, Math.round(r.distanceMiles))} mi away)`;
+        return `can meet in person (about ${formatDistance(Math.max(1, r.distanceMiles), distanceUnit(t.country))} away)`;
       }
       return "teaches online";
     case "experience":

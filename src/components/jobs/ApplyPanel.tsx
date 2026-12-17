@@ -250,7 +250,7 @@ export function ApplyPanel({ job, tutor, existing, now }: { job: Requirement; tu
 
         <p className="flex items-start gap-2 text-[12.5px] leading-relaxed text-muted">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-ink" aria-hidden />
-          Phone numbers, emails and social handles in your message are hidden automatically. Share contact details only through TutorLink messages.
+          Phone numbers, emails and social handles in your message are hidden automatically. Once the family replies, keep talking in TutorLink messages.
         </p>
 
         <Button type="submit" size="lg" className="w-full" loading={isSubmitting} disabled={outOfCredits}>

@@ -160,7 +160,7 @@ export function CalendarView() {
           </div>
           <h2 className="min-w-0 truncate text-[17px] font-semibold tracking-tight text-ink" aria-live="polite">
             {range.label}
-            <span className="ml-2 text-[13px] font-normal text-muted">{pluralize(countInRange, "lesson")}</span>
+            <span className="ml-2 text-[13px] font-normal text-muted max-sm:hidden">{pluralize(countInRange, "lesson")}</span>
           </h2>
         </div>
         <Segmented<View>

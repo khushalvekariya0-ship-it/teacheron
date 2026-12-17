@@ -277,17 +277,44 @@ function SubmitForm({ homework, onDone, onSubmitted }: { homework: Homework; onD
   });
   const { errors, isSubmitting } = form.formState;
   const fileName = useWatch({ control: form.control, name: "fileName" });
-  // A newly chosen file is uploaded on submit; an earlier upload keeps its stored copy.
-  const [picked, setPicked] = React.useState<File | null>(null);
+  // A newly chosen file is uploaded straight away (the server starts checking it), so submitting is quick; an
+  // earlier upload keeps its stored copy.
+  const picked = React.useRef<{ file: File; upload: ReturnType<typeof uploadFile> } | null>(null);
+  const [uploading, setUploading] = React.useState(false);
 
-  const onSubmit = form.handleSubmit(async (v) => {
+  const pick = async (file: File) => {
+    const mine = { file, upload: uploadFile("homework", file) };
+    picked.current = mine;
+    setFileError(null);
+    setUploading(true);
+    form.setValue("fileName", file.name, { shouldValidate: true });
+    const up = await mine.upload;
+    if (picked.current !== mine) return; // another file was chosen, or this one was removed
+    setUploading(false);
+    if (!up.ok) setFileError(up.error);
+  };
+  const unpick = () => {
+    picked.current = null;
+    setUploading(false);
+    setFileError(null);
+    form.setValue("fileName", undefined, { shouldValidate: true });
+  };
+
+  const submit = async (v: SubmitValues) => {
     let filePath = v.fileName && v.fileName === homework.submission?.fileName ? homework.submission?.filePath : undefined;
-    if (v.fileName && picked && picked.name === v.fileName) {
-      const up = await uploadFile("homework", picked);
+    const chosen = picked.current;
+    if (v.fileName && chosen) {
+      let up = await chosen.upload;
+      if (!up.ok) {
+        // It may only have been the connection: one more try.
+        chosen.upload = uploadFile("homework", chosen.file);
+        up = await chosen.upload;
+      }
       if (!up.ok) {
         setFileError(up.error);
         return;
       }
+      setFileError(null);
       filePath = up.file.path;
     }
     const res = await submitHomework(homework.id, v.body, v.fileName, filePath);
@@ -298,10 +325,10 @@ function SubmitForm({ homework, onDone, onSubmitted }: { homework: Homework; onD
     toast.success(homework.submission ? "Submission updated" : "Homework submitted", { description: "Your tutor has been notified." });
     onSubmitted();
     onDone();
-  });
+  };
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    <form onSubmit={(e) => void form.handleSubmit(submit)(e)} noValidate>
       <DialogBody className="space-y-5">
         <div className="rounded-lg border border-line bg-canvas px-4 py-3">
           <p className="text-[12px] font-medium text-muted">Instructions</p>
@@ -334,9 +361,7 @@ function SubmitForm({ homework, onDone, onSubmitted }: { homework: Homework; onD
                 setFileError("Files must be 10 MB or smaller.");
                 return;
               }
-              setFileError(null);
-              setPicked(f);
-              form.setValue("fileName", f.name, { shouldValidate: true });
+              void pick(f);
             }}
           />
           <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -344,7 +369,8 @@ function SubmitForm({ homework, onDone, onSubmitted }: { homework: Homework; onD
               <span className="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-surface py-1 pl-2.5 pr-1 text-[13px] text-ink-2">
                 <Paperclip className="size-3.5 shrink-0 text-subtle" aria-hidden />
                 <span className="truncate">{fileName}</span>
-                <button type="button" onClick={() => form.setValue("fileName", undefined, { shouldValidate: true })} className="grid size-6 place-items-center rounded text-muted hover:bg-sunken hover:text-ink" aria-label={`Remove ${fileName}`}>
+                {uploading && <span className="shrink-0 text-muted" role="status">Uploading…</span>}
+                <button type="button" onClick={unpick} className="grid size-6 place-items-center rounded text-muted hover:bg-sunken hover:text-ink" aria-label={`Remove ${fileName}`}>
                   <X className="size-3.5" />
                 </button>
               </span>
@@ -357,6 +383,8 @@ function SubmitForm({ homework, onDone, onSubmitted }: { homework: Homework; onD
             <p role="alert" className="mt-1.5 text-[13px] text-danger">
               {fileError}
             </p>
+          ) : isSubmitting && fileName ? (
+            <p role="status" className="mt-1.5 text-[12.5px] text-muted">Checking your file before your tutor gets it. This can take a few seconds.</p>
           ) : (
             <p className="mt-1.5 text-[12.5px] text-muted">PDF, image, Word (.docx) or text file up to 10 MB. Only you and your tutor can open it. Files with phone numbers, emails or social handles are refused.</p>
           )}

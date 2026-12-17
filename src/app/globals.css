@@ -3,6 +3,10 @@
 /* `dark:` utilities follow the theme toggle (the `.dark` class on <html>), not the OS setting. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* The live class: `short:` is a phone held sideways (hardly any height), `phone:` a phone either way round. */
+@custom-variant short (@media (height < 500px));
+@custom-variant phone (@media (width < 48rem), (height < 500px));
+
 
 /* ─── Design tokens ─────────────────────────────────────────────────────────────
    Clean and white, like the big tutoring marketplaces (the default since 2026-11-26): white pages, near-black
@@ -238,6 +242,18 @@
 
   input[type="number"]::-webkit-inner-spin-button,
   input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+  /* Beside text that wraps, an icon keeps its size instead of being squeezed to a dot. */
+  svg.lucide { flex-shrink: 0; }
+
+  /* Grids that only get their columns on larger screens: on a phone the single column stays as wide as
+     the screen, so one long line is cut short instead of pushing the page off its edge. */
+  [class*=":grid-cols-"] { grid-auto-columns: minmax(0, 1fr); }
+}
+
+/* iPhones zoom the whole page in when a field with smaller text is tapped, and leave it zoomed. */
+@media (pointer: coarse) and (width < 768px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select { font-size: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,7 +9,8 @@ import { imageFileToDataUrl } from "@/lib/image";
 import { GRADES, LEARNING_SUPPORT, TIMES_OF_DAY, TUTOR_CATEGORIES } from "@/lib/data/catalog";
 import { tzAbbrev } from "@/lib/format";
 import { currencySymbol, formatMoney, rateLimits, budgetLimits } from "@/lib/money";
-import { useViewerCurrency } from "@/lib/store/hooks";
+import { useDistanceUnit, useViewerCurrency } from "@/lib/store/hooks";
+import { formatDistance } from "@/lib/data/geo";
 import { DAY_ORDER } from "@/components/jobs/jobUtils";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -312,6 +313,7 @@ export function LearningFields({ form }: { form: UseFormReturn<LearningValues> }
 const MILES = [5, 10, 15, 25, 50];
 
 export function PreferencesFields({ form }: { form: UseFormReturn<PreferencesValues> }) {
+  const unit = useDistanceUnit();
   const { control, formState: { errors } } = form;
   const modes = useWatch({ control, name: "modes" });
   return (
@@ -339,7 +341,7 @@ export function PreferencesFields({ form }: { form: UseFormReturn<PreferencesVal
           control={control}
           render={({ field }) => (
             <Field label="How far can in-person lessons be?" className="max-w-xs">
-              <Select ref={field.ref} value={String(field.value)} onChange={(e) => field.onChange(Number(e.target.value))} options={MILES.map((m) => ({ value: String(m), label: `Within ${m} miles` }))} />
+              <Select ref={field.ref} value={String(field.value)} onChange={(e) => field.onChange(Number(e.target.value))} options={MILES.map((m) => ({ value: String(m), label: `Within ${formatDistance(m, unit)}` }))} />
             </Field>
           )}
         />

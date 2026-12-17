@@ -156,18 +156,18 @@ export function ConciergeFlow() {
   return (
     <div ref={topRef} className="scroll-mt-24">
       {/* Progress */}
-      <ol className="mx-auto mb-8 flex max-w-md items-center justify-center gap-2 sm:mb-10" aria-label="Progress">
+      <ol className="mx-auto mb-8 flex max-w-md items-center justify-center gap-1 sm:mb-10 sm:gap-2" aria-label="Progress">
         {steps.map((label, i) => {
           const state = i < stepIndex ? "done" : i === stepIndex ? "current" : "todo";
           return (
-            <li key={label} className="flex items-center gap-2" aria-current={state === "current" ? "step" : undefined}>
-              <span className={cn("relative inline-flex h-8 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold transition-colors", state === "current" ? "text-ink" : state === "done" ? "text-ink-2" : "text-subtle")}>
+            <li key={label} className="flex items-center gap-1 sm:gap-2" aria-current={state === "current" ? "step" : undefined}>
+              <span className={cn("relative inline-flex h-8 items-center gap-2 rounded-lg px-2 text-[13px] font-semibold transition-colors sm:px-3", state === "current" ? "text-ink" : state === "done" ? "text-ink-2" : "text-subtle")}>
                 {state === "current" && <motion.span layoutId="cg-step" className="absolute inset-0 rounded-lg bg-brand-soft" transition={{ type: "spring", bounce: 0.15, duration: 0.45 }} />}
                 <span className={cn("relative grid size-5 place-items-center rounded-md text-[11px] font-bold tabular-nums", state === "current" || state === "done" ? "bg-ink text-on-ink" : "border border-line-strong")}>{i + 1}</span>
                 <span className="relative">{label}</span>
                 <span className="sr-only">{state === "done" ? "(completed)" : state === "current" ? "(current step)" : ""}</span>
               </span>
-              {i < steps.length - 1 && <span className="h-px w-6 bg-line-strong sm:w-10" aria-hidden />}
+              {i < steps.length - 1 && <span className="h-px w-2 bg-line-strong sm:w-10" aria-hidden />}
             </li>
           );
         })}

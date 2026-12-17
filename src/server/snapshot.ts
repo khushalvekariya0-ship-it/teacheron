@@ -10,7 +10,7 @@ import { fileNameContact, maskMatches } from "@/lib/domain/contact";
 import { db, nowIso, type Q } from "./db";
 import { Loader } from "./load";
 import { env } from "./env";
-import { withoutExceptionNotes } from "./public";
+import { withoutPrivateDetails } from "./public";
 
 /*
  * What the browser receives: the public marketplace (listed tutors, published reviews and jobs, the
@@ -213,8 +213,8 @@ export async function buildState(userId: string | null, started?: Promise<Loader
       if (taught.has(c.id)) return { ...c, birthYear: undefined };
       return { id: c.id, parentId: c.parentId, firstName: booked.has(c.id) ? c.firstName : "Student", grade: c.grade, learningGoals: [], subjects: [] };
     });
-    // Why a tutor blocked a date ("doctor's appointment") is their own note; others only need the hours.
-    d.registeredTutors = d.registeredTutors.map((t) => (t.id === me?.tutorId ? t : withoutExceptionNotes(t)));
+    // A tutor's postal code and why they blocked a date ("doctor's appointment") are theirs; others need only the city and the hours.
+    d.registeredTutors = d.registeredTutors.map((t) => (t.id === me?.tutorId ? t : withoutPrivateDetails(t)));
   }
   // Other people's job posts: which child it's for and the files' names and places stay with the family.
   if (!staff) {

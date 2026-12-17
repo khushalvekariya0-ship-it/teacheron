@@ -125,6 +125,39 @@ const payoutTarget = (a: PayoutAccount) =>
   a.method === "upi" ? `the UPI ID ${a.upiId}` : a.method === "bank" ? `the bank account ending ${a.accountNumber?.slice(-4)}` : "the payment details you wrote";
 const PAY_ONLINE = "Pay online with UPI or a card to continue.";
 
+/** What people read (and get as an email subject) when a lesson's status changes. */
+const LESSON_NOTICE: Partial<Record<BookingStatus, string>> = {
+  pending: "A lesson request is waiting for your answer",
+  confirmed: "Your lesson is confirmed",
+  in_progress: "Your lesson has started",
+  completed: "Your lesson is marked as completed",
+  cancelled_by_student: "Your lesson was cancelled by the student",
+  cancelled_by_tutor: "Your lesson was cancelled by the tutor",
+  no_show_student: "The student was marked absent from a lesson",
+  no_show_tutor: "The tutor was marked absent from a lesson",
+};
+
+/** The same for a tutor's job application. */
+const APPLICATION_NOTICE: Partial<Record<ApplicationStatus, string>> = {
+  shortlisted: "You're on the shortlist for a job",
+  contacted: "A family wants to talk about your application",
+  trial_requested: "A family would like a trial lesson",
+  hired: "You're hired!",
+  rejected: "Your application wasn't chosen this time",
+};
+
+/** The same for a verification check; staff's note comes along when there is one. */
+function verificationNotice(kind: VerificationKind, result: string, note?: string): { title: string; body: string } {
+  const title = {
+    verified: `Your ${kind} check is approved`,
+    rejected: `Your ${kind} check wasn't approved`,
+    withdrawn: `Your ${kind} badge was removed`,
+    under_review: `We're reviewing your ${kind} documents`,
+  }[result] ?? `Your ${kind} check was updated`;
+  const next = { verified: "Families now see the badge on your profile.", under_review: "We'll let you know as soon as it's decided." }[result] ?? "You can send new documents from the Verification page.";
+  return { title, body: [note?.trim(), next].filter(Boolean).join(" ") };
+}
+
 export interface DomainActions {
   // account
   updateMe(patch: Partial<Pick<User, "firstName" | "lastName" | "phone" | "country" | "city" | "state" | "zip" | "timezone">>): Result;
@@ -870,11 +903,12 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     }
     if (actor === "admin" && !opts.system) audit("booking.transition", "booking", id, { from: b.status, to });
 
-    const label = STATUS_META[to].label.toLowerCase();
+    const title = LESSON_NOTICE[to] ?? `Lesson ${STATUS_META[to].label.toLowerCase()}`;
     const other = actor === "booker" ? tutorUserId(b.tutorId) : b.bookerId;
-    if (!opts.quiet) notify(other, { type: to.startsWith("cancelled") ? "booking_cancelled" : to === "confirmed" ? "booking_confirmed" : "reminder", title: `Lesson ${label}`, body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(other))}`, href: `/dashboard/bookings/${id}` });
-    if (actor === "admin" && !opts.quiet) notify(tutorUserId(b.tutorId), { type: to.startsWith("cancelled") ? "booking_cancelled" : "reminder", title: `Lesson ${label}`, body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(tutorUserId(b.tutorId)))}`, href: `/dashboard/bookings/${id}` });
-    if (to === "completed") notify(b.bookerId, { type: "review_request", title: `How was your lesson with ${tutor.firstName}?`, body: "Leave a review to help other families.", href: `/dashboard/bookings/${id}` });
+    // The family hears about a finished lesson once, in the notice that asks for a review.
+    if (!opts.quiet && !(to === "completed" && other === b.bookerId)) notify(other, { type: to.startsWith("cancelled") ? "booking_cancelled" : to === "confirmed" ? "booking_confirmed" : "reminder", title, body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(other))}`, href: `/dashboard/bookings/${id}` });
+    if (actor === "admin" && !opts.quiet) notify(tutorUserId(b.tutorId), { type: to.startsWith("cancelled") ? "booking_cancelled" : "reminder", title, body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(tutorUserId(b.tutorId)))}`, href: `/dashboard/bookings/${id}` });
+    if (to === "completed") notify(b.bookerId, { type: "review_request", title: `How was your lesson with ${tutor.firstName}?`, body: `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(b.bookerId))}. The lesson is marked as completed. Leave a review to help other families.`, href: `/dashboard/bookings/${id}` });
     return ok({ ...b, ...patch } as Booking);
   };
 
@@ -1180,7 +1214,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (status === "viewed" && app.status !== "applied") return ok(undefined);
       set((s) => ({ applications: s.applications.map((a) => (a.id === id ? { ...a, status, updatedAt: nowIso() } : a)) }));
       if (isOwner && status !== "viewed") {
-        notify(tutorUserId(app.tutorId), { type: "application_status", title: `Application ${status.replace("_", " ")}`, body: req?.title ?? "", href: "/dashboard/applications" });
+        notify(tutorUserId(app.tutorId), { type: "application_status", title: APPLICATION_NOTICE[status] ?? "Your application was updated", body: req?.title ?? "", href: "/dashboard/applications" });
       }
       return ok(undefined);
     },
@@ -2187,7 +2221,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
           const p = resolveLocation(String(d.zip)) ?? resolveLocation(`${d.city ?? ""}, ${d.state ?? ""}`);
           return p ? { lat: p.lat, lng: p.lng } : { lat: 39.83, lng: -98.58 };
         })(),
-        serviceRadiusMiles: Math.min(100, Math.max(0, Math.round(Number(d.serviceRadiusMiles ?? 10)) || 10)), timezone: r.data.timezone, modes: strs(d.modes) as TeachingMode[],
+        serviceRadiusMiles: Math.min(100, Math.max(0, Math.round(Number(d.serviceRadiusMiles ?? 10) * 100) / 100 || 10)), timezone: r.data.timezone, modes: strs(d.modes) as TeachingMode[],
         currency: tutorCurrency,
         hourlyRateCents,
         trial: { enabled: Boolean(d.trialEnabled ?? true), priceCents: Math.min(trialPriceMax(tutorCurrency), Math.max(0, Math.round(Number(d.trialPrice ?? 0) * 100) || 0)), durationMin: [15, 20, 25, 30, 45, 60].includes(Number(d.trialDuration)) ? Number(d.trialDuration) : 30 },
@@ -2200,8 +2234,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         rating: null, reviewCount: 0, lessonsCompleted: 0, responseTimeHours: null,
         availability: (Array.isArray(d.availability) ? (d.availability as unknown as WeeklyWindow[]) : []).filter((w) => w && [0, 1, 2, 3, 4, 5, 6].includes(w.day) && /^\d\d:\d\d$/.test(w.start) && /^\d\d:\d\d$/.test(w.end) && w.start < w.end),
         exceptions: [], featured: false, joinedAt: nowIso(), tone: 2,
-        // The server stores an uploaded photo in Storage first, so this is normally its public URL.
-        ...(typeof d.photoDataUrl === "string" && /^(data:image\/|https?:\/\/)/.test(String(d.photoDataUrl)) ? { photoUrl: String(d.photoDataUrl) } : {}),
+        // The server stores an uploaded photo first, so this is normally its address on this site (/media/tutors/…).
+        ...(typeof d.photoDataUrl === "string" && /^(data:image\/|https?:\/\/|\/media\/tutors\/)/.test(String(d.photoDataUrl)) ? { photoUrl: String(d.photoDataUrl) } : {}),
         ...(typeof d.introVideoUrl === "string" && parseIntroVideo(d.introVideoUrl) ? { introVideoUrl: String(d.introVideoUrl).trim() } : {}),
       };
       if (!tutor.modes.length || tutor.modes.some((m) => m !== "online" && m !== "in_person")) return fail("Choose online, in person, or both.");
@@ -2253,6 +2287,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const tx: LeadTransaction = { id: uid("lt"), tutorId: r.data.tutorId, delta: pack.credits, reason: `Purchased ${pack.credits} credits`, createdAt: nowIso() };
       set((s) => ({ leadTransactions: [tx, ...s.leadTransactions] }));
       addPayment({ userId: r.data.id, kind: "lead_credits", amountCents: price.amount, currency: price.currency, status: "succeeded", description: `${pack.credits} lead credits`, method: p.method, provider: p.provider, providerPaymentId: p.paymentId, providerOrderId: p.orderId });
+      notify(r.data.id, { type: "payment", title: `Receipt: ${pack.credits} lead credits`, body: `You paid ${formatMoney(price.amount, price.currency)} with ${p.method}. The credits are ready to use on job applications.`, href: "/dashboard/credits" });
       return ok(tx);
     },
     changePlan(plan) {
@@ -2274,6 +2309,8 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         const pay = paid.data!;
         addPayment({ userId: r.data.id, kind: "subscription", amountCents: price.amount, currency: price.currency, status: "succeeded", description: `${p.name} plan — one month`, method: pay.method, provider: pay.provider, providerPaymentId: pay.paymentId, providerOrderId: pay.orderId });
         set((s) => ({ leadTransactions: [{ id: uid("lt"), tutorId, delta: p.monthlyLeadCredits, reason: `${p.name} plan — monthly credits`, createdAt: nowIso() }, ...s.leadTransactions] }));
+        const until = formatDate(new Date(paidUntil + 30 * 86_400_000).toISOString(), r.data.timezone);
+        notify(r.data.id, { type: "payment", title: `Receipt: ${p.name} plan, one month`, body: `You paid ${formatMoney(price.amount, price.currency)} with ${pay.method}. Your plan runs until ${until} and includes ${p.monthlyLeadCredits} lead credits. It doesn't renew by itself.`, href: "/dashboard/subscription" });
       }
       return ok(undefined);
     },
@@ -2466,7 +2503,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
         ...(vr.kind === "education" ? { education: marked(t.education) } : vr.kind === "certification" ? { certifications: marked(t.certifications) } : {}),
       });
       audit(`verification.${decision === "verified" ? "approve" : withdraw ? "withdraw" : decision === "rejected" ? "reject" : "start_review"}`, "verification", id, { kind: vr.kind, tutor: vr.tutorId, ...(note ? { reason: note } : {}) });
-      notify(tutorUserId(vr.tutorId), { type: "verification", title: `${vr.kind[0].toUpperCase()}${vr.kind.slice(1)} verification ${withdraw ? "withdrawn" : decision.replace("_", " ")}`, body: note ?? "", href: "/dashboard/verification" });
+      notify(tutorUserId(vr.tutorId), { type: "verification", ...verificationNotice(vr.kind, withdraw ? "withdrawn" : decision, note), href: "/dashboard/verification" });
       return ok(undefined);
     },
     expireVerification(id) {

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import { ChipGroup, Progress } from "@/components/ui/Controls";
 import { EmptyState } from "@/components/ui/States";
 import { EASE } from "@/components/motion";
+import { fromMiles, toMiles } from "@/lib/data/geo";
 import { useApp } from "@/lib/store";
 import { useCatalog, useSession } from "@/lib/store/hooks";
 import { getSubject, subjectName } from "@/lib/data/catalog";
@@ -401,6 +402,21 @@ export function AnimatedNumber({ value, format = (n: number) => Math.round(n).to
 }
 
 /* ─── Grouped controls (chips, radio cards, switches) ───────────────────────── */
+
+/** How far a tutor travels, typed in miles or kilometres by their country; the form keeps miles. */
+export function RadiusInput({ value, onChange, unit, ...props }: { value: number; onChange: (miles: number) => void; unit: "mi" | "km" } & Omit<React.ComponentProps<typeof Input>, "value" | "onChange">) {
+  return (
+    <Input
+      {...props}
+      type="number"
+      inputMode="numeric"
+      min={1}
+      suffix={<span className="pr-1 text-sm">{unit === "km" ? "km" : "miles"}</span>}
+      value={Number.isFinite(value) ? fromMiles(value, unit) : ""}
+      onChange={(e) => onChange(e.target.value === "" ? Number.NaN : toMiles(Math.round(Number(e.target.value)), unit))}
+    />
+  );
+}
 
 /** Fieldset + legend for groups of controls, with hint and error wired for assistive tech. */
 export function GroupField({

@@ -370,7 +370,7 @@ function Wizard({ me, onPublished }: { me: User; onPublished: (tutor: Tutor, idS
       case 4:
         return <CredentialsStep {...common} defaults={data as CredentialsValues} onValid={advance} />;
       case 5:
-        return <ModesStep {...common} defaults={data as ModesValues} onValid={advance} />;
+        return <ModesStep {...common} defaults={data as ModesValues} country={data.country} onValid={advance} />;
       case 6:
         // Prices are in the currency of the country chosen in step 1.
         return <PricingStep {...common} defaults={data as PricingValues} country={data.country} onValid={advance} />;
@@ -484,7 +484,7 @@ function Wizard({ me, onPublished }: { me: User; onPublished: (tutor: Tutor, idS
           </motion.div>
         </AnimatePresence>
 
-        <div className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xl sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <div data-fixed-bottom="phone" className="sticky bottom-0 z-10 -mx-4 mt-6 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-xl sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
           <div className="flex items-center justify-between gap-3">
             <Button variant="ghost" onClick={() => go(step - 1)} disabled={step === 1} className={cn(step === 1 && "invisible")}>
               <ArrowLeft /> Back

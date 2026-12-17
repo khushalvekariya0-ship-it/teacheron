@@ -10,7 +10,7 @@ import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { currencyForCountry } from "@/lib/money";
 import { useApp, type Result } from "@/lib/store";
-import { useSession } from "@/lib/store/hooks";
+import { useDistanceUnit, useSession } from "@/lib/store/hooks";
 import { GRADE_LABEL } from "@/lib/data/catalog";
 import { toQueryString } from "@/lib/search";
 import { PageHeader } from "@/components/dashboard/Shell";
@@ -96,6 +96,7 @@ export function StudentProfileView() {
 
 function Profile({ me }: { me: User }) {
   const profile = useStudentProfile(me.id);
+  const unit = useDistanceUnit();
   const save = useApp((s) => s.saveStudentProfile);
   const updateMe = useApp((s) => s.updateMe);
   const teen = !!me.parentalConsent;
@@ -163,7 +164,7 @@ function Profile({ me }: { me: User }) {
             id="preferences"
             title="Tutor preferences"
             description="The kind of tutor you'd like to work with."
-            rows={preferenceRows(profile)}
+            rows={preferenceRows(profile, unit)}
             schema={preferencesSchema}
             values={() => preferencesValues(profile)}
             onSave={(v) => save(v, { step: 3 })}

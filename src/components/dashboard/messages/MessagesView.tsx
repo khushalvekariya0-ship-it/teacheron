@@ -14,7 +14,7 @@ import { useMyConversations } from "./shared";
 
 /** Full-height frame: edge-to-edge on phones, a bordered two-pane panel from md up. */
 export const FRAME = "-mx-4 -my-6 h-[calc(100dvh-4rem)] sm:-mx-6 md:mx-0 md:my-0 md:h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-8rem)]";
-export const PANEL = "grid h-full overflow-hidden bg-surface md:grid-cols-[300px_minmax(0,1fr)] md:rounded-2xl md:border md:border-line xl:grid-cols-[340px_minmax(0,1fr)]";
+export const PANEL = "grid h-full grid-cols-[minmax(0,1fr)] overflow-hidden bg-surface md:grid-cols-[300px_minmax(0,1fr)] md:rounded-2xl md:border md:border-line xl:grid-cols-[340px_minmax(0,1fr)]";
 
 export function MessagesView() {
   const me = useSession();
@@ -71,7 +71,7 @@ export function MessagesView() {
                       <span className="inline-flex flex-col items-center gap-3">
                         <span>{items.length ? "Choose a conversation to read and reply." : "Conversations with tutors and families live here, next to your bookings."}</span>
                         <span className="inline-flex items-center gap-1.5 text-[12.5px]">
-                          <ShieldCheck className="size-3.5 text-ink" aria-hidden /> Contact details stay private until you&apos;re ready.
+                          <ShieldCheck className="size-3.5 text-ink" aria-hidden /> Everything you need is here: no phone numbers or emails to swap.
                         </span>
                       </span>
                     }

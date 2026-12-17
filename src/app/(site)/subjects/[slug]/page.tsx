@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { SubjectPageView } from "@/components/content/SubjectPageView";
 import { tutorsForSubject } from "@/components/content/insights";
 import { DEFAULT_SUBJECTS } from "@/lib/data/catalog";
 import { SITE } from "@/lib/site";
-import { listedTutors, publicCatalog } from "@/server/public";
+import { listedTutors, publicCatalog, subjectExists } from "@/server/public";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
 export const revalidate = 60;
@@ -39,6 +40,7 @@ export default async function SubjectPage({ params }: Props) {
   const { slug } = await params;
   const catalog = await publicCatalog();
   const subject = catalog.bySlug[slug];
+  if (!subject && !(await subjectExists(slug))) notFound();
   const jsonLd = subject && {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",

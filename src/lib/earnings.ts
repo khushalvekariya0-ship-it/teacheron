@@ -30,13 +30,16 @@ export function refundedCents(bookingId: string, payments: Payment[]): number {
   return payments.filter((p) => p.bookingId === bookingId && p.amountCents < 0).reduce((sum, p) => sum - p.amountCents, 0);
 }
 
+/** What the tutor keeps from a lesson after the fee and anything refunded on it. */
+export const keptCents = (b: Booking, payments: Payment[]): number => Math.max(0, netCents(b) - refundedCents(b.id, payments));
+
 /**
  * What TutorLink owes the tutor for one lesson: only lessons whose payment was actually collected (a free
  * or unpaid lesson owes nothing), less anything refunded on it.
  */
 export function lessonPayoutCents(b: Booking, payments: Payment[]): number {
   if (!isEarned(b) || (b.paymentStatus !== "paid" && b.paymentStatus !== "partially_refunded")) return 0;
-  return Math.max(0, netCents(b) - refundedCents(b.id, payments));
+  return keptCents(b, payments);
 }
 
 export interface PayoutBalance {

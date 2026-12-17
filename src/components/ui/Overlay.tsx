@@ -254,7 +254,8 @@ export function PopoverContent({ className, align = "start", sideOffset = 6, ...
       <PopoverPrimitive.Content
         align={align}
         sideOffset={sideOffset}
-        className={cn("z-50 rounded-xl border border-line bg-surface p-3 shadow-xl outline-none data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out", className)}
+        collisionPadding={8}
+        className={cn("z-50 max-h-[var(--radix-popover-content-available-height)] overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-xl outline-none data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out", className)}
         {...props}
       />
     </PopoverPrimitive.Portal>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Track, type LocalTrackPublication, type Room } from "livekit-client";
+import { ConnectionState, Track, type LocalTrackPublication, type Room } from "livekit-client";
 import type { ContactKind } from "@/lib/domain/contact";
 import { bandsToRead, changedRows, firstPiece, inkPerRow, keptTexts, type Band, type ScreenPart, type ScreenText } from "@/lib/screen/changes";
 import type { SafetyResult } from "./LessonSafety";
@@ -173,15 +173,23 @@ export async function startScreenGuard(opts: {
   drawCard(octx, W, H, "checking");
   let shown: HTMLCanvasElement | null = null;
   // (A picture goes out each time the canvas is drawn on.)
-  const outTrack = out.captureStream().getVideoTracks()[0];
-  outTrack.contentHint = "detail";
+  let outTrack: MediaStreamTrack;
   let pub: LocalTrackPublication | null = null;
-  try {
-    pub = await room.localParticipant.publishTrack(outTrack, { source: Track.Source.ScreenShare, name: "screen", simulcast: false, videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 10 } });
-  } catch (e) {
-    source.stop();
-    outTrack.stop();
-    throw e;
+  for (let tries = 1; ; tries++) {
+    outTrack = out.captureStream().getVideoTracks()[0];
+    outTrack.contentHint = "detail";
+    try {
+      pub = await room.localParticipant.publishTrack(outTrack, { source: Track.Source.ScreenShare, name: "screen", simulcast: false, videoEncoding: { maxBitrate: 2_500_000, maxFramerate: 10 } });
+      break;
+    } catch (e) {
+      outTrack.stop();
+      // The connection dropped just then: LiveKit reconnects by itself, so wait for that and try again.
+      for (let i = 0; i < 20 && (i < 3 || room.state !== ConnectionState.Connected); i++) await new Promise((r) => window.setTimeout(r, 500));
+      if (tries >= 3 || room.state !== ConnectionState.Connected || source.readyState === "ended") {
+        source.stop();
+        throw e;
+      }
+    }
   }
   opts.onState("checking");
 

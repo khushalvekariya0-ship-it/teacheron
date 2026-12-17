@@ -1,5 +1,7 @@
+import { after } from "next/server";
 import { readToken, writeFileOnce, type UploadGrant } from "@/server/media";
 import { json, sameOrigin } from "@/server/http";
+import { checkStoredFile } from "@/server/scan";
 
 /*
  * PUT /api/storage/upload?token=… with the file as the body. The token comes from POST /api/uploads,
@@ -39,5 +41,8 @@ export async function PUT(request: Request) {
     console.error("[storage/upload]", (e as Error).message);
     return json({ ok: false, error: "The upload didn't finish. Please try again." }, { status: 500 });
   }
+  // Homework files are read for contact details before the tutor gets them. That takes a few seconds, so it starts
+  // now, while the student is still writing; submitting uses (or waits for) this result.
+  if (grant.p.startsWith("homework/")) after(() => checkStoredFile(grant.p).then(() => {}));
   return json({ ok: true, path: grant.p });
 }

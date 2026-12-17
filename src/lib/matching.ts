@@ -1,6 +1,6 @@
 import type { Grade, Level, TeachingMode, Tutor } from "@/lib/types";
 import { getCatalog, getSubject, gradeToLevel, LEVEL_LABEL, TIMES_OF_DAY, WEEKDAYS, subjectName } from "@/lib/data/catalog";
-import { distanceMiles, resolveLocation } from "@/lib/data/geo";
+import { distanceMiles, distanceUnit, formatDistance, resolveLocation } from "@/lib/data/geo";
 import { asCurrency, CURRENCIES, DEFAULT_CURRENCY, formatMoney, type Currency } from "@/lib/money";
 
 /**
@@ -162,15 +162,16 @@ export function scoreTutor(tutor: Tutor, c: MatchCriteria, weights = DEFAULT_WEI
   const wantsOnline = !c.modes?.length || c.modes.includes("online");
   const point = c.location ? resolveLocation(c.location) : null;
   if (point) dist = Math.round(distanceMiles(point, tutor) * 10) / 10;
+  const far = formatDistance(Math.max(1, dist ?? 0), distanceUnit(tutor.country));
   if (wantsInPerson && !wantsOnline) {
     if (!tutor.modes.includes("in_person")) {
       push("location", 0, "Teaches online only");
       disqualified = true;
     } else if (dist == null) push("location", 0.6, "Teaches in person — add a city or postal code to check distance");
-    else if (dist <= Math.max(tutor.serviceRadiusMiles, c.maxDistanceMiles ?? 0)) push("location", 1, `In-person within ~${Math.max(1, Math.round(dist))} mi`);
-    else push("location", 0, `About ${Math.round(dist)} mi away — outside the tutor's service area`);
+    else if (dist <= Math.max(tutor.serviceRadiusMiles, c.maxDistanceMiles ?? 0)) push("location", 1, `In-person within ~${far}`);
+    else push("location", 0, `About ${far} away — outside the tutor's service area`);
   } else if (wantsInPerson && wantsOnline) {
-    if (tutor.modes.includes("in_person") && dist != null && dist <= tutor.serviceRadiusMiles) push("location", 1, `Online or in person (~${Math.max(1, Math.round(dist))} mi)`);
+    if (tutor.modes.includes("in_person") && dist != null && dist <= tutor.serviceRadiusMiles) push("location", 1, `Online or in person (~${far})`);
     else if (tutor.modes.includes("online")) push("location", 0.8, "Available online");
     else push("location", 0.2, "In person only, outside the area");
   } else {

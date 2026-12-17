@@ -192,6 +192,10 @@ export function formatDistance(miles: number, unit: "mi" | "km"): string {
   return `${v < 1 ? "<1" : Math.round(v)} ${unit}`;
 }
 
+/** A radius typed in the reader's unit ↔ miles, as it's kept. Two decimals, so 15 km reads back as 15 km. */
+export const toMiles = (distance: number, unit: "mi" | "km"): number => (unit === "km" ? Math.round((distance / 1.609344) * 100) / 100 : distance);
+export const fromMiles = (miles: number, unit: "mi" | "km"): number => Math.round(unit === "km" ? miles * 1.609344 : miles);
+
 export interface GeoPoint {
   lat: number;
   lng: number;

@@ -48,6 +48,13 @@ const nextConfig: NextConfig = {
     ],
   },
   poweredByHeader: false,
+  // Short addresses people type by hand. The dashboard fits every role and offers any setup still to finish.
+  async redirects() {
+    return [
+      { source: "/onboarding", destination: "/dashboard", permanent: false },
+      { source: "/classroom", destination: "/dashboard/bookings", permanent: false },
+    ];
+  },
   async headers() {
     return [
       { source: "/(.*)", headers: SECURITY_HEADERS },

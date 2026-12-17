@@ -4,7 +4,7 @@ import * as React from "react";
 import { FileText, ImageIcon, Sparkles, Trash2, UserCheck } from "lucide-react";
 import type { Booking } from "@/lib/types";
 import { formatDateTime } from "@/lib/format";
-import { useViewerTimezone } from "@/lib/store/hooks";
+import { useNow, useViewerTimezone } from "@/lib/store/hooks";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/Overlay";
 import { Card, CardContent, CardHeader } from "@/components/ui/Card";
@@ -26,7 +26,7 @@ interface Info {
   isHost: boolean;
   hasRecap: boolean;
   boards: number;
-  window: { state: "upcoming" | "open" | "ended" | "closed" };
+  window: { state: "upcoming" | "open" | "ended" | "closed"; closesAt: number };
 }
 interface Board {
   id: string;
@@ -50,6 +50,7 @@ interface Recap {
  */
 export function LessonClassroomCard({ booking }: { booking: Booking }) {
   const tz = useViewerTimezone();
+  const now = useNow(60_000);
   const speechOnDevice = useApp((s) => s.contactSafety.voice && s.contactSafety.deviceSpeech);
   const [info, setInfo] = React.useState<Info | null>(null);
   const [boards, setBoards] = React.useState<Board[]>([]);
@@ -86,7 +87,7 @@ export function LessonClassroomCard({ booking }: { booking: Booking }) {
     return () => {
       cancelled = true;
     };
-  }, [booking.id, booking.startUtc, reload, speechOnDevice]);
+  }, [booking.id, booking.startUtc, booking.status, reload, speechOnDevice]);
 
   const post = async (op: string, body: Record<string, unknown>) => {
     setError(null);
@@ -98,7 +99,8 @@ export function LessonClassroomCard({ booking }: { booking: Booking }) {
   if (!info) return null;
   const attendance = info.attendance ?? [];
   const hasContent = attendance.length > 0 || boards.length > 0 || !!recap?.transcript || !!recap?.summary || (recap?.snapshots.length ?? 0) > 0;
-  const showGuest = info.ready && info.isHost && (info.window.state === "open" || info.window.state === "upcoming");
+  // Only for a lesson still to come or going on: not once it's marked as completed, ended, or its time is over.
+  const showGuest = info.ready && info.isHost && (booking.status === "confirmed" || booking.status === "in_progress") && (info.window.state === "open" || info.window.state === "upcoming") && now < info.window.closesAt;
   if (!hasContent && !showGuest) return null;
 
   return (

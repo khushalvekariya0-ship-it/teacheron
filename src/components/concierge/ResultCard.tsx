@@ -6,6 +6,7 @@ import { Check, ChevronDown, GitCompareArrows, MapPin, MessageSquare, Sparkles }
 import type { MatchCriteria, MatchResult } from "@/lib/matching";
 import { formatMoney } from "@/lib/money";
 import { useFlag } from "@/lib/store/hooks";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -56,7 +57,7 @@ export function ResultCard({ result, rank, criteria }: { result: MatchResult; ra
             <span className="inline-flex items-center gap-1">
               <MapPin className="size-3.5 text-subtle" aria-hidden />
               {t.city}, {t.state}
-              {result.distanceMiles != null && t.modes.includes("in_person") && <span className="text-subtle">· {Math.max(1, Math.round(result.distanceMiles))} mi</span>}
+              {result.distanceMiles != null && t.modes.includes("in_person") && <span className="text-subtle">· {formatDistance(Math.max(1, result.distanceMiles), distanceUnit(t.country))}</span>}
             </span>
             <span>{modes}</span>
           </div>

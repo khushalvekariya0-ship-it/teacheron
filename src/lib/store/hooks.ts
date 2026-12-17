@@ -6,6 +6,7 @@ import { useApp, resolveTutor } from "./index";
 import { isFlagOn } from "@/lib/flags";
 import { asCurrency, currencyForCountry, sumByCurrency, type Currency } from "@/lib/money";
 import { guessCountry } from "@/lib/location";
+import { distanceUnit } from "@/lib/data/geo";
 import { currentZoneName } from "@/lib/timezones";
 import { buildCatalog, type Catalog } from "@/lib/data/catalog";
 import type { Pricing } from "@/lib/data/platform";
@@ -141,6 +142,9 @@ export function useViewerCountry(): string {
   const hydrated = useHydrated();
   return me?.country ?? (hydrated ? guessCountry() : "US");
 }
+
+/** Miles or kilometres, by the viewer's country (for distances that aren't about one tutor or job). */
+export const useDistanceUnit = (): "mi" | "km" => distanceUnit(useViewerCountry());
 
 export function useViewerCurrency(): Currency {
   const country = useViewerCountry();

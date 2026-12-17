@@ -253,7 +253,7 @@ function LessonGate({ booking, me, actor, lessonHref, lessonLink, now }: { booki
   if (!info) {
     return (
       <div className="mesh-gradient grid h-dvh place-items-center" role="status" aria-label="Opening the classroom">
-        <Skeleton className="h-40 w-80" />
+        <Skeleton className="h-40 w-80 max-w-full" />
       </div>
     );
   }

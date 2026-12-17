@@ -116,7 +116,7 @@ const tutorPatch = z.object({
   specialties: strings(8, 40).optional(),
   levels: z.array(LEVEL).max(5).optional(),
   languages: strings(12, 40).optional(),
-  serviceRadiusMiles: int(0, 100).optional(),
+  serviceRadiusMiles: z.number().min(0).max(100).optional(), // not whole: 15 km is 9.32 miles
   learningSupport: strings(10).optional(),
   photoUrl: text(2_000_000).optional(),
   introVideoUrl: text(1000).optional(),

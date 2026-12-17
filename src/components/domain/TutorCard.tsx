@@ -14,7 +14,7 @@ import { TopTutorBadge, VerifiedBadge } from "./Badges";
 import { INTRO_SECONDS, IntroReel, OnlineNow, useOnlineNow } from "./TutorIntro";
 import { useTutorActions } from "./useTutorActions";
 import { subjectName, LEVEL_LABEL } from "@/lib/data/catalog";
-import { formatDistance } from "@/lib/data/geo";
+import { distanceUnit as unitOf, formatDistance } from "@/lib/data/geo";
 import { formatDateTime } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { useHydrated, useSlotBookings, useViewerTimezone } from "@/lib/store/hooks";
@@ -75,14 +75,14 @@ export interface TutorCardProps {
   layout?: "grid" | "row";
   /** Optional distance from the searched location, in miles. */
   distance?: number | null;
-  /** How to write that distance (miles unless given). */
+  /** How to write that distance (the tutor's country's unit unless given). */
   distanceUnit?: "mi" | "km";
   /** Optional match content (concierge). */
   footer?: React.ReactNode;
   className?: string;
 }
 
-export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = "mi", footer, className }: TutorCardProps) {
+export function TutorCard({ tutor, layout = "grid", distance, distanceUnit = unitOf(tutor.country), footer, className }: TutorCardProps) {
   const actions = useTutorActions(tutor);
   const opening = useNextOpening(tutor);
   const tz = useViewerTimezone();

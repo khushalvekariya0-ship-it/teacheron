@@ -123,20 +123,24 @@ export function Hero() {
   );
 
   return (
-    <section ref={root} className="relative isolate overflow-clip border-b border-line bg-night">
-      {/* The photograph, with a very slow drift so it feels alive */}
-      <div data-hero-photo data-reveal className="absolute inset-0 -z-20" aria-hidden>
-        <Image src="/images/hero-blackboard-2.jpg" alt="" fill preload sizes="100vw" className="object-cover object-[64%_20%] [animation:hero-drift_40s_ease-in-out_infinite_alternate]" />
+    // Only the backdrop is clipped, and the section sits above the next one: the search suggestions hang below it.
+    <section ref={root} className="relative isolate z-20 border-b border-line bg-night">
+      {/* The backdrop is its own layer: iPhones cut the suggestions at the section edge when the grain blends outside it. */}
+      <div className="pointer-events-none absolute inset-0 isolate -z-10 overflow-clip" aria-hidden>
+        {/* The photograph, with a very slow drift so it feels alive */}
+        <div data-hero-photo data-reveal className="absolute inset-0">
+          <Image src="/images/hero-blackboard-2.jpg" alt="" fill preload sizes="100vw" className="object-cover object-[64%_20%] [animation:hero-drift_40s_ease-in-out_infinite_alternate]" />
+        </div>
+        {/* Page colour over the words' half, a fade along the bottom, and grain over everything */}
+        <div className="absolute inset-0 bg-gradient-to-t from-page via-page/70 to-page/20 lg:bg-gradient-to-r lg:from-page lg:via-page/88 lg:to-page/10" />
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-page to-transparent" />
+        <div className="absolute inset-0 opacity-[0.12] mix-blend-overlay" style={{ backgroundImage: GRAIN }} />
       </div>
-      {/* Page colour over the words' half, a fade along the bottom, and grain over everything */}
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-t from-page via-page/70 to-page/20 lg:bg-gradient-to-r lg:from-page lg:via-page/88 lg:to-page/10" aria-hidden />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-page to-transparent" aria-hidden />
-      <div className="pointer-events-none absolute inset-0 -z-10 opacity-[0.12] mix-blend-overlay" style={{ backgroundImage: GRAIN }} aria-hidden />
 
       <div className="container-page grid min-h-[calc(100dvh-4rem)] items-center py-20 lg:min-h-[46rem] lg:grid-cols-12 lg:py-24">
         {/* On wide screens the words take the left half; the teachers stay in view on the right. */}
         <div className="lg:col-span-7">
-          <p data-hero-in data-reveal className="kicker">
+          <p data-hero-in data-reveal className="kicker max-lg:text-ink">
             Tutoring marketplace · online &amp; in person
           </p>
 
@@ -968,8 +972,8 @@ export function FeaturedTutors() {
             No tutors to show yet
           </p>
           <p className="mx-auto mt-2 max-w-md text-[15px] leading-relaxed text-muted">
-            Tutors appear here once they join and complete identity
-            verification.
+            We feature tutors here once our team has verified their
+            identity. You can browse every tutor in the meantime.
           </p>
           <Button asChild variant="brand" className="mt-6">
             <Link href="/become-a-tutor">

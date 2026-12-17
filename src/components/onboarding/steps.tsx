@@ -22,6 +22,7 @@ import { IntroVideoField } from "@/components/domain/IntroVideoPlayer";
 import { LocationFields } from "@/components/domain/LocationFields";
 import { countryName, formatPlace } from "@/lib/location";
 import { uploadFile } from "@/lib/upload";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { postalLabel, postalRequired } from "@/lib/postal";
 import { useFlag, usePricing } from "@/lib/store/hooks";
 import { LEARNING_SUPPORT, LEVELS, LEVEL_LABEL, MODE_LABEL, TUTOR_CATEGORIES, TUTOR_CATEGORY_LABEL, subjectName } from "@/lib/data/catalog";
@@ -31,7 +32,7 @@ import { FREE_PLAN_ID, offeredPlans, starterPlan } from "@/lib/data/platform";
 import { applyBps, sessionPrice } from "@/lib/format";
 import { CURRENCIES, currencyForCountry, formatMoney, rateLimits, rateProblem, toMinor } from "@/lib/money";
 import { formatPhone, phonePlaceholder, typePhone } from "@/lib/phone";
-import { FileList, FilePicker, GroupField, SubjectPicker, TagInput, formatKb, toPicked, validateDocs } from "@/components/dashboard/tutor/shared";
+import { FileList, FilePicker, GroupField, RadiusInput, SubjectPicker, TagInput, formatKb, toPicked, validateDocs } from "@/components/dashboard/tutor/shared";
 import { priceInputProps } from "@/components/dashboard/tutor/hooks";
 import { DAY_NAMES, DAY_ORDER, WeeklyAvailabilityEditor, formatHours, timeLabel, weeklyMinutes } from "@/components/dashboard/tutor/AvailabilityEditor";
 import {
@@ -356,7 +357,7 @@ function ToggleCard({ pressed, onPress, icon, title, description }: { pressed: b
   );
 }
 
-export function ModesStep({ formId, defaults, onValid, bindValues }: StepProps<ModesValues>) {
+export function ModesStep({ formId, defaults, onValid, bindValues, country }: StepProps<ModesValues> & { country?: string }) {
   const form = useForm<ModesValues>({ resolver: zodResolver(modesSchema), defaultValues: defaults, mode: "onTouched" });
   useBind(form, bindValues);
   const { register, control, handleSubmit, formState: { errors } } = form;
@@ -383,7 +384,7 @@ export function ModesStep({ formId, defaults, onValid, bindValues }: StepProps<M
         {inPerson && (
           <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3, ease: EASE }} className="overflow-hidden">
             <Field label="Service radius" required hint="How far you're willing to travel from your postal code for in-person lessons." error={errors.serviceRadiusMiles?.message} className="max-w-xs pt-1">
-              <Input type="number" inputMode="numeric" min={1} max={50} suffix={<span className="pr-1 text-sm">miles</span>} {...register("serviceRadiusMiles", { valueAsNumber: true })} />
+              <Controller name="serviceRadiusMiles" control={control} render={({ field }) => <RadiusInput {...field} unit={distanceUnit(country)} />} />
             </Field>
           </motion.div>
         )}
@@ -478,6 +479,7 @@ export function PricingStep({ formId, defaults, onValid, bindValues, country }: 
                           label="Trial length"
                           value={String(field.value)}
                           onChange={(v) => field.onChange(Number(v))}
+                          className="max-w-full [&_button]:whitespace-nowrap max-sm:[&_button]:px-2"
                           options={TRIAL_LENGTHS.map((m) => ({ value: String(m), label: `${m} min` }))}
                         />
                       </GroupField>
@@ -896,7 +898,7 @@ export function ReviewStep({
         </ReviewBlock>
         <ReviewBlock title="Teaching modes" step={5} onEdit={onEdit}>
           <Row label="Modes">{data.modes?.length ? data.modes.map((m) => MODE_LABEL[m]).join(" & ") : none}</Row>
-          {data.modes?.includes("in_person") && <Row label="Service radius">{data.serviceRadiusMiles} miles</Row>}
+          {data.modes?.includes("in_person") && <Row label="Service radius">{formatDistance(data.serviceRadiusMiles ?? 10, distanceUnit(data.country))}</Row>}
         </ReviewBlock>
         <ReviewBlock title="Pricing" step={6} onEdit={onEdit}>
           <Row label="Hourly rate">{Number.isFinite(data.hourlyRate) ? `${formatMoney(toMinor(data.hourlyRate ?? 0), currency)}/hr` : none}</Row>

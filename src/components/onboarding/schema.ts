@@ -77,10 +77,9 @@ export const credentialsSchema = z.object({
 export const modesSchema = z.object({
   modes: z.array(z.enum(["online", "in_person"])).min(1, "Choose at least one way to teach."),
   serviceRadiusMiles: z
-    .number({ error: "Enter a distance in miles." })
-    .int("Use whole miles.")
-    .min(1, "Enter at least 1 mile.")
-    .max(50, "Enter 50 miles or fewer."),
+    .number({ error: "Enter a distance." })
+    .min(0.6, "Enter at least 1.")
+    .max(50, "Enter 50 miles (80 km) or less."),
 });
 
 export const TRIAL_LENGTHS = [15, 30, 45, 60] as const;

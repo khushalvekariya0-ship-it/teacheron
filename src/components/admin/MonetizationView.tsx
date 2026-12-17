@@ -336,7 +336,7 @@ function MonetizationInner() {
               }
             />
             <CardContent className="pt-4">
-              <div className="overflow-x-auto rounded-lg border border-line">
+              <div className="relative overflow-x-auto rounded-lg border border-line">
                 <table className="w-full text-[13px]">
                   <caption className="sr-only">Credit packs</caption>
                   <thead className="bg-canvas text-left text-xs text-muted">

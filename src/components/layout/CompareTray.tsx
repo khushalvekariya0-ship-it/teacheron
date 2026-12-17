@@ -46,7 +46,7 @@ export function CompareTray() {
                       type="button"
                       onClick={() => toggle(t.id)}
                       aria-label={`Remove ${t.firstName} from comparison`}
-                      className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-ink text-on-ink opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                      className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-ink text-on-ink opacity-0 transition-opacity before:absolute before:-inset-2 group-hover:opacity-100 focus:opacity-100 pointer-coarse:size-5 pointer-coarse:opacity-100"
                     >
                       <X className="size-2.5" />
                     </button>

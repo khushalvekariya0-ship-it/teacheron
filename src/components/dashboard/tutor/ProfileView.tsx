@@ -17,6 +17,7 @@ import { LanguagePicker } from "@/components/domain/LanguagePicker";
 import { applyBps, formatDuration, sessionPrice } from "@/lib/format";
 import { CURRENCIES, CURRENCY_CODES, asCurrency, currencyForCountry, formatMoney, rateLimits, rateProblem, toMinor, type Currency } from "@/lib/money";
 import { countryName } from "@/lib/location";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { PageHeader } from "@/components/dashboard/Shell";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -31,7 +32,7 @@ import type { Result } from "@/lib/store";
 import { IntroVideoField } from "@/components/domain/IntroVideoPlayer";
 import { CredentialsFields, ExperienceFields } from "@/components/onboarding/steps";
 import { TRIAL_PRICE_MAX, credentialsSchema, experienceSchema, type CredentialsValues, type ExperienceValues } from "@/components/onboarding/schema";
-import { GroupField, NeedsTutorProfile, SubjectPicker, TagInput, ValueList } from "./shared";
+import { GroupField, NeedsTutorProfile, RadiusInput, SubjectPicker, TagInput, ValueList } from "./shared";
 import { completionPercent, priceInputProps, profileChecklist, useMyPlan, useMyTutor } from "./hooks";
 
 /* ─── Section shell (also used by the student profile) ──────────────────────── */
@@ -399,7 +400,7 @@ const ratesSchema = z
     currency: z.enum(CURRENCY_CODES as [Currency, ...Currency[]], { error: "Choose a currency." }),
     hourlyRate: z.number({ error: "Enter your hourly rate." }).int("Use a whole number."),
     modes: z.array(z.enum(["online", "in_person"])).min(1, "Choose at least one way to teach."),
-    serviceRadiusMiles: z.number({ error: "Enter a distance in miles." }).int("Use whole miles.").min(1, "At least 1 mile.").max(50, "Up to 50 miles."),
+    serviceRadiusMiles: z.number({ error: "Enter a distance." }).min(0.6, "At least 1.").max(50, "Up to 50 miles (80 km)."),
   })
   .superRefine((v, ctx) => {
     const problem = rateProblem(toMinor(v.hourlyRate), v.currency, "Your rate");
@@ -533,7 +534,7 @@ function RatesSection({ tutor }: { tutor: Tutor }) {
               />
               {modes?.includes("in_person") && (
                 <Field label="Service radius" required hint="How far you'll travel from your postal code." error={errors.serviceRadiusMiles?.message} className="max-w-56">
-                  <Input type="number" inputMode="numeric" suffix={<span className="pr-1 text-sm">miles</span>} {...register("serviceRadiusMiles", { valueAsNumber: true })} />
+                  <Controller name="serviceRadiusMiles" control={control} render={({ field }) => <RadiusInput {...field} unit={distanceUnit(tutor.country)} />} />
                 </Field>
               )}
             </div>
@@ -555,7 +556,7 @@ function RatesSection({ tutor }: { tutor: Tutor }) {
                   {tutor.modes.map((m) => MODE_LABEL[m]).join(" & ")}
                 </span>
               </DetailRow>
-              {tutor.modes.includes("in_person") && <DetailRow label="Service radius">{tutor.serviceRadiusMiles} miles from {tutor.city}</DetailRow>}
+              {tutor.modes.includes("in_person") && <DetailRow label="Service radius">{formatDistance(tutor.serviceRadiusMiles, distanceUnit(tutor.country))} from {tutor.city}</DetailRow>}
             </dl>
             {preview}
           </div>

@@ -6,6 +6,7 @@ import { ArrowUpRight, BadgeCheck, Check, GraduationCap, HeartHandshake, Monitor
 import type { Tutor } from "@/lib/types";
 import { LEVELS, subjectName, TUTOR_CATEGORY_LABEL } from "@/lib/data/catalog";
 import { useCatalog } from "@/lib/store/hooks";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { formatDate } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -146,7 +147,7 @@ export function SubjectsSection({ tutor }: { tutor: Tutor }) {
             )}
             {tutor.modes.includes("in_person") && (
               <Badge tone="neutral">
-                <Users /> In person, within {tutor.serviceRadiusMiles} miles of {tutor.city}
+                <Users /> In person, within {formatDistance(tutor.serviceRadiusMiles, distanceUnit(tutor.country))} of {tutor.city}
               </Badge>
             )}
           </dd>

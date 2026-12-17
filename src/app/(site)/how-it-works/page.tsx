@@ -240,7 +240,7 @@ export default async function HowItWorksPage() {
 
         {/* Trial vs regular lesson */}
         <Reveal className="mt-6">
-          <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+          <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
             <table className="w-full text-left text-[13.5px] sm:text-[14.5px]">
               <caption className="sr-only">How a trial lesson differs from a regular lesson</caption>
               <thead>

@@ -146,7 +146,7 @@ export function ListSubjectsPanel() {
                         setOpen(isOpen ? null : g.group);
                         setMore(1);
                       }}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left max-sm:basis-full"
                       aria-expanded={isOpen}
                     >
                       <ChevronDown className={cn("size-4 shrink-0 text-muted transition-transform", isOpen && "rotate-180")} aria-hidden />
@@ -157,7 +157,7 @@ export function ListSubjectsPanel() {
                       </span>
                     </button>
                     <div className="flex items-center gap-2">
-                      <Select value={cat} onChange={(e) => setArea((a) => ({ ...a, [g.group]: e.target.value }))} aria-label={`Subject for ${g.group}`} size="sm" className="w-48" options={areaOptions} />
+                      <Select value={cat} onChange={(e) => setArea((a) => ({ ...a, [g.group]: e.target.value }))} aria-label={`Subject for ${g.group}`} size="sm" className="w-40 sm:w-48" options={areaOptions} />
                       <Button size="sm" variant="secondary" disabled={catalog.loading || busy !== null || added === g.names.length} onClick={() => void add(`group:${g.group}`, cat, g.names)}>
                         <Plus aria-hidden /> {busy === `group:${g.group}` ? "Adding…" : `Add ${needle ? "matches" : "all"}`}
                       </Button>

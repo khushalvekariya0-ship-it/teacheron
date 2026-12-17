@@ -90,11 +90,11 @@ const timeLabel = () => new Date().toLocaleTimeString([], { hour: "2-digit", min
 function useNarrow() {
   return React.useSyncExternalStore(
     (cb) => {
-      const mq = window.matchMedia("(max-width: 767px)");
+      const mq = window.matchMedia("(max-width: 767px) and (orientation: portrait)");
       mq.addEventListener("change", cb);
       return () => mq.removeEventListener("change", cb);
     },
-    () => window.matchMedia("(max-width: 767px)").matches,
+    () => window.matchMedia("(max-width: 767px) and (orientation: portrait)").matches,
     () => false,
   );
 }
@@ -561,6 +561,8 @@ function MeetingRoom({
   // contact details blacked out, or a "paused" card. (Guests' screens too.)
   const protectScreen = safety.images && safety.screenShare;
   const guardRef = React.useRef<ScreenGuard | null>(null);
+  /** The picker is open or the share is being sent: a second tap must not start another one. */
+  const screenStarting = React.useRef(false);
   const [guard, setGuard] = React.useState<{ state: GuardState; found: boolean } | null>(null);
   // After repeated catches on this person's screen, sharing is blocked for a while (the server decides).
   const [screenBlockedUntil, setScreenBlockedUntil] = React.useState<number | null>(null);
@@ -1193,6 +1195,8 @@ function MeetingRoom({
         if (screenBlockedUntil && screenBlockedUntil > Date.now()) {
           return say(`Screen sharing is blocked for you until ${new Date(screenBlockedUntil).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: personal information was shown again.`, 6000);
         }
+        if (screenStarting.current) return say("Your screen is about to be shared. One moment.");
+        screenStarting.current = true;
         guardRef.current = await startScreenGuard({
           room,
           bookingId,
@@ -1208,6 +1212,8 @@ function MeetingRoom({
             setScreenBlockedUntil(Date.parse(until));
             say(`${GUARD_TEXT.title} Screen sharing is blocked for you until ${new Date(until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}: personal information was shown again.`, 9000);
           },
+        }).finally(() => {
+          screenStarting.current = false;
         });
       } else await localParticipant.setScreenShareEnabled(!isScreenShareEnabled, { audio: false });
     } catch (e) {
@@ -1215,6 +1221,23 @@ function MeetingRoom({
       if (what === "screen" && name === "NotAllowedError") return; // the picker was cancelled
       say(what === "screen" ? (name === "NotAllowedError" ? "Your browser is blocking the screen. Allow it from the address bar." : "The screen share couldn't start.") : deviceProblem(what, e), 8000);
     }
+  };
+
+  // The tutor draws: the board opens by itself for the others, once (someone who closes it isn't interrupted again).
+  const boardOpened = React.useRef(false);
+  // Someone else is sharing their screen, and whether the board comes back when they stop.
+  const otherSharing = React.useRef(false);
+  const boardAfterShare = React.useRef(false);
+  const openBoardOnce = () => {
+    if (isHost || boardOpened.current) return;
+    boardOpened.current = true;
+    if (showBoard) return;
+    if (otherSharing.current) {
+      boardAfterShare.current = true;
+      return;
+    }
+    setShowBoard(true);
+    say("The tutor is using the whiteboard");
   };
 
   /* ── snapshots (host) ── */
@@ -1355,6 +1378,18 @@ function MeetingRoom({
   );
   const screenTracks = tracks.filter((t) => t.source === Track.Source.ScreenShare && isTrackReference(t));
   const camTracks = tracks.filter((t) => t.source !== Track.Source.ScreenShare);
+  // An open board would cover a screen someone starts sharing: put it away, and bring it back when they stop.
+  const sharer = screenTracks.find((t) => !t.participant.isLocal)?.participant.identity;
+  React.useEffect(() => {
+    otherSharing.current = !!sharer;
+    if (sharer && showBoardRef.current) {
+      boardAfterShare.current = true;
+      setShowBoard(false);
+    } else if (!sharer && boardAfterShare.current) {
+      boardAfterShare.current = false;
+      setShowBoard(true);
+    }
+  }, [sharer]);
   const pinnedTrack = pinned ? camTracks.find((t) => t.participant.identity === pinned) : undefined;
   const others = React.useMemo(
     () => participants.filter((p) => p.identity !== localParticipant.identity).map((p) => ({ id: p.identity, name: nameOf(p), role: p.identity.startsWith("guest-") ? "Guest" : readMeta(p.metadata)?.role })),
@@ -1369,7 +1404,7 @@ function MeetingRoom({
     return (
       <div
         key={`${t.participant.identity}-${t.source}`}
-        className={cn("group relative overflow-hidden bg-sunken", small ? "w-32 shrink-0" : "min-h-[120px]", !gridView && !small && "cursor-pointer")}
+        className={cn("group relative overflow-hidden bg-sunken", small ? "w-32 shrink-0" : "min-h-0", !gridView && !small && "cursor-pointer")}
         onClick={() => !gridView && setPinned(t.participant.identity)}
       >
         {isTrackReference(t) && t.publication.track && !t.publication.isMuted ? (
@@ -1388,7 +1423,7 @@ function MeetingRoom({
     );
   };
 
-  const control = (on: boolean, danger: boolean) => cn("grid size-12 place-items-center rounded-full transition-colors", danger ? "bg-danger text-white hover:bg-danger/85" : on ? "bg-brand text-on-brand hover:bg-brand-hover" : "bg-sunken text-ink hover:bg-line");
+  const control = (on: boolean, danger: boolean) => cn("grid size-12 place-items-center rounded-full transition-colors short:size-9", danger ? "bg-danger text-white hover:bg-danger/85" : on ? "bg-brand text-on-brand hover:bg-brand-hover" : "bg-sunken text-ink hover:bg-line");
   const side = (key: "people" | "chat" | "transcript") => setPanel((p) => (p === key ? null : key));
 
   return (
@@ -1415,9 +1450,9 @@ function MeetingRoom({
       )}
 
       {/* Top bar */}
-      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 md:px-4">
+      <div className={cn("flex items-center justify-between gap-2 border-b border-line px-3 py-2 md:px-4 short:py-0.5", showBoard && "short:hidden")}>
         <div className="flex min-w-0 items-center gap-2 md:gap-3">
-          <span className="grid size-8 shrink-0 place-items-center bg-brand font-heading text-lg text-on-brand">T</span>
+          <span className="grid size-8 shrink-0 place-items-center bg-brand font-heading text-lg text-on-brand short:size-6 short:text-sm">T</span>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{title}</p>
             <p className="font-mono text-xs text-muted" role="timer">{clock(elapsed)}</p>
@@ -1452,6 +1487,18 @@ function MeetingRoom({
         </div>
       </div>
       {pausedUntil && pausedUntil > now && <AudioPausedBar bookingId={bookingId} until={pausedUntil} guest={guest} />}
+      {/* Warnings push the class down a little instead of covering the board's tools or the buttons. */}
+      <SafetyAlert alert={safetyAlert} onDismiss={dismissSafety} />
+      {cameraAlert && (
+        <p className="bg-danger px-4 py-2.5 text-sm text-white" role="alert" data-camera-alert>
+          <span className="font-bold">{GUARD_TEXT.title}</span> {cameraAlert}
+        </p>
+      )}
+      {micAlert && (
+        <p className="bg-danger px-4 py-2.5 text-sm text-white" role="alert" data-mic-alert>
+          <span className="font-bold">{GUARD_TEXT.title}</span> {micAlert}
+        </p>
+      )}
       <SafetyBanner onReport={canReport ? () => setReportOpen(true) : undefined} onDevice={deviceRead} guest={guest} />
 
       {/* Main area */}
@@ -1476,10 +1523,11 @@ function MeetingRoom({
             </>
           ) : (
             <div
-              className="grid flex-1 gap-2"
+              className="grid min-h-0 flex-1 gap-2 overflow-y-auto"
               style={{
                 gridTemplateColumns: isNarrow ? (camTracks.length <= 2 ? "1fr" : "repeat(2,1fr)") : camTracks.length <= 1 ? "1fr" : camTracks.length <= 4 ? "repeat(2,1fr)" : "repeat(3,1fr)",
-                gridAutoRows: "1fr",
+                // Every tile fits the screen: a large camera picture never pushes the other person off it.
+                gridAutoRows: "minmax(96px, 1fr)",
               }}
             >
               {camTracks.map((t) => tile(t))}
@@ -1489,7 +1537,7 @@ function MeetingRoom({
 
         {/* Whiteboard: mounted for the whole class (strokes live here, and someone must answer a late joiner); closing only hides it. */}
         <div className={cn(showBoard ? cn("absolute inset-0 z-30 flex w-full flex-col md:relative md:inset-auto md:z-auto", boardFull ? "md:w-full" : "md:w-1/2") : "hidden", "border-l border-line")}>
-          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-3 py-1.5">
+          <div className="flex items-center justify-between gap-2 border-b border-line bg-surface px-3 py-1.5 short:hidden">
             <span className="flex min-w-0 items-center gap-2 text-sm font-semibold">
               <PenLine className="size-4 shrink-0" aria-hidden /> <span className="truncate">Whiteboard</span>
               {!boardCanDraw && <span className="shrink-0 text-xs font-normal text-warning">View only</span>}
@@ -1506,7 +1554,7 @@ function MeetingRoom({
             </div>
           </div>
           <div className="min-h-0 flex-1">
-            <MeetingWhiteboard isHost={isHost} bookingId={bookingId} title={title} participants={others} onCanDrawChange={setBoardCanDraw} onCaught={(res) => caught("board", res)} checkDrawings={safety.images && safety.whiteboard} keepRef={keepBoardRef} />
+            <MeetingWhiteboard isHost={isHost} bookingId={bookingId} title={title} participants={others} onCanDrawChange={setBoardCanDraw} onCaught={(res) => caught("board", res)} onHostDrew={openBoardOnce} checkDrawings={safety.images && safety.whiteboard} keepRef={keepBoardRef} />
           </div>
         </div>
 
@@ -1614,7 +1662,7 @@ function MeetingRoom({
 
       {/* Captions */}
       {captionsOn && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-24 z-30 flex justify-center px-4">
+        <div className="pointer-events-none absolute inset-x-0 bottom-44 z-30 md:bottom-24 short:bottom-12 flex justify-center px-4">
           <div className="flex min-h-[56px] w-full max-w-2xl flex-col justify-center bg-black/80 px-5 py-3 text-white" aria-live="polite">
             {lines.length || interim ? (
               <>
@@ -1639,7 +1687,7 @@ function MeetingRoom({
       )}
 
       {reactions.length > 0 && (
-        <div className="pointer-events-none absolute bottom-24 left-3 z-[45] flex flex-col-reverse gap-1.5" aria-live="polite">
+        <div className="pointer-events-none absolute bottom-44 left-3 z-[45] md:bottom-24 short:bottom-12 flex flex-col-reverse gap-1.5" aria-live="polite">
           {reactions.map((r) => {
             const p = r.identity === me.identity ? null : room.getParticipantByIdentity(r.identity);
             return (
@@ -1651,25 +1699,8 @@ function MeetingRoom({
           })}
         </div>
       )}
-      <SafetyAlert alert={safetyAlert} onDismiss={dismissSafety} />
-      {cameraAlert && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-44 z-[57] flex justify-center px-3" data-camera-alert>
-          <div className="max-w-xl bg-danger px-4 py-3 text-sm text-white shadow-2xl" role="alert">
-            <p className="font-bold">{GUARD_TEXT.title}</p>
-            <p className="mt-0.5">{cameraAlert}</p>
-          </div>
-        </div>
-      )}
-      {micAlert && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-60 z-[57] flex justify-center px-3" data-mic-alert>
-          <div className="max-w-xl bg-danger px-4 py-3 text-sm text-white shadow-2xl" role="alert">
-            <p className="font-bold">{GUARD_TEXT.title}</p>
-            <p className="mt-0.5">{micAlert}</p>
-          </div>
-        </div>
-      )}
       {guard && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-24 z-[56] flex justify-center px-3" data-screen-guard={guard.state}>
+        <div className="pointer-events-none absolute inset-x-0 bottom-44 z-[56] md:bottom-24 short:bottom-12 flex justify-center px-3" data-screen-guard={guard.state}>
           {guard.state === "hidden" || (guard.state === "paused" && guard.found) ? (
             <div className="max-w-xl bg-danger px-4 py-3 text-sm text-white shadow-2xl" role="alert">
               <p className="font-bold">{GUARD_TEXT.title}</p>
@@ -1694,10 +1725,10 @@ function MeetingRoom({
         </div>
       )}
 
-      {/* Controls */}
-      <div className="flex flex-col-reverse gap-2 border-t border-line px-2 py-2 md:flex-row md:items-center md:justify-between md:gap-0 md:px-6 md:py-3">
-        <div className="hidden w-40 font-mono text-sm text-muted md:block">{clock(elapsed)}</div>
-        <div className="flex flex-wrap items-center justify-center gap-2 md:gap-3">
+      {/* Controls. A phone held sideways has no height to spare: there they are one low row. */}
+      <div className="flex flex-col-reverse gap-2 border-t border-line px-2 py-2 md:flex-row md:items-center md:justify-between md:gap-0 md:px-6 md:py-3 short:flex-row short:items-center short:justify-between short:gap-2 short:px-2 short:py-1">
+        <div className="hidden w-40 font-mono text-sm text-muted md:block short:hidden">{clock(elapsed)}</div>
+        <div className="flex flex-wrap items-center justify-center gap-2 md:gap-3 short:shrink-0 short:flex-nowrap short:gap-1.5">
           <button type="button" onClick={() => void toggle("mic")} disabled={!!pausedUntil && pausedUntil > now} className={cn(control(false, !isMicrophoneEnabled), "disabled:opacity-50")} aria-label={pausedUntil && pausedUntil > now ? "Audio paused" : isMicrophoneEnabled ? "Mute" : "Unmute"} title={pausedUntil && pausedUntil > now ? (guest ? "Your microphone is off for the rest of this class" : "Your audio is paused for the others for now") : isMicrophoneEnabled ? "Mute" : "Unmute"}>
             {isMicrophoneEnabled ? <Mic className="size-5" /> : <MicOff className="size-5" />}
           </button>
@@ -1760,9 +1791,9 @@ function MeetingRoom({
               {recBusy ? <Loader2 className="size-5 animate-spin" /> : recording ? <Square className="size-4 fill-current" /> : <Circle className="size-5 fill-danger text-danger" />}
             </button>
           )}
-          <button type="button" onClick={() => void leave(false)} disabled={leaving} className="flex h-12 items-center gap-2 rounded-full bg-danger px-5 text-sm font-semibold text-white hover:bg-danger/85 disabled:opacity-60 md:px-7">
+          <button type="button" onClick={() => void leave(false)} disabled={leaving} aria-label="Leave" className="flex h-12 items-center gap-2 rounded-full bg-danger px-5 text-sm font-semibold text-white hover:bg-danger/85 disabled:opacity-60 md:px-7 short:h-9 short:px-3">
             {leaving ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <PhoneOff className="size-5" aria-hidden />}
-            {leaving ? "Leaving…" : "Leave"}
+            <span className="short:hidden">{leaving ? "Leaving…" : "Leave"}</span>
           </button>
           {isHost &&
             (confirmEnd ? (
@@ -1776,14 +1807,14 @@ function MeetingRoom({
                 </button>
               </span>
             ) : (
-              <button type="button" onClick={() => setConfirmEnd(true)} disabled={leaving} className="h-12 rounded-full border border-danger/50 px-4 text-sm font-semibold text-red-300 hover:bg-danger/15 disabled:opacity-60" title="End the class for everyone">
-                <span className="md:hidden">End</span>
-                <span className="hidden md:inline">End class</span>
+              <button type="button" onClick={() => setConfirmEnd(true)} disabled={leaving} className="h-12 rounded-full border border-danger/50 px-4 short:h-9 short:px-3 text-sm font-semibold text-red-300 hover:bg-danger/15 disabled:opacity-60" title="End the class for everyone">
+                <span className="md:hidden short:inline">End</span>
+                <span className="hidden md:inline short:hidden">End class</span>
               </button>
             ))}
         </div>
-        <div className="flex w-full items-center justify-center gap-2 overflow-x-auto pb-0.5 md:w-auto md:justify-end">
-          <button type="button" onClick={toggleCaptions} className={cn("relative h-10 border px-3 text-sm font-bold", captionsOn ? "border-brand bg-brand text-on-brand" : "border-line bg-sunken hover:bg-line")} aria-pressed={captionsOn} title="Live captions (CC)">
+        <div className="flex w-full items-center gap-2 overflow-x-auto pb-0.5 [justify-content:safe_center] md:w-auto md:overflow-visible md:[justify-content:flex-end] short:w-auto short:min-w-0 short:gap-1.5 short:pb-0">
+          <button type="button" onClick={toggleCaptions} className={cn("relative h-10 border px-3 text-sm font-bold short:h-9 short:px-2", captionsOn ? "border-brand bg-brand text-on-brand" : "border-line bg-sunken hover:bg-line")} aria-pressed={captionsOn} title="Live captions (CC)">
             CC
             {captionsOn && <span className={cn("absolute -right-1 -top-1 size-3 rounded-full border-2 border-page", captionStatus === "listening" ? "animate-pulse bg-live" : captionStatus === "error" ? "bg-danger" : "bg-warning")} />}
           </button>
@@ -1801,7 +1832,7 @@ function MeetingRoom({
                 {isHost && " ▾"}
               </button>
               {langOpen && (
-                <div className="absolute bottom-12 right-0 z-50 w-56 border border-line bg-surface shadow-2xl">
+                <div className="fixed bottom-44 right-4 z-[60] w-56 border border-line bg-surface shadow-2xl md:absolute md:bottom-12 md:right-0 short:fixed short:bottom-12 short:right-2">
                   <input autoFocus value={langSearch} onChange={(e) => setLangSearch(e.target.value)} placeholder="Search language…" aria-label="Search language" className="w-full border-b border-line bg-canvas px-3 py-2 text-sm text-ink outline-none" />
                   <div className="max-h-52 overflow-y-auto">
                     {LANGUAGES.filter(([, label]) => label.toLowerCase().includes(langSearch.toLowerCase())).map(([code, label]) => (

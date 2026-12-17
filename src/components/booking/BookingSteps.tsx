@@ -19,6 +19,7 @@ import { PAY_METHOD_LABEL } from "@/lib/data/platform";
 import { useApp } from "@/lib/store";
 import { paymentProviderName } from "@/lib/checkout";
 import { useNow, useSlotBookings } from "@/lib/store/hooks";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { MAX_WEEKLY_LESSONS } from "@/lib/booking";
 import { generateSlots, weeklyStarts } from "@/lib/time";
 
@@ -167,13 +168,13 @@ export function DetailsStep({
             options={tutor.modes.map((m) =>
               m === "online"
                 ? { value: m, label: "Online", icon: <Monitor />, description: onlineAllowed ? "Lesson page with a private meeting link." : "Temporarily unavailable.", disabled: !onlineAllowed }
-                : { value: m, label: "In person", icon: <Users />, description: `Within ~${tutor.serviceRadiusMiles} mi of ${tutor.city}, ${tutor.state}.` },
+                : { value: m, label: "In person", icon: <Users />, description: `Within ~${formatDistance(tutor.serviceRadiusMiles, distanceUnit(tutor.country))} of ${tutor.city}, ${tutor.state}.` },
             )}
           />
         ) : (
           <p className="flex items-center gap-2 rounded-lg border border-line bg-canvas px-4 py-3 text-sm text-ink-2">
             {tutor.modes[0] === "online" ? <Monitor className="size-4 text-subtle" aria-hidden /> : <Users className="size-4 text-subtle" aria-hidden />}
-            {tutor.modes[0] === "online" ? "Online lesson" : `In person, within ~${tutor.serviceRadiusMiles} mi of ${tutor.city}, ${tutor.state}`}
+            {tutor.modes[0] === "online" ? "Online lesson" : `In person, within ~${formatDistance(tutor.serviceRadiusMiles, distanceUnit(tutor.country))} of ${tutor.city}, ${tutor.state}`}
           </p>
         )}
         {draft.mode === "in_person" && <InPersonSafety tutorName={tutor.firstName} className="mt-3" />}
@@ -697,10 +698,10 @@ export function SuccessStep({
           </Button>
         )}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button asChild size="lg" variant={booking.mode === "online" && confirmed ? "secondary" : "primary"} className="flex-1">
+          <Button asChild size="lg" variant={booking.mode === "online" && confirmed ? "secondary" : "primary"} className="sm:flex-1">
             <Link href={`/dashboard/bookings/${booking.id}`}>View booking</Link>
           </Button>
-          <Button size="lg" variant="secondary" className="flex-1" onClick={onMessage} loading={messaging}>
+          <Button size="lg" variant="secondary" className="sm:flex-1" onClick={onMessage} loading={messaging}>
             Message {tutor.firstName}
           </Button>
         </div>

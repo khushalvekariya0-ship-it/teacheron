@@ -90,7 +90,7 @@ export function InlineAlert({ tone = "info", title, children, className, action 
     success: "border-success-200 bg-success-50 text-success",
   }[tone];
   return (
-    <div role={tone === "danger" ? "alert" : "note"} className={cn("flex items-start gap-3 rounded-lg border px-4 py-3 text-sm", styles, className)}>
+    <div role={tone === "danger" ? "alert" : "note"} className={cn("flex items-start gap-3 rounded-lg border px-4 py-3 text-sm", action && "max-sm:flex-col", styles, className)}>
       <div className="min-w-0 flex-1">
         {title && <p className="font-medium">{title}</p>}
         {children && <div className={cn("text-ink-2", title && "mt-0.5")}>{children}</div>}

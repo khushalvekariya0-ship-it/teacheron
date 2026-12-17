@@ -17,11 +17,11 @@ import { ConfirmDialog, Dialog, DialogBody, DialogContent, DialogFooter, Dropdow
 import { EmptyState } from "@/components/ui/States";
 import { toast } from "@/components/ui/Toast";
 import { useApp } from "@/lib/store";
-import { useNow, useSession, useListedTutors, useViewerCurrency, useViewerTimezone } from "@/lib/store/hooks";
+import { useDistanceUnit, useNow, useSession, useListedTutors, useViewerCurrency, useViewerTimezone } from "@/lib/store/hooks";
 import { jobFilterPoint, jobMatches, parseJobFilters } from "@/lib/job-search";
 import { formatRate, parseTutorSearch, searchTutors, SCHEDULE_PRESETS, SORT_OPTIONS, type TutorSearch } from "@/lib/search";
 import { GRADE_LABEL, LEVEL_LABEL, MODE_LABEL, TIMES_OF_DAY, TUTOR_CATEGORY_LABEL, subjectName } from "@/lib/data/catalog";
-import { locationLabel } from "@/lib/data/geo";
+import { formatDistance, locationLabel } from "@/lib/data/geo";
 import { formatDate } from "@/lib/format";
 import type { Currency } from "@/lib/money";
 
@@ -33,14 +33,14 @@ const FREQUENCY_OPTIONS: { value: AlertFrequency; label: string }[] = [
 ];
 
 /** Readable chips for a tutor-search URL. Rates are in the visitor's own currency, as the search runs. */
-function tutorChips(s: TutorSearch, currency: Currency): string[] {
+function tutorChips(s: TutorSearch, currency: Currency, unit: "mi" | "km"): string[] {
   const chips: string[] = [];
   if (s.q) chips.push(`“${s.q}”`);
   if (s.subject) chips.push(subjectName(s.subject));
   if (s.grade) chips.push(GRADE_LABEL[s.grade]);
   else if (s.level) chips.push(LEVEL_LABEL[s.level] ?? s.level);
   if (s.mode) chips.push(MODE_LABEL[s.mode]);
-  if (s.location) chips.push(`Near ${locationLabel(s.location)}${s.radius ? ` · ${s.radius} mi` : ""}`);
+  if (s.location) chips.push(`Near ${locationLabel(s.location)}${s.radius ? ` · ${formatDistance(s.radius, unit)}` : ""}`);
   if (s.schedule) chips.push(SCHEDULE_PRESETS.find((p) => p.value === s.schedule)?.label ?? s.schedule);
   if (s.days?.length) chips.push(s.days.join(", "));
   if (s.times?.length) chips.push(s.times.map((t) => TIMES_OF_DAY.find((x) => x.value === t)?.label ?? t).join(", "));
@@ -86,6 +86,7 @@ function Inner({ me }: { me: User }) {
   const tutors = useListedTutors();
   const now = useNow(60_000);
   const currency = useViewerCurrency();
+  const unit = useDistanceUnit();
   const [renaming, setRenaming] = React.useState<SavedSearch | null>(null);
   const [deleting, setDeleting] = React.useState<SavedSearch | null>(null);
   const isTutor = me.role === "tutor";
@@ -99,7 +100,7 @@ function Inner({ me }: { me: User }) {
           const params = new URLSearchParams(s.query);
           if (s.kind === "tutors") {
             const parsed = parseTutorSearch(params);
-            return { search: s, chips: tutorChips(parsed, currency), count: searchTutors(tutors, parsed, currency).length, noun: "tutor", href: `/tutors${params.size ? `?${params}` : ""}` };
+            return { search: s, chips: tutorChips(parsed, currency, unit), count: searchTutors(tutors, parsed, currency).length, noun: "tutor", href: `/tutors${params.size ? `?${params}` : ""}` };
           }
           const filters = parseJobFilters(params);
           const point = jobFilterPoint(filters);

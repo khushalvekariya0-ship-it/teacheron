@@ -159,7 +159,7 @@ export function SubjectPageView({ slug, initial }: { slug: string; initial?: Sub
               ))}
             </Stagger>
             <Reveal className="mt-10 flex flex-wrap gap-3">
-              <Button asChild variant="secondary">
+              <Button asChild variant="secondary" className="max-sm:h-auto max-sm:min-h-11 max-sm:whitespace-normal max-sm:py-2">
                 <Link href={searchHref}>
                   Filter {subject.name} tutors by grade, schedule and budget <ArrowRight />
                 </Link>

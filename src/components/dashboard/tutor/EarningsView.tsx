@@ -20,7 +20,7 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { NeedsTutorProfile } from "./shared";
 import { PAYOUT_METHOD_NAME, PayoutDetailsCard } from "./PayoutDetails";
 import { payoutBalances } from "@/lib/earnings";
-import { DAY_MS, chartCurrency, grossCents, isCleared, isEarned, learnerIdOf, netCents, sumCents, useLearnerName, useMyBookings, useMyTutor, weeklyNet } from "./hooks";
+import { DAY_MS, chartCurrency, grossCents, isCleared, isEarned, keptCents, learnerIdOf, sumCents, useLearnerName, useMyBookings, useMyTutor, weeklyNet } from "./hooks";
 
 type TxStatus = "available" | "clearing" | "upcoming" | "on_hold" | "refunded";
 
@@ -85,20 +85,20 @@ export function EarningsView() {
       const base = { booking: b, currency: asCurrency(b.currency), learner: nameOf(learnerIdOf(b)), gross: grossCents(b), fee: b.platformFeeCents, refund };
       if (isEarned(b)) {
         const cleared = isCleared(b, now, policy);
-        out.push({ ...base, net: netCents(b), status: cleared ? "available" : "clearing", clearsAt: endMs(b) + policy.disputeWindowDays * DAY_MS });
+        out.push({ ...base, net: keptCents(b, payments), status: cleared ? "available" : "clearing", clearsAt: endMs(b) + policy.disputeWindowDays * DAY_MS });
       } else if ((b.status === "confirmed" || b.status === "in_progress") && b.paymentStatus === "paid") {
-        out.push({ ...base, net: netCents(b), status: "upcoming" });
+        out.push({ ...base, net: keptCents(b, payments), status: "upcoming" });
       } else if (b.status === "disputed") {
-        out.push({ ...base, net: netCents(b), status: "on_hold" });
+        out.push({ ...base, net: keptCents(b, payments), status: "on_hold" });
       } else if (refund > 0) {
         out.push({ ...base, net: 0, fee: 0, status: "refunded" });
       }
     }
     return out.sort((a, b) => b.booking.startUtc.localeCompare(a.booking.startUtc));
-  }, [bookings, refundFor, nameOf, now, policy]);
+  }, [bookings, payments, refundFor, nameOf, now, policy]);
 
   const chartIn = React.useMemo(() => chartCurrency(bookings, tutor?.currency), [bookings, tutor?.currency]);
-  const weekly = React.useMemo(() => weeklyNet(bookings, now, tz, 12, chartIn), [bookings, now, tz, chartIn]);
+  const weekly = React.useMemo(() => weeklyNet(bookings, payments, now, tz, 12, chartIn), [bookings, payments, now, tz, chartIn]);
 
   if (!tutor) return <NeedsTutorProfile what="earnings" />;
 

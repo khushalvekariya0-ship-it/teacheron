@@ -6,9 +6,9 @@ import type { Grade, Level, TutorCategory } from "@/lib/types";
 import { RADIUS_OPTIONS, ratePresets, type TutorSearch } from "@/lib/search";
 import { getSubject, subjectName, GRADES, LANGUAGES, LEARNING_SUPPORT, LEVELS, TIMES_OF_DAY, TUTOR_CATEGORIES } from "@/lib/data/catalog";
 import { SubjectFilterSearch } from "./FilterBar";
-import { useCatalog, useViewerCountry, useViewerCurrency } from "@/lib/store/hooks";
+import { useCatalog, useDistanceUnit, useViewerCountry, useViewerCurrency } from "@/lib/store/hooks";
 import { currencySymbol } from "@/lib/money";
-import { locationLabel, resolveLocation } from "@/lib/data/geo";
+import { formatDistance, locationLabel, resolveLocation } from "@/lib/data/geo";
 import { findPlace, looksPostal } from "@/lib/find-place";
 import { postalLabel } from "@/lib/postal";
 import { cn } from "@/lib/utils";
@@ -296,6 +296,7 @@ export function FilterPanel({
   defaultOpen?: FilterGroupKey[];
   pendingRef?: PendingPlace;
 }) {
+  const unit = useDistanceUnit();
   const set = (patch: Patch) => onChange(applyPatch(value, patch));
   // Main subjects here; their topics are searched in "Specialty" (there are thousands).
   const catalog = useCatalog();
@@ -363,7 +364,7 @@ export function FilterPanel({
                 disabled={!value.location}
                 onChange={(e) => set({ radius: e.target.value ? Number(e.target.value) : undefined })}
                 placeholder="Tutor's own service area"
-                options={RADIUS_OPTIONS.map((r) => ({ value: String(r), label: `Within ${r} miles` }))}
+                options={RADIUS_OPTIONS.map((r) => ({ value: String(r), label: `Within ${formatDistance(r, unit)}` }))}
               />
             </Field>
           </AccordionContent>

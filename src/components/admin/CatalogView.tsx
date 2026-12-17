@@ -7,7 +7,7 @@ import type { Subject, SubjectCategory, Tutor } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useAdminCatalog, useTutors } from "@/lib/store/hooks";
 import { MODE_LABEL, STARTER_SUBJECTS, STARTER_SUBJECT_CATEGORIES, US_TIMEZONES, slugify } from "@/lib/data/catalog";
-import { METROS, distanceMiles, type Metro } from "@/lib/data/geo";
+import { METROS, distanceMiles, distanceUnit, formatDistance, type Metro } from "@/lib/data/geo";
 import { pluralize } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -693,7 +693,7 @@ function MetroSheet({ row: current, publicRoutes, onClose }: { row: MetroRow | n
             <Section title={`In person, in range (${row.inPerson.length})`} description="Tutors whose service radius reaches the metro centre.">
               <TutorList
                 empty="No in-person tutor covers this metro yet."
-                items={row.inPerson.map(({ tutor: t, miles }) => ({ tutor: t, meta: `${miles.toFixed(1)} mi away · serves ${t.serviceRadiusMiles} mi from ${t.city}` }))}
+                items={row.inPerson.map(({ tutor: t, miles }) => ({ tutor: t, meta: `${formatDistance(miles, distanceUnit(t.country))} away · serves ${formatDistance(t.serviceRadiusMiles, distanceUnit(t.country))} from ${t.city}` }))}
               />
             </Section>
             <Section title={`Based here (${row.based.length})`} description="Tutors whose profile city is this metro.">

@@ -304,6 +304,7 @@ export function MeetingWhiteboard({
   participants,
   onCanDrawChange,
   onCaught,
+  onHostDrew,
   checkDrawings = true,
   keepRef,
 }: {
@@ -315,6 +316,8 @@ export function MeetingWhiteboard({
   onCanDrawChange?: (canDraw: boolean) => void;
   /** The server found contact details in this person's drawing (the class warning is shown from it). */
   onCaught?: (res: SafetyResult) => void;
+  /** The host put something on the board (or it already had something when this person joined). */
+  onHostDrew?: () => void;
   /** Read this person's drawings for contact details (Admin → Chat safety → Settings: pictures). */
   checkDrawings?: boolean;
   /** Gets the function that saves the board and keeps its pages on the lesson page (called when the host leaves). */
@@ -353,6 +356,8 @@ export function MeetingWhiteboard({
   const [lastShape, setLastShape] = React.useState<ShapeTool>("rect");
   const [shapesOpen, setShapesOpen] = React.useState(false);
   const [saveOpen, setSaveOpen] = React.useState(false);
+  /** On a phone the colours, sizes and the rest open with one button, so the board keeps the screen. */
+  const [moreTools, setMoreTools] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   // Strokes this person has sent to everyone (a stroke brought back by undo/redo that was never checked is checked first).
   const sentRef = React.useRef(new Set<string>());
@@ -734,6 +739,11 @@ export function MeetingWhiteboard({
     if (isHost) sendSnapshot();
   }, [isHost, sendSnapshot]);
 
+  const onHostDrewRef = React.useRef(onHostDrew);
+  React.useEffect(() => {
+    onHostDrewRef.current = onHostDrew;
+  }, [onHostDrew]);
+
   /* ── receiving ───────────────────────────────────────────────────────── */
 
   React.useEffect(() => {
@@ -782,6 +792,7 @@ export function MeetingWhiteboard({
           strokesRef.current = [...clean, ...strokesRef.current.filter((s) => heldRef.current.has(s.id) && !clean.some((c) => c.id === s.id))];
           resetHistory();
           redraw();
+          if (fromHost && clean.length) onHostDrewRef.current?.();
           if (!strokesRef.current.some((x) => x.id === selectedIdRef.current)) selectImage(null);
           else refreshSel();
           // Handed back by a student after the host refreshed: make it official for everyone.
@@ -840,6 +851,7 @@ export function MeetingWhiteboard({
           strokesRef.current.push(st);
           rebaseHistory((list) => (list.some((x) => x.id === st.id) ? list : [...list, st]));
           redraw();
+          if (fromHost) onHostDrewRef.current?.();
           return;
         }
         case TOPIC.page:
@@ -2329,7 +2341,7 @@ export function MeetingWhiteboard({
 
       {/* ── Toolbar ── */}
       {canDraw && (
-        <div className="z-10 flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2 py-1.5 text-ink">
+        <div className="z-10 flex flex-wrap items-center gap-1.5 border-b border-line bg-surface px-2 py-1.5 text-ink short:py-0.5">
           <div className="flex border border-line" data-board-tools="">
             <ToolBtn t="select" label="Select: move and resize a picture" icon={MousePointer2} tool={tool} setTool={pickTool} />
             <ToolBtn t="pen" label="Pen: for writing" icon={PenLine} tool={tool} setTool={pickTool} />
@@ -2377,8 +2389,27 @@ export function MeetingWhiteboard({
             </div>
             <ToolBtn t="text" label="Text" icon={Type} tool={tool} setTool={pickTool} />
           </div>
+          <div className="ml-auto hidden items-center gap-1 phone:flex">
+            <button type="button" onClick={undo} disabled={!histDepth.undo} className="grid size-8 place-items-center hover:bg-sunken disabled:opacity-40" aria-label="Undo">
+              <Undo2 className="size-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMoreTools((v) => !v);
+                setSaveOpen(false);
+              }}
+              className={cn("flex h-8 items-center gap-1 border border-line px-1.5", moreTools && "bg-sunken")}
+              aria-label="Colours, sizes and more tools"
+              aria-expanded={moreTools}
+              data-board-more=""
+            >
+              <span className="size-4 rounded-full border border-line" style={{ background: color }} aria-hidden />
+              <ChevronDown className={cn("size-3 transition-transform", moreTools && "rotate-180")} aria-hidden />
+            </button>
+          </div>
           {!guest && (
-            <>
+            <div className={cn("contents", !moreTools && "phone:hidden")}>
               <label className={cn("flex h-8 cursor-pointer items-center gap-1 border border-line px-2 text-[13px] hover:bg-sunken", pasting && "opacity-60")} title="Paste a screenshot (Ctrl+V) or choose an image">
                 <ImagePlus className="size-4" aria-hidden /> {pasting ? "Adding…" : "Image"}
                 <input
@@ -2414,7 +2445,7 @@ export function MeetingWhiteboard({
                   {(autoClip || pushCode) && <span className="size-1.5 rounded-full bg-live" />}
                 </button>
               )}
-            </>
+            </div>
           )}
           {pasteMsg && !privacyAlert && (
             <span className="max-w-[16rem] truncate text-xs text-live" role="status" title={pasteMsg}>
@@ -2437,22 +2468,23 @@ export function MeetingWhiteboard({
               Checking your drawing before others see it…
             </span>
           )}
-          <span className="mx-0.5 h-6 w-px bg-line" />
-          <div className="flex gap-1" data-board-colors={tool === "highlighter" ? "highlighter" : "ink"}>
+          <div className={cn("contents", !moreTools && "phone:hidden")}>
+          <span className="mx-0.5 h-6 w-px bg-line phone:hidden" />
+          <div className="flex gap-1 phone:gap-2" data-board-colors={tool === "highlighter" ? "highlighter" : "ink"}>
             {(tool === "highlighter" ? HL_COLORS : COLORS).map((c) => (
-              <button key={c} type="button" onClick={() => setColor(c)} aria-label={`Colour ${c}`} className={cn("size-6 rounded-full border-2 transition-transform", color === c ? "scale-110 border-brand" : "border-line")} style={{ background: c }} />
+              <button key={c} type="button" onClick={() => (setColor(c), setMoreTools(false))} aria-label={`Colour ${c}`} className={cn("size-6 rounded-full border-2 transition-transform", color === c ? "scale-110 border-brand" : "border-line")} style={{ background: c }} />
             ))}
           </div>
-          <span className="mx-0.5 h-6 w-px bg-line" />
+          <span className="mx-0.5 h-6 w-px bg-line phone:hidden" />
           <div className="flex items-center gap-1">
             {SIZES.map((s) => (
-              <button key={s} type="button" onClick={() => setSize(s)} aria-label={`Size ${s}`} className={cn("grid size-7 place-items-center", size === s ? "bg-brand" : "hover:bg-sunken")}>
+              <button key={s} type="button" onClick={() => (setSize(s), setMoreTools(false))} aria-label={`Size ${s}`} className={cn("grid size-7 place-items-center", size === s ? "bg-brand" : "hover:bg-sunken")}>
                 <span className={cn("rounded-full", size === s ? "bg-on-brand" : "bg-ink")} style={{ width: Math.min(s * 1.5, 18), height: Math.min(s * 1.5, 18) }} />
               </button>
             ))}
           </div>
-          <span className="mx-0.5 h-6 w-px bg-line" />
-          <button type="button" onClick={undo} disabled={!histDepth.undo} className="grid size-8 place-items-center hover:bg-sunken disabled:opacity-40" title={isHost ? "Undo (Ctrl+Z)" : "Undo your last change (Ctrl+Z)"} aria-label="Undo">
+          <span className="mx-0.5 h-6 w-px bg-line phone:hidden" />
+          <button type="button" onClick={undo} disabled={!histDepth.undo} className="grid size-8 place-items-center hover:bg-sunken disabled:opacity-40 phone:hidden" title={isHost ? "Undo (Ctrl+Z)" : "Undo your last change (Ctrl+Z)"} aria-label="Undo">
             <Undo2 className="size-4" />
           </button>
           <button type="button" onClick={redo} disabled={!histDepth.redo} className="grid size-8 place-items-center hover:bg-sunken disabled:opacity-40" title="Redo (Ctrl+Shift+Z)" aria-label="Redo">
@@ -2481,6 +2513,7 @@ export function MeetingWhiteboard({
               <Share2 className="size-4" aria-hidden /> Share
             </button>
           )}
+          </div>
         </div>
       )}
 
@@ -2591,9 +2624,41 @@ export function MeetingWhiteboard({
         </div>
         </div>
 
+        {/* The privacy alert in full, at the foot of the board (the toolbar line is too short for it, and the
+            top is where people write). */}
+        {privacyAlert && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3" role="alert" data-board-alert>
+            <div className="max-w-xl bg-danger px-4 py-3 text-sm text-white shadow-2xl">
+              <p className="font-bold">TutorLink Privacy Protection Alert!</p>
+              <p className="mt-0.5">{pasteMsg.replace(/^TutorLink Privacy Protection Alert! /, "")}</p>
+            </div>
+          </div>
+        )}
+
+        {canDraw && tool === "select" && !selBox && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 bg-night/85 px-3 py-1 text-xs text-white">Click a picture to move or resize it</div>
+        )}
+
+        {!canDraw && (
+          <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
+            {pasteMsg && (
+              <span className="max-w-[16rem] truncate bg-surface/95 px-2 py-1 text-xs text-live shadow" role="status" title={pasteMsg}>
+                {pasteMsg}
+              </span>
+            )}
+            <span className="pointer-events-none flex h-8 items-center gap-1 border border-warning/40 bg-warning-50 px-3 text-xs font-medium text-ink">
+              <Eye className="size-3.5" aria-hidden /> View only
+            </span>
+            {saveMenu("viewer")}
+          </div>
+        )}
+      </div>
+
+      {/* Pages and zoom: a bar under the board on a phone, so they never cover it; on its corners elsewhere. */}
+      <div className="flex shrink-0 items-center border-t border-line bg-surface md:contents short:contents">
         {/* Pages: whoever can draw turns them for everyone; the others see where they are. */}
         {(canDraw || pages > 1) && (
-          <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 border border-line bg-surface/95 px-1 py-1 text-xs text-ink shadow-lg" data-board-pages="">
+          <div className="z-10 flex items-center gap-1 px-1 py-1 text-xs text-ink md:absolute md:bottom-3 md:left-3 md:border md:border-line md:bg-surface/95 md:shadow-lg short:absolute short:bottom-1 short:left-1 short:bg-surface/95" data-board-pages="">
             {canDraw && (
               <button type="button" onClick={() => goPage(page - 1)} disabled={page === 0} className="grid size-7 place-items-center hover:bg-sunken disabled:opacity-35" aria-label="Previous page">
                 <ChevronLeft className="size-4" />
@@ -2644,7 +2709,7 @@ export function MeetingWhiteboard({
         )}
 
         {/* This screen's own view of the sheet. */}
-        <div className="absolute bottom-3 right-3 z-10 flex items-center border border-line bg-surface/95 text-xs text-ink shadow-lg" data-board-zoom="">
+        <div className="z-10 ml-auto flex items-center text-xs text-ink md:absolute md:bottom-3 md:right-3 md:border md:border-line md:bg-surface/95 md:shadow-lg short:absolute short:bottom-1 short:right-1" data-board-zoom="">
           <button type="button" onClick={() => zoomTo(ZOOMS[Math.max(0, ZOOMS.indexOf(zoom) - 1)])} disabled={zoom === ZOOMS[0]} className="grid size-8 place-items-center hover:bg-sunken disabled:opacity-35" aria-label="Zoom out">
             <ZoomOut className="size-4" />
           </button>
@@ -2660,35 +2725,6 @@ export function MeetingWhiteboard({
             <ZoomIn className="size-4" />
           </button>
         </div>
-
-        {/* The privacy alert in full, at the foot of the board (the toolbar line is too short for it, and the
-            top is where people write). */}
-        {privacyAlert && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3" role="alert" data-board-alert>
-            <div className="max-w-xl bg-danger px-4 py-3 text-sm text-white shadow-2xl">
-              <p className="font-bold">TutorLink Privacy Protection Alert!</p>
-              <p className="mt-0.5">{pasteMsg.replace(/^TutorLink Privacy Protection Alert! /, "")}</p>
-            </div>
-          </div>
-        )}
-
-        {canDraw && tool === "select" && !selBox && (
-          <div className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 bg-night/85 px-3 py-1 text-xs text-white">Click a picture to move or resize it</div>
-        )}
-
-        {!canDraw && (
-          <div className="absolute right-3 top-3 z-20 flex items-center gap-2">
-            {pasteMsg && (
-              <span className="max-w-[16rem] truncate bg-surface/95 px-2 py-1 text-xs text-live shadow" role="status" title={pasteMsg}>
-                {pasteMsg}
-              </span>
-            )}
-            <span className="pointer-events-none flex h-8 items-center gap-1 border border-warning/40 bg-warning-50 px-3 text-xs font-medium text-ink">
-              <Eye className="size-3.5" aria-hidden /> View only
-            </span>
-            {saveMenu("viewer")}
-          </div>
-        )}
       </div>
     </div>
   );

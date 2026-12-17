@@ -10,6 +10,7 @@ import { formatDateTime } from "@/lib/format";
 import { asCurrency, formatMoney } from "@/lib/money";
 import { useApp } from "@/lib/store";
 import { useHydrated, useNow, useListedTutors, useViewerTimezone } from "@/lib/store/hooks";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { Avatar } from "@/components/ui/Avatar";
@@ -266,7 +267,7 @@ const ROWS: RowDef[] = [
       <>
         {/* A tutor without a city yet shows just the lesson type, not a lone comma. */}
         {[t.city, t.state].filter(Boolean).join(", ")}
-        <span className="block text-[12.5px] text-muted">{t.modes.includes("in_person") && t.serviceRadiusMiles > 0 ? `In person within ~${t.serviceRadiusMiles} mi` : "Online only"}</span>
+        <span className="block text-[12.5px] text-muted">{t.modes.includes("in_person") && t.serviceRadiusMiles > 0 ? `In person within ~${formatDistance(t.serviceRadiusMiles, distanceUnit(t.country))}` : "Online only"}</span>
       </>
     ),
   },
@@ -407,7 +408,7 @@ export function CompareView() {
                           <button
                             type="button"
                             onClick={() => remove(t)}
-                            className="absolute right-2 top-2 grid size-7 place-items-center rounded-md text-muted hover:bg-surface hover:text-ink"
+                            className="absolute right-1 top-1 z-10 grid size-7 place-items-center rounded-md text-muted hover:bg-surface hover:text-ink sm:right-2 sm:top-2"
                             aria-label={`Remove ${t.firstName} from comparison`}
                           >
                             <X className="size-3.5" />

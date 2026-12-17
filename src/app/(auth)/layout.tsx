@@ -18,7 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </div>
         </div>
       </header>
-      <main id="main" className="flex flex-1 justify-center px-4 pb-14 pt-10 sm:px-6 sm:pt-14">
+      <main id="main" className="flex flex-1 justify-center overflow-x-clip px-4 pb-14 pt-10 sm:px-6 sm:pt-14">
         <div className="w-full max-w-[400px]">{children}</div>
       </main>
       <footer className="border-t border-line">

@@ -51,7 +51,7 @@ export function LessonLearning({ booking: b, learnerName, isTutor, tz, now }: { 
     <Card>
       <CardHeader
         title="Learning"
-        description={isTutor ? `Notes and homework you've shared with ${learnerName}${b.childId ? "'s family" : ""}.` : `Progress notes and homework from this tutor${b.childId ? ` for ${learnerName}` : ""}.`}
+        description={isTutor ? `Notes and homework you've shared with ${`${learnerName}${b.childId ? "'s family" : ""}`.replace(/\.$/, "")}.` : `Progress notes and homework from this tutor${b.childId ? ` for ${learnerName}` : ""}.`}
         action={
           canWrite ? (
             <div className="flex gap-2">

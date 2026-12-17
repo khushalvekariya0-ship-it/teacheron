@@ -272,6 +272,8 @@ export async function fileText(bytes: Buffer, extension: string, ctx?: ReadCtx):
 }
 
 const verdicts = new Map<string, FileCheck>();
+/** Files being read right now: asking again waits for the same reading. */
+const reading = new Map<string, Promise<FileCheck>>();
 
 /**
  * Checks one uploaded private file (by its storage path) for contact details. Stored files never
@@ -281,6 +283,15 @@ const verdicts = new Map<string, FileCheck>();
 export async function checkStoredFile(storagePath: string): Promise<FileCheck> {
   const known = verdicts.get(storagePath);
   if (known) return known;
+  let run = reading.get(storagePath);
+  if (!run) {
+    run = readStoredFile(storagePath).finally(() => reading.delete(storagePath));
+    reading.set(storagePath, run);
+  }
+  return run;
+}
+
+async function readStoredFile(storagePath: string): Promise<FileCheck> {
   let verdict: FileCheck;
   try {
     const bytes = await readPrivateBytes(storagePath).catch(() => null);

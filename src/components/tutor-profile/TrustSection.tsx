@@ -8,6 +8,7 @@ import type { Tutor, VerificationKind, VerificationStatus } from "@/lib/types";
 import { policySummary } from "@/lib/booking";
 import { useApp } from "@/lib/store";
 import { useSession } from "@/lib/store/hooks";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { VerificationChecks, VERIFICATION_LABEL } from "@/components/domain/Badges";
 import { Reveal } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
@@ -127,7 +128,7 @@ export function TrustSection({ tutor }: { tutor: Tutor }) {
             {inPerson ? <MapPin className="size-4 text-navy" aria-hidden /> : <Monitor className="size-4 text-navy" aria-hidden />} Service area
           </h3>
           <p className="mt-3 text-sm leading-relaxed text-ink-2">
-            {inPerson ? `Teaches in person within ~${tutor.serviceRadiusMiles} mi of ${tutor.city}, ${tutor.state}.` : `Teaches online. Based in ${tutor.city}, ${tutor.state}.`}
+            {inPerson ? `Teaches in person within ~${formatDistance(tutor.serviceRadiusMiles, distanceUnit(tutor.country))} of ${tutor.city}, ${tutor.state}.` : `Teaches online. Based in ${tutor.city}, ${tutor.state}.`}
             {inPerson && tutor.modes.includes("online") && " Also teaches online."}
           </p>
           <p className="mt-2 text-[12.5px] leading-relaxed text-muted">We never show a tutor&rsquo;s address. For in-person lessons you write the meeting place on the lesson page, where only the two of you see it.</p>

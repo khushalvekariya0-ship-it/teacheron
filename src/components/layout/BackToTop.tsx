@@ -11,11 +11,13 @@ const GAP = 16; // px between the button and the screen edge / a bottom bar
 
 /**
  * How far a bar pinned to the bottom of the screen (booking bar, compare tray, form actions…)
- * reaches up from the bottom edge. Bars opt in with `data-fixed-bottom`.
+ * reaches up from the bottom edge. Bars opt in with `data-fixed-bottom` ("phone" for those pinned
+ * only on a phone, and part of the page elsewhere).
  */
 function bottomBarClearance() {
   let clearance = 0;
   document.querySelectorAll<HTMLElement>("[data-fixed-bottom]").forEach((el) => {
+    if (el.dataset.fixedBottom === "phone" && window.innerWidth >= 640) return;
     const r = el.getBoundingClientRect();
     if (r.height === 0 || r.top >= window.innerHeight) return;
     clearance = Math.max(clearance, window.innerHeight - r.top);

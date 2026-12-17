@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Panel } from "@/components/marketing/Section";
 import { GRADE_LABEL, setLiveCatalog, subjectName } from "@/lib/data/catalog";
-import { publicCatalog, publishedRequirements } from "@/server/public";
+import { publicCatalog, publishedRequirements, requirementExists } from "@/server/public";
 import { truncate } from "@/lib/utils";
 import { JobDetail } from "@/components/jobs/JobDetail";
 import { budgetRange, locationLabel, modesLabel } from "@/components/jobs/jobUtils";
@@ -34,6 +35,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function TutorJobPage({ params }: Props) {
   const { id } = await params;
+  if (!(await publishedRequirements()).some((r) => r.id === id) && !(await requirementExists(id))) notFound();
   return (
     <Panel as="div">
       <JobDetail id={id} />

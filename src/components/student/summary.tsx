@@ -3,6 +3,7 @@ import type { StudentProfile, User } from "@/lib/types";
 import { GRADE_LABEL, MODE_LABEL, TIMES_OF_DAY, TUTOR_CATEGORY_LABEL, subjectName } from "@/lib/data/catalog";
 import { formatMoney, type Currency } from "@/lib/money";
 import { countryName } from "@/lib/location";
+import { formatDistance } from "@/lib/data/geo";
 import type { TutorSearch } from "@/lib/search";
 import { DAY_ORDER } from "@/components/jobs/jobUtils";
 import { EXPERIENCE_OPTIONS, GENDER_LABEL, PAYER_LABEL, PAY_METHOD_NAME, START_LABEL, TUTOR_GENDER_LABEL, budgetIsSet } from "./schema";
@@ -35,11 +36,11 @@ export function learningRows(p: StudentProfile): SummaryRow[] {
   ];
 }
 
-export function preferenceRows(p: StudentProfile): SummaryRow[] {
+export function preferenceRows(p: StudentProfile, unit: "mi" | "km"): SummaryRow[] {
   const format = p.modes
     .map((m, i) => {
       const label = i === 0 ? MODE_LABEL[m] : MODE_LABEL[m].toLowerCase();
-      return m === "in_person" ? `${label} (within ${p.travelMiles} miles)` : label;
+      return m === "in_person" ? `${label} (within ${formatDistance(p.travelMiles, unit)})` : label;
     })
     .join(" or ");
   return [

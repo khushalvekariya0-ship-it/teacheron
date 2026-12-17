@@ -29,7 +29,7 @@ import { Stagger, StaggerItem } from "@/components/motion";
 import { VERIFICATION_LABEL, VerificationStatusBadge } from "@/components/domain/Badges";
 import { MatchRing, NeedsTutorProfile } from "./shared";
 import {
-  chartCurrency, completionPercent, isEarned, isSameMonth, netCents, profileChecklist, useLearnerName, useMyBookings, useMyTutor, weeklyNet, learnerIdOf,
+  chartCurrency, completionPercent, isEarned, isSameMonth, keptCents, profileChecklist, useLearnerName, useMyBookings, useMyTutor, weeklyNet, learnerIdOf,
 } from "./hooks";
 import { APPLICATION_STATUS_META, budgetLabel, requirementCriteria } from "./jobs-shared";
 import { JoinVideoButton } from "@/components/dashboard/bookings/LessonVideo";
@@ -55,6 +55,7 @@ export function TutorOverview() {
   const tz = useViewerTimezone();
   const policy = useApp((s) => s.policy);
   const bookings = useMyBookings(tutor?.id);
+  const payments = useApp((s) => s.payments);
   const credits = useCreditBalance(tutor?.id);
   const creditsOn = useFlag("lead_credits");
   const requirements = useApp((s) => s.requirements);
@@ -74,10 +75,10 @@ export function TutorOverview() {
   );
   // Amounts stay in each booking's currency; a tutor who changed currency sees one total per currency.
   const monthEarned = React.useMemo(() => bookings.filter((b) => isEarned(b) && isSameMonth(b.startUtc, now, tz)), [bookings, now, tz]);
-  const monthNet = formatSums(monthEarned.map((b) => ({ amount: netCents(b), currency: b.currency })), tutor?.currency);
+  const monthNet = formatSums(monthEarned.map((b) => ({ amount: keptCents(b, payments), currency: b.currency })), tutor?.currency);
   const monthLessons = monthEarned.length;
   const chartIn = React.useMemo(() => chartCurrency(bookings, tutor?.currency), [bookings, tutor?.currency]);
-  const weekly = React.useMemo(() => weeklyNet(bookings, now, tz, 8, chartIn), [bookings, now, tz, chartIn]);
+  const weekly = React.useMemo(() => weeklyNet(bookings, payments, now, tz, 8, chartIn), [bookings, payments, now, tz, chartIn]);
   // A lesson that is live right now takes priority; otherwise the soonest upcoming one.
   const next = upcoming[0];
 
@@ -434,7 +435,7 @@ function NextLesson({ booking, now, tz, learner, joinable, linkMinutes }: { book
     <Card className="overflow-hidden">
       <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
         <div className="flex w-full shrink-0 flex-row items-center gap-4 rounded-xl bg-brand-gradient px-4 py-3.5 text-on-brand sm:w-36 sm:flex-col sm:items-start sm:gap-1">
-          <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-white/75">{live ? "Live now" : "Starts"}</span>
+          <span className="text-[12px] font-medium uppercase tracking-[0.08em] text-white">{live ? "Live now" : "Starts"}</span>
           <span className="text-xl font-semibold tabular-nums tracking-tight">{live ? formatTime(booking.startUtc, tz) : countdown(until)}</span>
         </div>
         <div className="min-w-0 flex-1">

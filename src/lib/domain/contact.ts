@@ -709,7 +709,17 @@ function findPhones(v: View, mode: ScanMode): [number, number][] {
     // "=" may sit just past the numbers looked at, so a little more is read for it).
     const around = units.filter((u) => u.start >= from && u.start <= from + 160);
     if (around.some((u) => u.sep.includes("=")) && around.some((u) => /[+×÷*^]/.test(u.sep))) continue;
-    if (sum(near) >= 7) spans.push([near[0].start, near[near.length - 1].end]);
+    if (sum(near) < 7) continue;
+    // A whole number first, then other words and a few digits ("… 9876543210 for lessons. I help classes 8 to 12"):
+    // it ends where the number does, so the sentence after it isn't hidden too.
+    let last = near.length - 1;
+    for (let k = 1; k < near.length; k++) {
+      if (near[k].gapWords > 2 && sum(near.slice(0, k)) >= 10 && sum(near.slice(k)) < 7) {
+        last = k - 1;
+        break;
+      }
+    }
+    spans.push([near[0].start, near[last].end]);
   }
   return spans;
 }

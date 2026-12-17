@@ -35,6 +35,8 @@ const regionsOf = (country: string): Region[] => (REGIONS[country] ?? []).map(([
 const UA = "TutorLink/1.0 (address lookup)";
 const cache = new Map<string, unknown>();
 const remember = <T,>(key: string, value: T): T => {
+  // "Nothing found" isn't kept: the service may only have been down.
+  if (value === null || (Array.isArray(value) && !value.length)) return value;
   if (cache.size > 1000) cache.delete(cache.keys().next().value!);
   cache.set(key, value);
   return value;
@@ -185,12 +187,18 @@ async function cityCodes(country: string, city: string, state: string): Promise<
     return [...new Set(exact.map((pl) => pl["post code"] ?? "").filter((z) => /^\d{5}$/.test(z)))].sort();
   }
   if (country === "IN") {
-    const c = norm(city);
-    const offices = (await indiaPost(`postoffice/${encodeURIComponent(city)}`)).filter((o) => !state || norm(o.State) === norm(state));
-    // Post offices in the city itself first; otherwise every office of the district by that name.
-    const inCity = offices.filter((o) => norm(o.Name).startsWith(c) || norm(o.Block) === c || norm(o.Division) === c);
-    const pick = inCity.length ? inCity : offices.filter((o) => norm(o.District) === c);
-    return [...new Set(pick.map((o) => o.Pincode ?? "").filter((p) => isPostalCode(p, "IN")))].sort().slice(0, 40);
+    try {
+      const c = norm(city);
+      const offices = (await indiaPost(`postoffice/${encodeURIComponent(city)}`)).filter((o) => !state || norm(o.State) === norm(state));
+      // Post offices in the city itself first; otherwise every office of the district by that name.
+      const inCity = offices.filter((o) => norm(o.Name).startsWith(c) || norm(o.Block) === c || norm(o.Division) === c);
+      const pick = inCity.length ? inCity : offices.filter((o) => norm(o.District) === c);
+      return [...new Set(pick.map((o) => o.Pincode ?? "").filter((p) => isPostalCode(p, "IN")))].sort().slice(0, 40);
+    } catch (e) {
+      // One code from the map can be another part of the city's, so none is offered: the person types their own.
+      console.warn("[geo] India Post can't be reached:", (e as Error).message);
+      return [];
+    }
   }
   // Elsewhere: the postal code the map gives for the town, when it has one.
   const found = await photon(`${city}${state ? `, ${state}` : ""}, ${countryName(country)}`, "city", country);
@@ -198,10 +206,29 @@ async function cityCodes(country: string, city: string, state: string): Promise<
   return [...new Set(town.map((p) => p.postcode!))].slice(0, 10);
 }
 
+/** An Indian PIN code's city and state from the map (India Post's service is often down): the town most places with that PIN are in. */
+async function pinFromMap(code: string): Promise<{ city: string; state: string } | null> {
+  const votes = new Map<string, { n: number; city: string; state: string }>();
+  for (const p of await photon(`${code} India`, "address", "IN")) {
+    if (p.postcode !== code || !p.city || !p.state) continue;
+    const key = `${norm(p.city)}|${norm(p.state)}`;
+    votes.set(key, { city: p.city, state: stateFor("IN", p.state) ?? p.state, n: (votes.get(key)?.n ?? 0) + 1 });
+  }
+  const best = [...votes.values()].sort((a, b) => b.n - a.n)[0];
+  return best ? { city: best.city, state: best.state } : null;
+}
+
 /** The city and state of a postal code, or null. */
 async function placeOf(country: string, code: string): Promise<{ city: string; state: string } | null> {
   if (country === "IN") {
-    const o = (await indiaPost(`pincode/${encodeURIComponent(code)}`))[0];
+    let offices: IndiaPost[];
+    try {
+      offices = await indiaPost(`pincode/${encodeURIComponent(code)}`);
+    } catch (e) {
+      console.warn("[geo] India Post can't be reached:", (e as Error).message);
+      return pinFromMap(code);
+    }
+    const o = offices[0];
     if (!o) return null;
     const city = o.Block && o.Block !== "NA" ? o.Block : (o.District ?? "");
     return city ? { city, state: stateFor("IN", o.State) ?? o.State ?? "" } : null;

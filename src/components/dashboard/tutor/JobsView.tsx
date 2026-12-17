@@ -14,6 +14,7 @@ import type { Level, Requirement, TeachingMode } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useCatalog, useCreditBalance, useFlag, useNow } from "@/lib/store/hooks";
+import { distanceUnit, formatDistance } from "@/lib/data/geo";
 import { scoreTutor, type MatchResult } from "@/lib/matching";
 import { GRADE_LABEL, LEVELS, MODE_LABEL, gradeToLevel, subjectName } from "@/lib/data/catalog";
 import { CREDITS_PER_APPLICATION } from "@/lib/data/platform";
@@ -402,7 +403,7 @@ function JobCard({ row, now, onSave, onApply }: { row: Row; now: number; onSave:
           <MapPin className="size-3.5 shrink-0 text-subtle" aria-hidden />
           <dd className="truncate">
             {req.city}, {req.state}
-            {match.distanceMiles != null && match.distanceMiles <= 100 && req.modes.includes("in_person") ? ` · ~${Math.max(1, Math.round(match.distanceMiles))} mi away` : ""}
+            {match.distanceMiles != null && match.distanceMiles <= 100 && req.modes.includes("in_person") ? ` · ~${formatDistance(Math.max(1, match.distanceMiles), distanceUnit(req.country))} away` : ""}
           </dd>
         </div>
         <div className="flex items-center gap-1.5">
