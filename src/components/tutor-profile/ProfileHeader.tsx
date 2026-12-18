@@ -94,7 +94,7 @@ export function ProfileHeader({ tutor, instant }: { tutor: Tutor; instant: boole
             {tutor.lessonsCompleted > 0 && (
               <li className="flex items-center gap-1.5">
                 <BookOpenCheck className="size-4 text-subtle" aria-hidden />
-                <span className="tabular-nums">{tutor.lessonsCompleted.toLocaleString("en-US")}</span> lessons completed
+                <span className="tabular-nums">{tutor.lessonsCompleted.toLocaleString("en-US")}</span> {tutor.lessonsCompleted === 1 ? "lesson" : "lessons"} completed
               </li>
             )}
             {tutor.responseTimeHours != null && (

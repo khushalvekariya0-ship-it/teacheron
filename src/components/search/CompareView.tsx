@@ -176,7 +176,7 @@ const ROWS: RowDef[] = [
     render: (t) => (
       <>
         <span className="font-medium text-ink">{t.experienceYears} years</span>
-        {t.lessonsCompleted > 0 && <span className="block text-[13px] text-muted">{t.lessonsCompleted.toLocaleString("en-US")} lessons completed</span>}
+        {t.lessonsCompleted > 0 && <span className="block text-[13px] text-muted">{t.lessonsCompleted.toLocaleString("en-US")} {t.lessonsCompleted === 1 ? "lesson" : "lessons"} completed</span>}
       </>
     ),
   },

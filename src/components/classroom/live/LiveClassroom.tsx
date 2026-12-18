@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import {
-  isTrackReference, LiveKitRoom, RoomAudioRenderer, useConnectionState, useLocalParticipant, useParticipants, useRoomContext, useTracks, VideoTrack, type TrackReferenceOrPlaceholder,
+  isTrackReference, LiveKitRoom, RoomAudioRenderer, useAudioPlayback, useConnectionState, useLocalParticipant, useParticipants, useRoomContext, useTracks, VideoTrack, type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
 import { ConnectionState, DisconnectReason, MediaDeviceFailure, RoomEvent, Track, type LocalAudioTrack, type Participant } from "livekit-client";
 import {
   AlertTriangle, Camera, Check, Circle, Copy, FileText, Flag, Hand, LayoutGrid, Link2, Loader2, Maximize2, MessageSquare, Mic, MicOff, Minimize2, MonitorUp, PenLine, PhoneOff,
-  RefreshCw, SmilePlus, Square, User as UserIcon, Users, Video, VideoOff,
+  RefreshCw, SmilePlus, Square, User as UserIcon, Users, Video, VideoOff, Volume2,
 } from "lucide-react";
 import { readMeta, REACTIONS, TOPIC, type JoinTicket } from "@/lib/classroom";
 import { maskMatches, scanContact, speechContact, speechEarlyContact, speechSplitContact } from "@/lib/domain/contact";
@@ -353,6 +353,8 @@ function MeetingRoom({
   deviceRetry: number;
 }) {
   const room = useRoomContext();
+  // iPhones (and some other browsers) refuse to play sound until the person taps the page: without this, the others can't be heard.
+  const { canPlayAudio, startAudio } = useAudioPlayback(room);
   const participants = useParticipants();
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
   const isHost = ticket.me.isHost;
@@ -1717,6 +1719,14 @@ function MeetingRoom({
       )}
       <ReportDialog bookingId={bookingId} open={reportOpen} onClose={() => setReportOpen(false)} onSent={(msg) => say(msg, 5000)} />
 
+      {!canPlayAudio && (
+        <div className="absolute inset-x-0 top-16 z-[57] flex justify-center px-4">
+          <button type="button" onClick={() => void startAudio().catch(() => {})} className="flex min-h-11 items-center gap-2 bg-brand px-4 py-2 text-sm font-semibold text-white shadow-xl">
+            <Volume2 className="size-4" aria-hidden />
+            Tap to hear the class
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="pointer-events-none absolute inset-x-0 top-16 z-[56] flex justify-center px-4">
           <p className="bg-night px-4 py-2 text-sm text-white shadow-xl" role="status">

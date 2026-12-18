@@ -14,12 +14,12 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className, href = "/", compact }: { className?: string; href?: string; compact?: boolean }) {
+export function Logo({ className, href = "/", compact, wordmarkClassName }: { className?: string; href?: string; compact?: boolean; wordmarkClassName?: string }) {
   return (
     <Link href={href} className={cn("group inline-flex items-center gap-2 rounded-md", className)} aria-label={`${SITE.name} home`}>
       <LogoMark className="size-7 transition-transform duration-300 group-hover:rotate-[-6deg]" />
       {!compact && (
-        <span className="font-heading text-[23px] leading-none text-ink">
+        <span className={cn("font-heading text-[23px] leading-none text-ink", wordmarkClassName)}>
           Tutor<em className="not-italic italic">Link</em>
         </span>
       )}

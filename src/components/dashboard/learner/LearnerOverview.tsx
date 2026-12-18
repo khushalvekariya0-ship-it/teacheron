@@ -376,10 +376,10 @@ function Overview({ me }: { me: User }) {
 
         <StaggerItem>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <TileLink href="/dashboard/bookings" label={`${d.upcoming.length} upcoming lessons. View bookings`}>
+            <TileLink href="/dashboard/bookings" label={`${d.upcoming.length} upcoming ${d.upcoming.length === 1 ? "lesson" : "lessons"}. View bookings`}>
               <StatTile label="Upcoming lessons" value={d.upcoming.length} icon={<CalendarClock />} hint={d.weekAhead ? `${d.weekAhead} in the next 7 days` : "Nothing in the next 7 days"} />
             </TileLink>
-            <TileLink href="/dashboard/progress" label={`${d.completed} lessons completed. View progress`}>
+            <TileLink href="/dashboard/progress" label={`${d.completed} ${d.completed === 1 ? "lesson" : "lessons"} completed. View progress`}>
               <StatTile label="Lessons completed" value={d.completed} icon={<BookOpenCheck />} hint="All time" />
             </TileLink>
             <TileLink href="/dashboard/homework" label={`${d.due.length} homework assignments due. View homework`}>

@@ -112,7 +112,8 @@ export function Navbar() {
       )}
     >
       <div className="container-page flex h-16 items-center gap-5 2xl:gap-8">
-        <Logo />
+        {/* On the narrowest phones (320px, e.g. an iPhone SE with Display Zoom) the name would push the menu button off the screen. */}
+        <Logo className="shrink-0" wordmarkClassName="max-[359px]:hidden" />
 
         <nav aria-label="Main" className="hidden xl:block">
           <ul className="flex items-center gap-0.5">
