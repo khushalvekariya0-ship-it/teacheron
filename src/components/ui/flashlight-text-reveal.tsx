@@ -391,7 +391,11 @@ function wanderAt(t: number): [number, number] {
 }
 // #endregion
 
-function compile(gl: WebGLRenderingContext, vert: string, frag: string) {
+/**
+ * Starts building the program without asking for the result: asking makes the page wait until the
+ * graphics driver has finished (a third of a second on slow ones). `linked` asks, once it's done.
+ */
+function beginProgram(gl: WebGLRenderingContext, vert: string, frag: string) {
   const program = gl.createProgram();
   if (!program) return null;
   for (const [type, source] of [
@@ -402,23 +406,34 @@ function compile(gl: WebGLRenderingContext, vert: string, frag: string) {
     if (!shader) return null;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      console.warn(gl.getShaderInfoLog(shader));
-      gl.deleteShader(shader);
-      gl.deleteProgram(program);
-      return null;
-    }
     gl.attachShader(program, shader);
     // Flagged for deletion; freed with the program.
     gl.deleteShader(shader);
   }
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.warn(gl.getProgramInfoLog(program));
-    gl.deleteProgram(program);
-    return null;
-  }
+  gl.flush();
   return program;
+}
+
+function linked(gl: WebGLRenderingContext, program: WebGLProgram) {
+  if (gl.getProgramParameter(program, gl.LINK_STATUS)) return true;
+  if (!gl.isContextLost()) console.warn(gl.getProgramInfoLog(program));
+  gl.deleteProgram(program);
+  return false;
+}
+
+/** Calls `cb` when the program is built, without holding up the page. Returns a cancel. */
+function whenBuilt(gl: WebGLRenderingContext, program: WebGLProgram, cb: () => void) {
+  const ext = gl.getExtension("KHR_parallel_shader_compile") as { COMPLETION_STATUS_KHR: number } | null;
+  const giveUp = performance.now() + 5000;
+  let timer = 0;
+  const check = () => {
+    if (!ext || gl.isContextLost() || performance.now() > giveUp || gl.getProgramParameter(program, ext.COMPLETION_STATUS_KHR)) cb();
+    else timer = window.setTimeout(check, 50);
+  };
+  // Browsers that can't say when it's done get a fixed head start.
+  timer = window.setTimeout(check, ext ? 50 : 700);
+  return () => window.clearTimeout(timer);
 }
 
 export default function FlashlightTextReveal({
@@ -476,16 +491,58 @@ export default function FlashlightTextReveal({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
-    if (!gl) {
-      setFailed(true);
-      return;
-    }
-    const program = compile(gl, VERT, FRAG);
-    if (!program) {
-      setFailed(true);
-      return;
-    }
+    // The wall sits in the footer of every page, so WebGL is only set up once it comes near the screen,
+    // and the loop only runs while it's on screen: otherwise it costs phones seconds of work on every page.
+    let visible = false; // near enough to draw
+    let stop: (() => void) | null = null;
+    let start: (() => void) | null = () => {
+      start = null;
+      const gl = canvas.getContext("webgl", { antialias: false, alpha: false });
+      const program = gl && beginProgram(gl, VERT, FRAG);
+      if (!gl || !program) {
+        setFailed(true);
+        return;
+      }
+      // Nothing drawn yet would show as black: the wall's own colour shows until the first frame.
+      canvas.style.visibility = "hidden";
+      const cancel = whenBuilt(gl, program, () => {
+        if (!linked(gl, program)) {
+          stop = null;
+          setFailed(true);
+          return;
+        }
+        canvas.style.visibility = "";
+        stop = setup(gl, program);
+      });
+      stop = () => {
+        cancel();
+        gl.deleteProgram(program);
+      };
+    };
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) start?.();
+      },
+      { rootMargin: "900px 0px" },
+    );
+    io.observe(canvas);
+    // Getting ready begins early; drawing waits until it's about to be seen.
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry.isIntersecting;
+        kickRef.current();
+      },
+      { rootMargin: "60px 0px" },
+    );
+    seen.observe(canvas);
+    return () => {
+      io.disconnect();
+      seen.disconnect();
+      stop?.();
+    };
+
+    function setup(gl: WebGLRenderingContext, program: WebGLProgram): (() => void) | null {
+    if (!canvas) return null;
 
     // One triangle that covers the viewport; cheaper than a quad's diagonal.
     const triangleBuffer = gl.createBuffer();
@@ -519,7 +576,8 @@ export default function FlashlightTextReveal({
     let raf = 0;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Soft colours and grain: one dot per CSS pixel is enough, and a sharp phone screen would cost 4x or more.
+      const dpr = 1;
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
       const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -576,11 +634,14 @@ export default function FlashlightTextReveal({
       }
 
       const easing = Math.abs(on - presence) > 0.001 || Math.abs(tx - light.x) > 0.0005 || Math.abs(ty - light.y) > 0.0005;
-      if ((moving || easing) && !document.hidden) raf = requestAnimationFrame(draw);
+      if ((moving || easing) && visible && !document.hidden) raf = requestAnimationFrame(draw);
     };
 
     const kick = () => {
-      if (!raf && !document.hidden) raf = requestAnimationFrame(draw);
+      if (!raf && visible && !document.hidden) {
+        last = 0;
+        raf = requestAnimationFrame(draw);
+      }
     };
     kick();
     kickRef.current = kick;
@@ -591,6 +652,7 @@ export default function FlashlightTextReveal({
     // The writing and any children sit above the canvas and would swallow its
     // pointer events, so track the pointer on the window and map it in.
     const onMove = (e: PointerEvent) => {
+      if (!visible) return;
       const r = canvas.getBoundingClientRect();
       pointer.inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
       pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
@@ -637,6 +699,7 @@ export default function FlashlightTextReveal({
       gl.deleteBuffer(triangleBuffer);
       gl.deleteProgram(program);
     };
+    }
   }, [reduced, generation]);
 
   // Before the loop paints its first mask the writing is a ghost. Without

@@ -75,9 +75,21 @@ export const SelectMenu = React.forwardRef<HTMLButtonElement, SelectMenuProps>(f
   const all = groups ? groups.flatMap((g) => g.options) : options;
   const selected = value === "" ? undefined : all.find((o) => o.value === value);
   const rootValue = value === "" ? (placeholder !== undefined ? NONE : "") : value;
+  // The list is only rendered while open. Closed, Radix would still render every item (into a hidden
+  // fragment) and register each one, which made long lists (all subjects) cost phones a second at load.
+  // The trigger shows our own label, so nothing visible depends on the closed list.
+  const [open, setOpen] = React.useState(false);
 
   return (
-    <SelectPrimitive.Root value={rootValue} onValueChange={(v) => onValueChange(v === NONE ? "" : v)} onOpenChange={onOpenChange} disabled={disabled}>
+    <SelectPrimitive.Root
+      value={rootValue}
+      onValueChange={(v) => onValueChange(v === NONE ? "" : v)}
+      onOpenChange={(o) => {
+        setOpen(o);
+        onOpenChange?.(o);
+      }}
+      disabled={disabled}
+    >
       <SelectPrimitive.Trigger
         ref={ref}
         {...triggerProps}
@@ -115,8 +127,8 @@ export const SelectMenu = React.forwardRef<HTMLButtonElement, SelectMenuProps>(f
             <ChevronUp className="size-4" aria-hidden />
           </SelectPrimitive.ScrollUpButton>
           <SelectPrimitive.Viewport className="p-1.5">
-            {placeholder !== undefined && <Item option={{ value: NONE, label: placeholder }} muted />}
-            {groups
+            {open && placeholder !== undefined && <Item option={{ value: NONE, label: placeholder }} muted />}
+            {!open ? null : groups
               ? groups.map((g, gi) => (
                   <SelectPrimitive.Group key={g.label}>
                     {(gi > 0 || placeholder !== undefined) && <SelectPrimitive.Separator className="mx-2 my-1.5 h-px bg-line" />}

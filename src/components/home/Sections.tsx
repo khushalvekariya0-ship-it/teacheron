@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import {
   ArrowRight,
@@ -32,10 +32,7 @@ import {
   Stagger,
   StaggerItem,
   WordReveal,
-  gsap,
-  useGSAP,
 } from "@/components/motion";
-import { prefersReducedMotion } from "@/components/motion/gsap";
 import {
   Section,
   SectionHeading,
@@ -98,29 +95,13 @@ const HERO_STEPS = [
 
 /*
  * The first screen: one photograph — two people working through formulas on a blackboard — across the
- * whole width, slowly drifting, with the page colour fading in over its left half so the words
+ * whole width, with the page colour fading in over its left half so the words
  * sit on something calm. Film grain ties the two together.
  */
 export function Hero() {
   const root = React.useRef<HTMLElement>(null);
   const router = useRouter();
-  useGSAP(
-    () => {
-      const items = gsap.utils.toArray<HTMLElement>("[data-hero-in]");
-      if (prefersReducedMotion()) {
-        gsap.set([...items, ...gsap.utils.toArray<HTMLElement>("[data-hero-photo]")], { autoAlpha: 1 });
-        return;
-      }
-      const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
-      tl.fromTo("[data-hero-photo]", { autoAlpha: 0, scale: 1.06 }, { autoAlpha: 1, scale: 1, duration: 1.8 }, 0.1).fromTo(
-        items,
-        { y: 18, autoAlpha: 0 },
-        { y: 0, autoAlpha: 1, duration: 0.9, stagger: 0.07 },
-        0.5,
-      );
-    },
-    { scope: root },
-  );
+  // The entrance is a CSS animation (globals.css, [data-hero-in]): it starts with the first paint, not after the scripts.
 
   return (
     // Only the backdrop is clipped, and the section sits above the next one: the search suggestions hang below it.
@@ -128,36 +109,36 @@ export function Hero() {
       {/* The backdrop is its own layer: iPhones cut the suggestions at the section edge when the grain blends outside it. */}
       <div className="pointer-events-none absolute inset-0 isolate -z-10 overflow-clip" aria-hidden>
         {/* The photograph, with a very slow drift so it feels alive */}
-        <div data-hero-photo data-reveal className="absolute inset-0">
-          <Image src="/images/hero-blackboard-2.jpg" alt="" fill preload sizes="100vw" className="object-cover object-[64%_20%] [animation:hero-drift_40s_ease-in-out_infinite_alternate]" />
+        <div data-hero-photo className="absolute inset-0">
+          <Image src="/images/hero-blackboard-2.jpg" alt="" fill preload sizes="100vw" className="object-cover object-[64%_20%]" />
         </div>
         {/* Page colour over the words' half, a fade along the bottom, and grain over everything */}
         <div className="absolute inset-0 bg-gradient-to-t from-page via-page/70 to-page/20 lg:bg-gradient-to-r lg:from-page lg:via-page/88 lg:to-page/10" />
         <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-t from-page to-transparent" />
-        <div className="absolute inset-0 opacity-[0.12] mix-blend-overlay" style={{ backgroundImage: GRAIN }} />
+        <div className="absolute inset-0 opacity-[0.05]" style={{ backgroundImage: GRAIN }} />
       </div>
 
       <div className="container-page grid min-h-[calc(100dvh-4rem)] items-center py-20 lg:min-h-[46rem] lg:grid-cols-12 lg:py-24">
         {/* On wide screens the words take the left half; the teachers stay in view on the right. */}
         <div className="lg:col-span-7">
-          <p data-hero-in data-reveal className="kicker max-lg:text-ink">
+          <p data-hero-in style={{ "--n": 0 } as React.CSSProperties} className="kicker max-lg:text-ink">
             Tutoring marketplace · online &amp; in person
           </p>
 
-          <h1 data-hero-in data-reveal className="mt-7 max-w-[13ch] font-heading text-[3.3rem] leading-[0.98] text-ink sm:text-[4.4rem] lg:text-[4.6rem] xl:text-[5.4rem]">
+          <h1 data-hero-in style={{ "--n": 1 } as React.CSSProperties} className="mt-7 max-w-[13ch] font-heading text-[3.3rem] leading-[0.98] text-ink sm:text-[4.4rem] lg:text-[4.6rem] xl:text-[5.4rem]">
             Learn with the right tutor. Grow with every <em>lesson.</em>
           </h1>
 
-          <p data-hero-in data-reveal className="mt-7 max-w-xl text-[17px] leading-relaxed text-ink-2 sm:text-[18px]">
+          <p data-hero-in style={{ "--n": 2 } as React.CSSProperties} className="mt-7 max-w-xl text-[17px] leading-relaxed text-ink-2 sm:text-[18px]">
             Online teachers and home tutors for any subject or skill: school, languages, music, yoga and much more. Search by subject and city, compare tutors and book a lesson in a few taps.
           </p>
 
           {/* The same "what and where" search as /tutors: any subject or skill, and a place. */}
-          <div data-hero-in data-reveal className="mt-9">
+          <div data-hero-in style={{ "--n": 3 } as React.CSSProperties} className="mt-9">
             <HeroSearch value={{}} onChange={(next) => {
               const q = toQueryString(next);
               router.push(q ? `/tutors?${q}` : "/tutors");
-            }} className="mt-0 bg-surface/90 backdrop-blur" />
+            }} className="mt-0 bg-surface/95" />
             <ArrowLink href="/tutors" className="mt-4">
               Or browse every tutor
             </ArrowLink>
@@ -255,6 +236,9 @@ function SubjectExplorer() {
   // Phones: the strip drifts until a subject is chosen. Wide screens: 8 at a time, with buttons for the rest.
   useDrift(listRef, active !== null);
   const pages = useColumnPages(listRef, areas.length);
+  // The other areas' photos load when the pointer or the keyboard gets here: a dozen at once, stacked,
+  // held up the scroll past this section.
+  const [near, setNear] = React.useState(false);
   const choose = (slug: string) => {
     setActive(slug);
     centerInStrip(listRef.current, areas.findIndex((a) => a.slug === slug));
@@ -291,6 +275,8 @@ function SubjectExplorer() {
     <TabsPrimitive.Root
       value={area.slug}
       onValueChange={choose}
+      onPointerEnter={() => setNear(true)}
+      onFocus={() => setNear(true)}
       orientation="vertical"
       className="grid grid-cols-[minmax(0,1fr)] overflow-clip rounded-2xl border border-line bg-surface shadow-[0_24px_60px_-32px_rgb(15_23_42/0.35)] lg:grid-cols-[290px_minmax(0,1fr)]"
     >
@@ -380,7 +366,9 @@ function SubjectExplorer() {
         forceMount
         className="outline-none"
       >
-        {/* Keyed so each area fades in fresh; no exit animation, so the panel is never empty. */}
+        {/* Keyed so each area fades in fresh; no exit animation, so the panel is never empty. The first area is
+            in the page as rendered (initial={false}), not faded in after the scripts load. */}
+        <AnimatePresence initial={false}>
         <motion.div
           key={area.slug}
           initial={{ opacity: 0, y: 8 }}
@@ -396,7 +384,7 @@ function SubjectExplorer() {
                 alt=""
                 fill
                 sizes="100vw"
-                className="object-cover"
+                className="photo-layer object-cover"
               />
             ) : (
               <div className="absolute inset-0 grid place-items-center bg-brand-soft">
@@ -448,13 +436,13 @@ function SubjectExplorer() {
               aria-hidden
             />
             <div className="relative h-full min-h-[380px] overflow-hidden rounded-xl border border-line bg-canvas">
-              {/* All the area photos load together, so switching areas never waits for an image. */}
+              {/* Once the pointer is here all the area photos are loaded, so switching areas rarely waits for one. */}
               {!AREA_PHOTOS.has(area.slug) && (
                 <div className="absolute inset-0 grid place-items-center bg-brand-soft">
                   <CategoryIcon slug={area.slug} className="size-14 text-brand" />
                 </div>
               )}
-              {areas.filter((a) => AREA_PHOTOS.has(a.slug)).map((a) => (
+              {areas.filter((a) => AREA_PHOTOS.has(a.slug) && (near || a.slug === area.slug)).map((a) => (
                 <Image
                   key={a.slug}
                   src={`/images/subject-areas/${a.slug}.jpg`}
@@ -462,7 +450,7 @@ function SubjectExplorer() {
                   fill
                   sizes="300px"
                   className={cn(
-                    "object-cover transition-opacity duration-300",
+                    "photo-layer object-cover transition-opacity duration-300",
                     a.slug === area.slug ? "opacity-100" : "opacity-0",
                   )}
                 />
@@ -475,6 +463,7 @@ function SubjectExplorer() {
             </div>
           </div>
         </motion.div>
+        </AnimatePresence>
       </TabsPrimitive.Content>
     </TabsPrimitive.Root>
   );
@@ -834,11 +823,11 @@ export function GetMatched() {
     >
       {/* An old library behind: arched wooden shelves, kept dark and warm so the words stay readable */}
       <div className="absolute inset-0 -z-20" aria-hidden>
-        <Image src="/images/old-library.jpg" alt="" fill sizes="100vw" className="object-cover object-[50%_45%] [animation:hero-drift_50s_ease-in-out_infinite_alternate]" />
+        <Image src="/images/old-library.jpg" alt="" fill sizes="100vw" className="object-cover object-[50%_45%]" />
       </div>
       <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-night via-night/72 to-night/20" aria-hidden />
       <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-night/30 via-transparent to-night/60" aria-hidden />
-      <div className="pointer-events-none absolute inset-0 -z-10 opacity-[0.12] mix-blend-overlay" style={{ backgroundImage: GRAIN }} aria-hidden />
+      <div className="pointer-events-none absolute inset-0 -z-10 opacity-[0.05]" style={{ backgroundImage: GRAIN }} aria-hidden />
       <div className="container-page grid items-center gap-12 py-16 sm:py-24 lg:grid-cols-[1fr_minmax(0,540px)] lg:gap-20 lg:py-28">
         <div>
           <Reveal>

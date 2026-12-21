@@ -227,23 +227,37 @@ export const useApp = create<AppState>()(
       let askedAgain = false;
       let loaded = false;
       const apply = (seq: number, body: Record<string, unknown> | null, isSave = false) => {
-        if (body?.config) set({ config: body.config as ClientConfig });
-        if (body && "mfaRequired" in body) set({ mfaRequired: body.mfaRequired === true });
-        if (body && "linkRequired" in body) set({ linkRequired: (body.linkRequired as { provider: string; email: string } | null) ?? null });
-        if (!body?.state) return;
+        // Everything goes out as one store update, and a value equal to the one shown keeps its old
+        // object: only the parts of the page whose data really changed render again.
+        const patch: Record<string, unknown> = {};
+        const current = get() as unknown as Record<string, unknown>;
+        const put = (key: string, value: unknown) => {
+          const was = current[key];
+          if (was !== value && (typeof value !== "object" || value === null || JSON.stringify(was) !== JSON.stringify(value))) patch[key] = value;
+        };
+        const send = () => {
+          if (Object.keys(patch).length) set(patch as Partial<AppState>);
+        };
+        if (body?.config) put("config", body.config as ClientConfig);
+        if (body && "mfaRequired" in body) put("mfaRequired", body.mfaRequired === true);
+        if (body && "linkRequired" in body) put("linkRequired", (body.linkRequired as { provider: string; email: string } | null) ?? null);
+        if (!body?.state) return send();
         if (isSave) {
-          if (seq < lastSave) return; // an older save answered after a newer one
+          if (seq < lastSave) return send(); // an older save answered after a newer one
           lastSave = seq;
           applied = ++requested;
         } else {
-          if (saving > 0 || seq < applied) return;
+          if (saving > 0 || seq < applied) return send();
           applied = seq;
         }
         const state = body.state as Data;
         // The page checks messages and speech with the same rules as the server.
         if (state.contactSafety) setContactRules(rulesOf(readContactSafety(state.contactSafety)));
         loaded = true;
-        set({ ...state, hydrated: true, loadFailed: false });
+        for (const [key, value] of Object.entries(state)) put(key, value);
+        put("hydrated", true);
+        put("loadFailed", false);
+        send();
       };
       const inflight = new Map<string, Promise<unknown>>();
 

@@ -57,7 +57,7 @@ export function MobileTabBar() {
     <>
       {/* Keeps the end of the page clear of the bar. */}
       <div className="h-[4.5rem] md:hidden" aria-hidden />
-      <nav aria-label="Quick navigation" data-fixed-bottom className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 md:hidden">
+      <nav aria-label="Quick navigation" data-fixed-bottom className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden">
         <ul className="mx-auto grid h-16 max-w-md grid-cols-5 items-center px-2">
           <Tab href="/" label="Home" icon={House} active={pathname === "/"} />
           <Tab href="/tutors" label="Tutors" icon={Search} active={pathname.startsWith("/tutors")} />

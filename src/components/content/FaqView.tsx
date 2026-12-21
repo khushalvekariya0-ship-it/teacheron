@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import type { Faq } from "@/lib/data/content";
 import { EASE } from "@/components/motion";
 import { Input } from "@/components/ui/Input";
@@ -77,6 +77,8 @@ export function FaqView({ faqs }: { faqs: Faq[] }) {
         }
       />
     ) : (
+      // initial={false}: the first group is in the page as rendered; only switching groups fades.
+      <AnimatePresence initial={false}>
       <motion.div key={group} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="space-y-14">
         {sections.map((s) => {
           const ids = s.items.map((f) => f.q);
@@ -105,6 +107,7 @@ export function FaqView({ faqs }: { faqs: Faq[] }) {
           );
         })}
       </motion.div>
+      </AnimatePresence>
     );
 
   return (

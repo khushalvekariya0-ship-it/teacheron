@@ -366,18 +366,80 @@
 /* ─── GSAP pre-reveal state ────────────────────────────────────────────────────
    `html.js` is set by an inline script before first paint, so content animated in by
    GSAP never flashes. Without JS (or with reduced motion) everything stays visible. */
-.js [data-reveal],
-.js [data-stagger] > [data-stagger-item],
-.js [data-split] {
-  opacity: 0;
+/* Reveal and Stagger ([data-io]) hide only what starts off screen (see src/components/motion). */
+
+/* Home sections below the first screens are skipped (no layout or paint) until they come near the
+   screen, or until HomeBelow prepares them in a quiet moment. A big saving on phones: the page is long. */
+.home-below > * { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+/* Each photo is a layer of its own: drawn into its rounded card's layer, it held up the graphics card
+   (a third of a second on a laptop's built-in one) as it came near the screen. */
+.photo-layer,
+.home-below img { will-change: transform; }
+
+/* The reading line follows the scroll without any script (Scroll.tsx does it where this isn't supported). */
+.scroll-line { transform: scaleX(0); }
+@supports (animation-timeline: scroll()) {
+  .scroll-line { animation: scroll-line linear both; animation-timeline: scroll(root); }
 }
+@keyframes scroll-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Public pages fade in on every navigation (src/app/(site)/template.tsx). */
+.page-fade { animation: page-fade 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+/* From 0.01, not 0: the browser counts content as shown (LCP) only once it is not fully transparent. */
+@keyframes page-fade { from { opacity: 0.01; } }
+
+/* The home hero's entrance: a CSS animation, so it starts with the first paint. */
+[data-hero-photo] { animation: hero-photo 1.8s cubic-bezier(0.16, 1, 0.3, 1) 0.1s backwards; }
+[data-hero-in] { animation: hero-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(0.5s + var(--n, 0) * 0.07s); }
+@keyframes hero-photo { from { opacity: 0.01; transform: scale(1.06); } }
+@keyframes hero-in { from { opacity: 0.01; transform: translate3d(0, 18px, 0); } }
 @media (prefers-reduced-motion: reduce) {
   .js [data-reveal],
   .js [data-stagger] > [data-stagger-item],
-  .js [data-split] {
+  .js [data-split] .wr-word,
+  [data-hero-photo],
+  [data-hero-in],
+  .page-fade {
     opacity: 1 !important;
     transform: none !important;
+    animation: none !important;
   }
+}
+
+/* WordReveal (src/components/motion): every word slides up out of its own mask. */
+.wr-mask {
+  display: inline-block;
+  overflow: clip;
+  vertical-align: top;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+  padding-inline-end: 0.1em;
+  margin-inline-end: -0.1em;
+}
+.wr-word { display: inline-block; }
+.js [data-split][data-wr-inview]:not([data-in]) .wr-word { transform: translateY(115%) rotate(2deg); }
+.js [data-split]:not([data-wr-inview]) .wr-word,
+.js [data-split][data-in] .wr-word {
+  animation: wr-up 1.1s cubic-bezier(0.16, 1, 0.3, 1) backwards; /* not "both": a kept end state keeps every word its own layer */
+  animation-delay: calc(var(--wr-delay, 0s) + var(--i, 0) * 0.045s);
+}
+@keyframes wr-up {
+  from { transform: translateY(115%) rotate(2deg); }
+  to { transform: none; }
+}
+/* Phones: a dozen moving words per heading is work on every frame of a scroll, so headings are simply there. */
+@media (max-width: 767px) {
+  .js [data-split] .wr-word { transform: none !important; animation: none !important; }
+}
+/* Reveal / Stagger (src/components/motion): a CSS transition started by one shared IntersectionObserver. */
+/* 1%, not 0: browsers don't draw what is fully transparent, so everything in a card was first drawn at the
+   moment it appeared, in the middle of the scroll. This way it's ready beforehand. */
+.js [data-reveal][data-io][data-hide]:not([data-in]) { opacity: 0.01; transform: translate3d(0, var(--reveal-y, 18px), 0); }
+.js [data-stagger][data-io][data-hide] [data-stagger-item]:not([data-in]) { opacity: 0.01; transform: translate3d(0, 22px, 0); }
+.js [data-io][data-anim],
+.js [data-stagger][data-io] [data-stagger-item][data-anim] {
+  transition-property: opacity, transform;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 /* SplitText line masks */
 .split-line { overflow: clip; padding-bottom: 0.08em; margin-bottom: -0.08em; padding-inline-end: 0.1em; margin-inline-end: -0.1em; }
@@ -536,30 +598,43 @@
 /* ─── Glass ────────────────────────────────────────────────────────────────────
    Frosted surfaces for the navbar and floating cards. */
 @utility glass {
-  background-color: var(--glass-bg);
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  background-color: var(--glass-solid, var(--glass-bg));
+  backdrop-filter: var(--glass-blur, blur(16px) saturate(130%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(16px) saturate(130%));
 }
 @utility glass-card {
-  background-color: var(--glass-bg);
-  backdrop-filter: blur(16px) saturate(130%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%);
+  background-color: var(--glass-solid, var(--glass-bg));
+  backdrop-filter: var(--glass-blur, blur(16px) saturate(130%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(16px) saturate(130%));
   border: 1px solid var(--color-line);
+}
+/* Phones and tablets get a solid bar: blurring what passes under it costs them every frame of a scroll. */
+@media (max-width: 1023px) {
+  :root { --glass-blur: none; --glass-solid: var(--color-page); }
 }
 
 /* ─── Online now ───────────────────────────────────────────────────────────────
-   A small green square with a ring that pulses outwards. */
+   A small green square with a ring that pulses outwards. The ring is its own layer that grows and
+   fades (transform and opacity), so the pulse runs on the GPU: an animated box-shadow made the page
+   restyle and repaint on every frame, even when nothing else moved. */
 @keyframes live-ring {
-  0% { box-shadow: 0 0 0 0 rgb(34 197 94 / 0.55); }
-  70%, 100% { box-shadow: 0 0 0 6px rgb(34 197 94 / 0); }
+  0% { transform: scale(1); opacity: 0.55; }
+  70%, 100% { transform: scale(2.5); opacity: 0; }
 }
 @utility live-dot {
+  position: relative;
   display: inline-block;
   width: 0.5rem;
   height: 0.5rem;
   flex-shrink: 0;
   background-color: var(--color-live);
-  animation: live-ring 1.8s ease-out infinite;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: rgb(34 197 94);
+    animation: live-ring 1.8s ease-out infinite;
+  }
 }
 
 /* ─── Mono label ───────────────────────────────────────────────────────────────
@@ -588,12 +663,6 @@
 @keyframes reel-fill {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
-}
-
-/* The hero photograph drifts very slowly. */
-@keyframes hero-drift {
-  from { transform: scale(1.04) translate(0, 0); }
-  to { transform: scale(1.1) translate(-1.5%, 1%); }
 }
 
 /* Slow drift of the wave illustration's bands. */

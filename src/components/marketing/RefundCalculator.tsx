@@ -3,7 +3,7 @@
 import * as React from "react";
 import { CalendarX2, Flag, Repeat, UserX, UserRoundX, XCircle, CheckCircle2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion } from "@/components/motion";
+import { AnimatePresence, motion } from "@/components/motion";
 import { DEFAULT_POLICY, type BookingPolicy } from "@/lib/data/platform";
 import { percentOf } from "@/lib/format";
 import { formatMoney, fromDollarSetting, type Currency } from "@/lib/money";
@@ -100,9 +100,11 @@ export function RefundCalculator({ exampleCents: given, exampleCurrency = "USD",
         {/* Outcome */}
         <div className="flex flex-col justify-center p-6 sm:p-7" aria-live="polite">
           <p className="text-[12.5px] font-semibold uppercase tracking-[0.14em] text-muted">You get back</p>
+          <AnimatePresence initial={false} mode="popLayout">
           <motion.p key={`${type}-${when}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }} className="mt-1 font-heading text-[52px] font-extrabold leading-none tracking-[-0.03em] text-ink tabular-nums">
             {formatMoney(back, currency, { exact: true })}
           </motion.p>
+          </AnimatePresence>
           <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-sunken" aria-hidden>
             <motion.div className={cn("h-full rounded-full", full ? "bg-brand-gradient" : "bg-warning")} initial={false} animate={{ width: `${pct}%` }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} />
           </div>

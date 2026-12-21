@@ -3,6 +3,7 @@ import { Hero, Statement, ThreeSteps, SubjectTiles, HowItWorks, GetMatched, Feat
 import { Programs, LessonModes, Audiences, Resources } from "@/components/home/MoreSections";
 import { BentoFeatures } from "@/components/home/BentoFeatures";
 import { publishedFaqs } from "@/server/public";
+import { HomeBelow } from "@/components/home/HomeBelow";
 import { SITE } from "@/lib/site";
 
 /** Figures and content come from the database; the page is rebuilt at most once a minute. */
@@ -43,6 +44,7 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <Hero />
       <SubjectTiles />
+      <HomeBelow>
       <ThreeSteps />
       <FeaturedTutors />
       <Stories />
@@ -58,6 +60,7 @@ export default async function HomePage() {
       <Resources />
       <HomeFaq />
       <ClosingCta />
+      </HomeBelow>
     </>
   );
 }

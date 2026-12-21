@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, ChevronDown, Compass, Search, SearchX, ShieldCheck, SlidersHorizontal, UserPlus, Wallet, type LucideIcon } from "lucide-react";
 import { subjectName as nameOfSubject } from "@/lib/data/catalog";
 import { describeSearch, parseTutorSearch, searchTutors, toQueryString, type TutorSearch } from "@/lib/search";
-import { useCatalog, useListedTutors, useViewerCurrency } from "@/lib/store/hooks";
+import { useCatalog, useHydrated, useListedTutors, useViewerCurrency } from "@/lib/store/hooks";
+import type { Tutor } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, EASE, motion } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
@@ -157,12 +158,28 @@ function NoMatches({
   );
 }
 
-export function TutorDirectory() {
+/** The directory for the address bar's search. */
+export function TutorDirectory({ initialTutors }: { initialTutors?: Tutor[] }) {
+  const qs = useSearchParams().toString();
+  return <DirectoryBody qs={qs} initialTutors={initialTutors} />;
+}
+
+/**
+ * The plain /tutors page, rendered on the server (the page's Suspense fallback): the list is in the HTML
+ * and on screen before any JavaScript runs, and the live directory takes over with the same markup.
+ */
+export function TutorDirectoryFirstPaint({ initialTutors }: { initialTutors?: Tutor[] }) {
+  return <DirectoryBody qs="" initialTutors={initialTutors} />;
+}
+
+function DirectoryBody({ qs, initialTutors }: { qs: string; initialTutors?: Tutor[] }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const qs = searchParams.toString();
   const params = React.useMemo(() => parseTutorSearch(new URLSearchParams(qs)), [qs]);
-  const tutors = useListedTutors();
+  const listed = useListedTutors();
+  // Until the browser's copy of the data arrives: the tutors the page was rendered with, shown without
+  // entrance animations (so they're visible straight away). Later changes animate as before.
+  const hydrated = useHydrated();
+  const tutors = hydrated || !initialTutors ? listed : initialTutors;
   const catalog = useCatalog();
   // Price filters and price sorting work in the visitor's own currency (never converted).
   const currency = useViewerCurrency();
@@ -228,7 +245,7 @@ export function TutorDirectory() {
           </p>
           <motion.h1
             key={title}
-            initial={{ opacity: 0, y: 8 }}
+            initial={hydrated ? { opacity: 0, y: 8 } : false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, ease: EASE }}
             className="mt-4 text-balance font-heading text-[2.1rem] font-bold leading-[1.05] tracking-[-0.04em] text-ink sm:text-[2.6rem] lg:text-[3rem]"
@@ -294,7 +311,7 @@ export function TutorDirectory() {
                 tutors.length === 0 ? "No tutors listed yet" : "No tutors found"
               ) : (
                 <>
-                  <motion.span key={results.length} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="inline-block tabular-nums">
+                  <motion.span key={results.length} initial={hydrated ? { opacity: 0, y: 4 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: EASE }} className="inline-block tabular-nums">
                     {results.length}
                   </motion.span>{" "}
                   {subjectName ? `${subjectName} ` : ""}
@@ -336,7 +353,7 @@ export function TutorDirectory() {
                       <motion.li
                         key={r.tutor.id}
                         layout="position"
-                        initial={{ opacity: 0, y: 14 }}
+                        initial={hydrated ? { opacity: 0, y: 14 } : false}
                         animate={{ opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE, delay: (i % PAGE) * 0.045 } }}
                         exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.16 } }}
                         onMouseEnter={() => setHoveredId(r.tutor.id)}
@@ -345,7 +362,7 @@ export function TutorDirectory() {
                         <TutorCard tutor={r.tutor} layout="row" distance={r.distance} />
                       </motion.li>
                     );
-                    return i === calloutAt - 1 ? [card, <CalloutItem key="__concierge" />] : [card];
+                    return i === calloutAt - 1 ? [card, <CalloutItem key="__concierge" animate={hydrated} />] : [card];
                   })}
                 </AnimatePresence>
               </ul>
@@ -417,9 +434,9 @@ export function TutorDirectory() {
   );
 }
 
-function CalloutItem() {
+function CalloutItem({ animate }: { animate: boolean }) {
   return (
-    <motion.li layout="position" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE, delay: 0.2 } }} exit={{ opacity: 0 }}>
+    <motion.li layout="position" initial={animate ? { opacity: 0, y: 14 } : false} animate={{ opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE, delay: 0.2 } }} exit={{ opacity: 0 }}>
       <ConciergeCallout />
     </motion.li>
   );

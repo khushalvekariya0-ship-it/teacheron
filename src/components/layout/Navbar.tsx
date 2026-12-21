@@ -5,7 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { watchScroll } from "@/components/motion/scrollWatch";
 import {
   ArrowRight, Bell, BookOpen, Briefcase, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Compass, GitCompareArrows, Info, LayoutDashboard,
   LogOut, Mail, MapPin, Menu, MessagesSquare, Newspaper, Route, Search, ShieldCheck, Sparkles, Tag, UserRound, Users, Wallet, X,
@@ -78,8 +79,7 @@ export function Navbar() {
   const [scrolled, setScrolled] = React.useState(false);
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const { scrollY } = useScroll();
-  useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 8));
+  React.useEffect(() => watchScroll((y) => setScrolled(y > 8)), []);
 
   // Close menus on navigation (reset-on-change pattern, no effect needed).
   const [lastPath, setLastPath] = React.useState(pathname);

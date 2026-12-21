@@ -52,7 +52,7 @@ export default async function TutorProfilePage(props: PageProps<"/tutors/[slug]"
     <>
       {jsonLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />}
       <Panel as="div">
-        <TutorProfileView slug={slug} />
+        <TutorProfileView slug={slug} initial={tutor} />
       </Panel>
     </>
   );

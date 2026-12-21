@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { prefersReducedMotion } from "@/components/motion/gsap";
+import { prefersReducedMotion } from "@/components/motion/env";
 
 /*
  * How the home page's list of subjects moves:

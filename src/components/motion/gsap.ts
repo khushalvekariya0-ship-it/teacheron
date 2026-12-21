@@ -17,16 +17,4 @@ if (typeof window !== "undefined") {
 
 export { gsap, ScrollTrigger, SplitText, useGSAP };
 
-export function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-/** Light aurora palette shared by GSAP backgrounds and the 3D hero. */
-export const AURORA = {
-  sky: "#38bdf8",
-  indigo: "#818cf8",
-  violet: "#a78bfa",
-  teal: "#5eead4",
-  pink: "#f9a8d4",
-  peach: "#fdba74",
-} as const;
+export { prefersReducedMotion, AURORA } from "./env";

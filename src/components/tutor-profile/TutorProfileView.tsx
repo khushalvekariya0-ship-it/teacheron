@@ -247,9 +247,14 @@ function Profile({ tutor: profile }: { tutor: Tutor }) {
   );
 }
 
-export function TutorProfileView({ slug }: { slug: string }) {
-  const tutor = useTutor(slug);
+/**
+ * `initial` is the public profile the page was rendered with: it is shown (and is in the page's HTML) until
+ * the browser's copy of the data arrives, so the profile appears at once instead of after a skeleton.
+ */
+export function TutorProfileView({ slug, initial }: { slug: string; initial?: Tutor }) {
+  const live = useTutor(slug);
   const hydrated = useHydrated();
+  const tutor = live ?? (hydrated ? undefined : initial);
   if (!tutor) return hydrated ? <TutorNotFound /> : <ProfileSkeleton />;
   return <Profile tutor={tutor} />;
 }

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/States";
 import { LEVELS } from "@/lib/data/catalog";
-import type { Subject } from "@/lib/types";
+import type { Subject, Tutor } from "@/lib/types";
 import { formatRateRange, rateSummary } from "@/lib/search";
 import { useCatalog, useHydrated, useListedTutors, useViewerCurrency } from "@/lib/store/hooks";
 
@@ -23,10 +23,12 @@ const SHOW = 8;
  * show correctly. The server renders the built-in subjects (good for search engines); subjects added
  * in Admin → Catalog appear once the page has loaded the catalog.
  */
-export function SubjectPageView({ slug, initial }: { slug: string; initial?: Subject }) {
+export function SubjectPageView({ slug, initial, initialTutors }: { slug: string; initial?: Subject; initialTutors?: Tutor[] }) {
   const hydrated = useHydrated();
   const catalog = useCatalog();
-  const allTutors = useListedTutors();
+  const listed = useListedTutors();
+  // The subject's tutors the page was rendered with, until the browser's copy of the data arrives.
+  const allTutors = hydrated || !initialTutors ? listed : initialTutors;
   const currency = useViewerCurrency();
   // The browser's catalog may not hold this topic (visitors get part of it); the server sent it along.
   const subject = catalog.subjects.find((s) => s.slug === slug) ?? (catalog.partial ? initial : undefined);
