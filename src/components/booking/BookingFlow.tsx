@@ -225,6 +225,10 @@ export function BookingFlow({ tutor: profile, open, onOpenChange, request }: { t
     if (submitting || !draft.startUtc || detailsError) return;
     if (!agree) {
       setAgreeError(true);
+      // The box is usually scrolled out of sight below: bring it up, or the button seems to do nothing.
+      const box = bodyRef.current?.querySelector<HTMLElement>("[data-agree]");
+      box?.scrollIntoView({ block: "center", behavior: "smooth" });
+      box?.querySelector<HTMLElement>('[role="checkbox"]')?.focus({ preventScroll: true });
       return;
     }
     if (!idem.current || idem.current.session !== session) idem.current = { session, key: idempotencyKey("book") };

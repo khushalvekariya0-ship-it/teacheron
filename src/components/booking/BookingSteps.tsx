@@ -565,7 +565,7 @@ export function ReviewStep({
             </li>
           ))}
         </ul>
-        <div className={cn("mt-4 rounded-lg border px-4 py-3 transition-colors", agreeError && !agree ? "border-danger-200 bg-danger-50/60" : "border-line")}>
+        <div data-agree className={cn("mt-4 rounded-lg border px-4 py-3 transition-colors", agreeError && !agree ? "border-danger-200 bg-danger-50/60" : "border-line")}>
           <Checkbox
             checked={agree}
             onCheckedChange={(c) => onAgree(c === true)}
