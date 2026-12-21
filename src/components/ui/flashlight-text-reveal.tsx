@@ -521,10 +521,23 @@ export default function FlashlightTextReveal({
     };
     const io = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) start?.();
+        if (!entry.isIntersecting) return;
+        io.disconnect();
+        // Setting up takes the graphics card a moment, so it waits until the page has stopped moving.
+        waiting = window.setInterval(() => {
+          if (performance.now() - lastMove < 200) return;
+          window.clearInterval(waiting);
+          start?.();
+        }, 100);
       },
       { rootMargin: "900px 0px" },
     );
+    let waiting: number | undefined;
+    let lastMove = performance.now();
+    const moved = () => {
+      lastMove = performance.now();
+    };
+    window.addEventListener("scroll", moved, { passive: true });
     io.observe(canvas);
     // Getting ready begins early; drawing waits until it's about to be seen.
     const seen = new IntersectionObserver(
@@ -537,6 +550,8 @@ export default function FlashlightTextReveal({
     seen.observe(canvas);
     return () => {
       io.disconnect();
+      window.clearInterval(waiting);
+      window.removeEventListener("scroll", moved);
       seen.disconnect();
       stop?.();
     };

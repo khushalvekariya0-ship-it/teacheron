@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { scrollToTop } from "@/components/motion/Scroll";
 import { watchScroll } from "@/components/motion/scrollWatch";
 
@@ -82,46 +82,41 @@ export function BackToTop() {
   }, [pathname]);
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.button
-          type="button"
-          key="back-to-top"
-          onClick={(e) => {
-            scrollToTop();
-            e.currentTarget.blur();
-          }}
-          aria-label="Back to top"
-          title="Back to top"
-          initial={{ opacity: 0, scale: 0.7, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.7, y: 12 }}
-          whileHover={{ y: -2 }}
-          whileTap={{ scale: 0.92 }}
-          transition={{ type: "spring", bounce: 0.3, duration: 0.45 }}
-          style={{ bottom: lift + GAP }}
-          className="group fixed right-4 z-40 grid size-12 place-items-center rounded-full border border-line bg-surface text-ink shadow-lg transition-[bottom,background-color,color,border-color] duration-300 hover:border-ink hover:bg-ink hover:text-on-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:right-6 sm:size-[52px]"
-        >
-          {/* Reading progress ring */}
-          <svg viewBox="0 0 48 48" className="pointer-events-none absolute inset-0 size-full -rotate-90" aria-hidden>
-            <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="2" />
-            <circle
-              ref={ringRef}
-              pathLength={100}
-              cx="24"
-              cy="24"
-              r="22"
-              fill="none"
-              className="stroke-brand group-hover:stroke-white"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeDasharray="100"
-              style={{ strokeDashoffset: 100 }}
-            />
-          </svg>
-          <ArrowUp className="relative size-5 transition-transform duration-300 group-hover:-translate-y-0.5" strokeWidth={2.25} />
-        </motion.button>
+    // Always there, shown and hidden with CSS: building it in the middle of a scroll made every page stutter once.
+    <button
+      type="button"
+      tabIndex={visible ? undefined : -1}
+      aria-hidden={visible ? undefined : true}
+      onClick={(e) => {
+        scrollToTop();
+        e.currentTarget.blur();
+      }}
+      aria-label="Back to top"
+      title="Back to top"
+      style={{ bottom: lift + GAP }}
+      className={cn(
+        "group fixed right-4 z-40 grid size-12 place-items-center rounded-full border border-line bg-surface text-ink shadow-lg transition-[bottom,background-color,color,border-color,opacity,scale,translate,visibility] duration-300 active:scale-90 hover:border-ink hover:bg-ink hover:text-on-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:right-6 sm:size-[52px]",
+        visible ? "visible hover:-translate-y-0.5" : "invisible translate-y-3 scale-75 opacity-0",
       )}
-    </AnimatePresence>
+    >
+      {/* Reading progress ring */}
+      <svg viewBox="0 0 48 48" className="pointer-events-none absolute inset-0 size-full -rotate-90" aria-hidden>
+        <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" strokeOpacity="0.08" strokeWidth="2" />
+        <circle
+          ref={ringRef}
+          pathLength={100}
+          cx="24"
+          cy="24"
+          r="22"
+          fill="none"
+          className="stroke-brand group-hover:stroke-white"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeDasharray="100"
+          style={{ strokeDashoffset: 100 }}
+        />
+      </svg>
+      <ArrowUp className="relative size-5 transition-transform duration-300 group-hover:-translate-y-0.5" strokeWidth={2.25} />
+    </button>
   );
 }

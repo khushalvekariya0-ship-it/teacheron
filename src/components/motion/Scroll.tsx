@@ -40,7 +40,7 @@ export function SmoothScroll() {
     const lenis = new Lenis({
       autoRaf: true,
       lerp: 0.1,
-      anchors: { offset: -80 },
+      anchors: true, // each target's own scroll margin already clears the sticky bars
       allowNestedScroll: true,
       stopInertiaOnNavigate: true,
       prevent: (node) => !!node.closest?.('[role="dialog"], [role="listbox"], [role="menu"], [data-radix-popper-content-wrapper], [data-lenis-prevent]'),

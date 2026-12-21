@@ -7,7 +7,6 @@ import { TIMES_OF_DAY } from "@/lib/data/catalog";
 import { formatDateTime, formatDuration, tzAbbrev } from "@/lib/format";
 import { useHydrated, useNow, useViewerTimezone } from "@/lib/store/hooks";
 import { cn } from "@/lib/utils";
-import { EASE, motion } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ProfileSection } from "./ProfileSections";
@@ -79,7 +78,7 @@ export function AvailabilitySection({ tutor, onBook }: { tutor: Tutor; onBook: (
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {DAY_ORDER.map((d, row) => {
+                {DAY_ORDER.map((d) => {
                   const cells = data.grid.cells[d];
                   const hours = data.hours.get(d);
                   return (
@@ -88,16 +87,12 @@ export function AvailabilitySection({ tutor, onBook }: { tutor: Tutor; onBook: (
                         <span className="sm:hidden">{DAY_NAME[d].slice(0, 3)}</span>
                         <span className="hidden sm:inline">{DAY_NAME[d]}</span>
                       </th>
-                      {data.blocks.map((t, col) => {
+                      {data.blocks.map((t) => {
                         const mins = cells[t.value];
                         const level = mins >= 120 ? 2 : mins > 0 ? 1 : 0;
                         return (
                           <td key={t.value} className="px-1.5 py-2 sm:px-2">
-                            <motion.div
-                              initial={{ opacity: 0, scaleX: 0.6 }}
-                              whileInView={{ opacity: 1, scaleX: 1 }}
-                              viewport={{ once: true, amount: 0.5 }}
-                              transition={{ duration: 0.45, ease: EASE, delay: row * 0.035 + col * 0.05 }}
+                            <div
                               className={cn(
                                 "flex h-7 items-center justify-center rounded-md text-[11px] font-medium",
                                 level === 2 && "bg-navy text-on-ink",
@@ -111,7 +106,7 @@ export function AvailabilitySection({ tutor, onBook }: { tutor: Tutor; onBook: (
                               <span aria-hidden className="hidden sm:inline">
                                 {mins ? formatDuration(mins).replace(" min", "m").replace(" hr", "h") : "—"}
                               </span>
-                            </motion.div>
+                            </div>
                           </td>
                         );
                       })}

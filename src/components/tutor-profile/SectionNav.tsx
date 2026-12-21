@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { motion } from "@/components/motion";
+import { watchScroll } from "@/components/motion/scrollWatch";
 
 export const PROFILE_SECTIONS = [
   { id: "about", label: "About" },
@@ -24,7 +24,9 @@ export function SectionNav({ reviewCount }: { reviewCount: number }) {
   React.useEffect(() => {
     const els = PROFILE_SECTIONS.map((s) => document.getElementById(s.id)).filter((el): el is HTMLElement => !!el);
     if (!els.length) return;
-    const onScroll = () => {
+    let timer: number | undefined;
+    const update = () => {
+      timer = undefined;
       if (performance.now() < lockUntil.current) return;
       // The active section is the last one whose top has passed the reading line under the sticky bars.
       const line = 150;
@@ -34,13 +36,13 @@ export function SectionNav({ reviewCount }: { reviewCount: number }) {
       if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = els[els.length - 1].id as SectionId;
       setActive(current);
     };
-    const raf = requestAnimationFrame(onScroll);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    // Measuring the sections on every scroll step slowed the scroll down; a few times a second is enough here.
+    const unwatch = watchScroll(() => {
+      timer ??= window.setTimeout(update, 120);
+    });
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      unwatch();
+      window.clearTimeout(timer);
     };
   }, []);
 
@@ -77,7 +79,8 @@ export function SectionNav({ reviewCount }: { reviewCount: number }) {
               >
                 {s.label}
                 {s.id === "reviews" && reviewCount > 0 && <span className="rounded-full bg-sunken px-1.5 py-px text-[11px] tabular-nums text-muted">{reviewCount}</span>}
-                {isActive && <motion.span layoutId="profile-section-indicator" className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-navy" transition={{ type: "spring", bounce: 0.15, duration: 0.45 }} />}
+                {/* Fades between tabs with CSS: a line that slid along was measured and moved by script while the page scrolled. */}
+                <span aria-hidden className={cn("absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-navy transition-opacity duration-200", isActive ? "opacity-100" : "opacity-0")} />
               </a>
             </li>
           );

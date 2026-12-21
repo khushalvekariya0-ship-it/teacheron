@@ -7,6 +7,7 @@ import { NearbySearch } from "@/components/content/NearbySearch";
 import { inPersonTutorsForMetro, onlineTutors } from "@/components/content/insights";
 import { listedTutors } from "@/server/public";
 import { Button } from "@/components/ui/Button";
+import { IntentLink } from "@/components/ui/IntentLink";
 import { allMetros, type Metro } from "@/lib/data/geo";
 import { countryName } from "@/lib/location";
 
@@ -51,7 +52,7 @@ function CityLinks({ cities }: { cities: CityRow[] }) {
     <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
       {cities.map((m) => (
         <li key={m.slug}>
-          <Link
+          <IntentLink
             href={`/locations/${m.slug}`}
             className="group flex h-full items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3.5 py-2.5 transition-colors duration-200 hover:border-ink"
           >
@@ -62,7 +63,7 @@ function CityLinks({ cities }: { cities: CityRow[] }) {
               </span>
             </span>
             <ArrowRight className="size-4 shrink-0 text-muted transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden />
-          </Link>
+          </IntentLink>
         </li>
       ))}
     </ul>

@@ -564,8 +564,15 @@ const howSteps = (policy: BookingPolicy): {
 export function HowItWorks() {
   const [active, setActive] = React.useState(0);
   const policy = useApp((s) => s.policy);
-  const steps = howSteps(policy);
+  const steps = React.useMemo(() => howSteps(policy), [policy]);
   const step = steps[active];
+  // Kept as they are while the current step changes: drawing all four again (tables, open times) on each
+  // step held up the scroll.
+  const pictures = React.useMemo(() => steps.map((s) => <s.visual key={s.title} />), [steps]);
+  // Only wide screens show which step is current.
+  const enter = (i: number) => {
+    if (window.matchMedia("(min-width: 1024px)").matches) setActive(i);
+  };
   return (
     <HowStepsProvider>
     <Section>
@@ -602,7 +609,7 @@ export function HowItWorks() {
             return (
               <motion.li
                 key={s.title}
-                onViewportEnter={() => setActive(i)}
+                onViewportEnter={() => enter(i)}
                 viewport={{ margin: "-45% 0px -45% 0px" }}
                 className="relative pb-16 last:pb-0 lg:flex lg:min-h-[48vh] lg:flex-col lg:justify-center lg:pb-0 lg:pl-16"
               >
@@ -661,7 +668,7 @@ export function HowItWorks() {
                     s.mobileHeight,
                   )}
                 >
-                  <s.visual />
+                  {pictures[i]}
                 </div>
               </motion.li>
             );
@@ -704,7 +711,7 @@ export function HowItWorks() {
                     aria-hidden={i !== active}
                     inert={i !== active}
                   >
-                    <s.visual />
+                    {pictures[i]}
                   </div>
                 ))}
               </div>

@@ -17,7 +17,7 @@ import { IntroVideoPlayer } from "@/components/domain/IntroVideoPlayer";
 export function ProfileSection({ id, title, description, children, className }: { id: string; title: string; description?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section id={id} aria-labelledby={`${id}-heading`} className={cn("scroll-mt-32 border-b border-line py-10 last:border-b-0 sm:py-12", className)}>
-      <Reveal y={12} amount={0.1}>
+      <Reveal amount={0.1}>
         <h2 id={`${id}-heading`} className="text-xl font-semibold tracking-[-0.02em] text-ink sm:text-[22px]">
           {title}
         </h2>
@@ -34,16 +34,16 @@ export function AboutSection({ tutor }: { tutor: Tutor }) {
   return (
     <ProfileSection id="about" title={`About ${tutor.firstName}`}>
       {tutor.introVideoUrl && (
-        <Reveal y={10} amount={0.1}>
+        <Reveal amount={0.1}>
           <div id="intro-video" className="mb-8 max-w-2xl scroll-mt-32 empty:hidden">
             <IntroVideoPlayer value={tutor.introVideoUrl} title={`${tutor.firstName}'s intro video`} hideWhenMissing />
           </div>
         </Reveal>
       )}
-      <Reveal y={10} amount={0.1}>
+      <Reveal amount={0.1}>
         <p className="max-w-[68ch] whitespace-pre-line text-[15px] leading-relaxed text-ink-2 [overflow-wrap:anywhere] sm:text-base">{tutor.bio}</p>
       </Reveal>
-      <Reveal y={10} delay={0.05} amount={0.1}>
+      <Reveal delay={0.05} amount={0.1}>
         <div data-spotlight className="mt-8 rounded-xl border border-line bg-canvas p-5 sm:p-6">
           <h3 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
             <Sparkles className="size-4 text-navy" aria-hidden /> Teaching approach
@@ -67,7 +67,7 @@ export function AboutSection({ tutor }: { tutor: Tutor }) {
         </div>
       )}
       {tutor.trial.enabled && (
-        <Reveal y={10} amount={0.1}>
+        <Reveal amount={0.1}>
           <div data-spotlight className="mt-8 flex items-start gap-3 rounded-xl border border-line px-5 py-4">
             <HeartHandshake className="mt-0.5 size-[18px] shrink-0 text-navy" aria-hidden />
             <div className="text-sm">

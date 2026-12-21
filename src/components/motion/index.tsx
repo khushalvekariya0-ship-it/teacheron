@@ -99,6 +99,11 @@ function whenOffScreen(el: HTMLElement, amount: number, reveal: () => void): () 
 
 /** Shows `el` with the reveal transition, then drops the transition so the element's own one applies again. */
 function playIn(el: HTMLElement, delay: number, duration: number) {
+  // Quicker on phones: fewer things are still moving while a finger keeps scrolling.
+  if (window.matchMedia("(max-width: 767px)").matches) {
+    delay *= 0.5;
+    duration *= 0.5;
+  }
   el.style.transitionDelay = `${delay}s`;
   el.style.transitionDuration = `${duration}s`;
   el.setAttribute("data-anim", "");
@@ -114,13 +119,12 @@ function playIn(el: HTMLElement, delay: number, duration: number) {
 export function Reveal({
   children,
   delay = 0,
-  y = 18,
   className,
   as = "div",
   amount = 0.25,
   style,
   ...rest
-}: { children: React.ReactNode; delay?: number; y?: number; className?: string; as?: RevealTag; amount?: number } & Omit<React.HTMLAttributes<HTMLElement>, "children">) {
+}: { children: React.ReactNode; delay?: number; className?: string; as?: RevealTag; amount?: number } & Omit<React.HTMLAttributes<HTMLElement>, "children">) {
   const ref = React.useRef<HTMLElement>(null);
   React.useEffect(() => {
     const el = ref.current;
@@ -131,9 +135,11 @@ export function Reveal({
     }
     return whenOffScreen(el, amount, () => playIn(el, delay, 1.05));
   }, [amount, delay]);
+  // No CSS variables in the style here: with one, any change to this element makes the browser restyle everything
+  // inside it (hundreds of elements for a big card), in the middle of a scroll.
   return React.createElement(
     as,
-    { ref, "data-reveal": "", "data-io": "", className, style: { ...style, "--reveal-y": `${y}px` } as React.CSSProperties, ...rest },
+    { ref, "data-reveal": "", "data-io": "", className, style, ...rest },
     children,
   );
 }

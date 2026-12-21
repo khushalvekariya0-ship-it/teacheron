@@ -100,7 +100,7 @@ export function TrustSection({ tutor }: { tutor: Tutor }) {
   return (
     <ProfileSection id="trust" title="Trust & safety">
       <div className="grid gap-4 md:grid-cols-2">
-        <Reveal y={10} amount={0.1} className="rounded-xl border border-line p-5">
+        <Reveal amount={0.1} className="rounded-xl border border-line p-5">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
             <ShieldCheck className="size-4 text-navy" aria-hidden /> Verification
           </h3>
@@ -123,7 +123,7 @@ export function TrustSection({ tutor }: { tutor: Tutor }) {
           </p>
         </Reveal>
 
-        <Reveal y={10} delay={0.05} amount={0.1} className="rounded-xl border border-line p-5">
+        <Reveal delay={0.05} amount={0.1} className="rounded-xl border border-line p-5">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
             {inPerson ? <MapPin className="size-4 text-navy" aria-hidden /> : <Monitor className="size-4 text-navy" aria-hidden />} Service area
           </h3>
@@ -134,7 +134,7 @@ export function TrustSection({ tutor }: { tutor: Tutor }) {
           <p className="mt-2 text-[12.5px] leading-relaxed text-muted">We never show a tutor&rsquo;s address. For in-person lessons you write the meeting place on the lesson page, where only the two of you see it.</p>
         </Reveal>
 
-        <Reveal y={10} delay={0.1} amount={0.1} className="rounded-xl border border-line p-5 md:col-span-2">
+        <Reveal delay={0.1} amount={0.1} className="rounded-xl border border-line p-5 md:col-span-2">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
             <CalendarX2 className="size-4 text-navy" aria-hidden /> Cancellation policy
           </h3>

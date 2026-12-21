@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * One passive scroll listener for the whole site. Calls back at most once a frame with how far the page
- * is scrolled (px) and how much of it that is (0 to 1). The page's height is read only when it changes:
- * reading it on every step makes the browser lay the page out in the middle of a scroll.
+ * One passive scroll listener for the whole site. Calls back with how far the page is scrolled (px) and
+ * how much of it that is (0 to 1), straight from the scroll event: browsers send one per frame, before
+ * animations move anything, so reading the position then doesn't make them lay the page out twice. The
+ * page's height is read only when it changes.
  */
 type Watcher = (y: number, progress: number) => void;
 
@@ -31,11 +32,11 @@ function start() {
   // Runs right after the browser's own layout, so reading the height costs nothing extra.
   const size = new ResizeObserver(measure);
   size.observe(document.body);
-  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("scroll", tell, { passive: true });
   window.addEventListener("resize", measure);
   return () => {
     size.disconnect();
-    window.removeEventListener("scroll", schedule);
+    window.removeEventListener("scroll", tell);
     window.removeEventListener("resize", measure);
     cancelAnimationFrame(frame);
     frame = 0;

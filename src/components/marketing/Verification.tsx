@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import { ArrowRight, BadgeCheck, GraduationCap, ScrollText } from "lucide-react";
 import type { VerificationKind, VerificationStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { EASE, Stagger, StaggerItem } from "@/components/motion";
+import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { VERIFICATION_LABEL, VerificationStatusBadge } from "@/components/domain/Badges";
 
 export const VERIFICATION_STATES: { status: VerificationStatus; body: string }[] = [
@@ -23,32 +22,20 @@ export const VERIFICATION_CHECKS: { kind: VerificationKind; icon: React.ReactNod
   { kind: "certification", icon: <ScrollText />, body: "Teaching licenses and professional certifications, checked against the issuer where possible." },
 ];
 
-function Node({ status, delay, className }: { status: VerificationStatus; delay: number; className?: string }) {
+function Node({ status, className }: { status: VerificationStatus; className?: string }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.6 }}
-      transition={{ duration: 0.5, ease: EASE, delay }}
+    <div
       className={cn("relative z-10 flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-3", className)}
     >
       <VerificationStatusBadge status={status} />
-    </motion.div>
+    </div>
   );
 }
 
-function Connector({ delay, vertical }: { delay: number; vertical?: boolean }) {
+function Connector({ vertical }: { vertical?: boolean }) {
   return (
     <div className={cn("relative flex items-center justify-center", vertical ? "h-6 w-full" : "h-full w-6 sm:w-10")} aria-hidden>
-      <div className={cn("bg-line", vertical ? "h-full w-px" : "h-px w-full")}>
-        <motion.div
-          className={cn("bg-ink", vertical ? "h-full w-px origin-top" : "h-px w-full origin-left")}
-          initial={vertical ? { scaleY: 0 } : { scaleX: 0 }}
-          whileInView={vertical ? { scaleY: 1 } : { scaleX: 1 }}
-          viewport={{ once: true, amount: 0.6 }}
-          transition={{ duration: 0.5, ease: EASE, delay }}
-        />
-      </div>
+      <div className={cn("bg-ink", vertical ? "h-full w-px" : "h-px w-full")} />
     </div>
   );
 }
@@ -57,47 +44,47 @@ function Connector({ delay, vertical }: { delay: number; vertical?: boolean }) {
 export function VerificationFlow() {
   return (
     <div className="rounded-2xl border border-line bg-surface p-5 sm:p-8">
-      <div
+      <Reveal
         className="relative mx-auto max-w-3xl"
         role="img"
         aria-label="Verification states: Not started, then Submitted, then Under review, which ends as Verified or Rejected. A verified check can later become Expired."
       >
         {/* Large screens: horizontal pipeline with a fork */}
         <div className="relative hidden items-stretch justify-center lg:flex">
-          <Node status="not_started" delay={0} className="self-center" />
-          <Connector delay={0.2} />
-          <Node status="submitted" delay={0.3} className="self-center" />
-          <Connector delay={0.5} />
-          <Node status="under_review" delay={0.6} className="self-center" />
+          <Node status="not_started" className="self-center" />
+          <Connector />
+          <Node status="submitted" className="self-center" />
+          <Connector />
+          <Node status="under_review" className="self-center" />
           <div className="flex items-center" aria-hidden>
-            <Connector delay={0.8} />
+            <Connector />
             <ArrowRight className="-ml-1.5 size-3.5 text-ink" />
           </div>
           <div className="flex flex-col justify-center gap-3">
             <div className="flex items-center">
-              <Node status="verified" delay={0.9} />
-              <Connector delay={1.1} />
-              <Node status="expired" delay={1.2} className="border-dashed" />
+              <Node status="verified" />
+              <Connector />
+              <Node status="expired" className="border-dashed" />
             </div>
-            <Node status="rejected" delay={1} className="self-start" />
+            <Node status="rejected" className="self-start" />
           </div>
         </div>
         {/* Smaller screens: vertical */}
         <div className="relative flex flex-col items-center lg:hidden">
-          <Node status="not_started" delay={0} />
-          <Connector vertical delay={0.15} />
-          <Node status="submitted" delay={0.25} />
-          <Connector vertical delay={0.4} />
-          <Node status="under_review" delay={0.5} />
-          <Connector vertical delay={0.65} />
+          <Node status="not_started" />
+          <Connector vertical />
+          <Node status="submitted" />
+          <Connector vertical />
+          <Node status="under_review" />
+          <Connector vertical />
           <div className="flex gap-3">
-            <Node status="verified" delay={0.75} />
-            <Node status="rejected" delay={0.85} />
+            <Node status="verified" />
+            <Node status="rejected" />
           </div>
-          <Connector vertical delay={0.95} />
-          <Node status="expired" delay={1.05} className="border-dashed" />
+          <Connector vertical />
+          <Node status="expired" className="border-dashed" />
         </div>
-      </div>
+      </Reveal>
 
       <Stagger className="mt-10 grid gap-x-8 gap-y-5 border-t border-line pt-8 sm:grid-cols-2 lg:grid-cols-3" stagger={0.06}>
         {VERIFICATION_STATES.map((s) => (

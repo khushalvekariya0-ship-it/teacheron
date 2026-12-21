@@ -434,7 +434,7 @@
 /* Reveal / Stagger (src/components/motion): a CSS transition started by one shared IntersectionObserver. */
 /* 1%, not 0: browsers don't draw what is fully transparent, so everything in a card was first drawn at the
    moment it appeared, in the middle of the scroll. This way it's ready beforehand. */
-.js [data-reveal][data-io][data-hide]:not([data-in]) { opacity: 0.01; transform: translate3d(0, var(--reveal-y, 18px), 0); }
+.js [data-reveal][data-io][data-hide]:not([data-in]) { opacity: 0.01; transform: translate3d(0, 14px, 0); }
 .js [data-stagger][data-io][data-hide] [data-stagger-item]:not([data-in]) { opacity: 0.01; transform: translate3d(0, 22px, 0); }
 .js [data-io][data-anim],
 .js [data-stagger][data-io] [data-stagger-item][data-anim] {

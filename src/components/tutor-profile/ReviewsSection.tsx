@@ -115,7 +115,7 @@ export function ReviewsSection({ tutor }: { tutor: Tutor }) {
               </div>
             </div>
             <ul className="space-y-2" aria-label="Rating breakdown">
-              {([5, 4, 3, 2, 1] as const).map((n, i) => {
+              {([5, 4, 3, 2, 1] as const).map((n) => {
                 const c = breakdown[n];
                 const pct = count ? (c / count) * 100 : 0;
                 return (
@@ -124,13 +124,7 @@ export function ReviewsSection({ tutor }: { tutor: Tutor }) {
                       {n} <Star className="size-3 fill-star text-star" aria-hidden />
                     </span>
                     <span className="h-2 flex-1 overflow-hidden rounded-full bg-sunken" aria-hidden>
-                      <motion.span
-                        className="block h-full rounded-full bg-navy"
-                        initial={{ width: 0 }}
-                        whileInView={{ width: `${pct}%` }}
-                        viewport={{ once: true, amount: 0.8 }}
-                        transition={{ duration: 0.8, ease: EASE, delay: 0.1 + i * 0.07 }}
-                      />
+                      <span className="block h-full rounded-full bg-navy" style={{ width: `${pct}%` }} />
                     </span>
                     <span className="w-8 shrink-0 text-right tabular-nums text-muted">
                       <span className="sr-only">
