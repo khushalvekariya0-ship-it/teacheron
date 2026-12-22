@@ -5,7 +5,15 @@
 
 /* The live class: `short:` is a phone held sideways (hardly any height), `phone:` a phone either way round. */
 @custom-variant short (@media (height < 500px));
-@custom-variant phone (@media (width < 48rem), (height < 500px));
+/* (Written as two blocks: a media list with a comma in the short form breaks the CSS parser of `next dev`.) */
+@custom-variant phone {
+  @media (width < 48rem) {
+    @slot;
+  }
+  @media (height < 500px) {
+    @slot;
+  }
+}
 
 
 /* ─── Design tokens ─────────────────────────────────────────────────────────────

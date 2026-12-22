@@ -32,6 +32,11 @@ export interface HandwrittenNumber {
   groups: number[];
   /** A line of four or more small separate numbers (a list, counting). */
   listy: boolean;
+  /**
+   * The same digits with the colons between them and a space where the writer left a gap ("00:53:150 1063"):
+   * a time on a clock or a timer isn't a phone number (see judge).
+   */
+  text?: string;
 }
 
 /** An RGBA picture (a canvas ImageData, or raw pixels). */
@@ -46,7 +51,7 @@ const CONFIDENT = 0.55;
 
 type Pt = { x: number; y: number };
 interface Box { x0: number; y0: number; x1: number; y1: number }
-type Kind = "ink" | "plus" | "equals" | "times" | "dash";
+type Kind = "ink" | "plus" | "equals" | "times" | "dash" | "colon";
 /** 1 = ink. */
 interface Mask { w: number; h: number; data: Uint8Array }
 /** A character: where it is, what sign it may be, and its ink (mask pixel (i, j) is x = x0 + (i - ox) / s). */
@@ -366,7 +371,7 @@ function turnGlyph(g: Glyph, turns: number): Glyph {
   return { ...box, kind: g.kind, mask: turnMask(g.mask, turns), s: g.s, ox: g.ox, oy: g.oy };
 }
 
-type Reading = { digits: string; count: number; length: number; groups: number[]; listy: boolean };
+type Reading = { digits: string; count: number; length: number; groups: number[]; listy: boolean; text: string };
 
 /**
  * Characters in reading order (lines top to bottom, each left to right), with the gaps the writer left. A line
@@ -393,40 +398,95 @@ async function readInOrder(list: Glyph[]): Promise<Reading> {
   }
   const avg = (l: Glyph[]) => l.reduce((s, g) => s + mid(g), 0) / l.length;
   lines.sort((a, b) => avg(a) - avg(b));
-  let digits = "", count = 0, length = 0, listy = false;
+  let digits = "", count = 0, length = 0, listy = false, text = "";
   const groups: number[] = [];
   for (const line of lines) {
     line.sort((a, b) => a.x0 - b.x0);
     const lineGroups: number[] = [];
     let group = 0;
+    if (text) text += " ";
     for (let i = 0; i < line.length; i++) {
       const g = line[i];
       if (i > 0 && g.x0 - line[i - 1].x1 > 0.6 * size && group) {
         lineGroups.push(group);
         group = 0;
+        text += " ";
       }
       if (g.kind === "dash") continue;
+      // A colon: kept in the text only (a time, "10:45"); it doesn't split the digits.
+      if (g.kind === "colon") {
+        text += ":";
+        continue;
+      }
       length++;
       const p = await readGlyph(g);
       const best = p.indexOf(Math.max(...p));
       if (g.kind === "ink" && p[best] >= CONFIDENT && w(g) < 1.6 * h(g)) {
         digits += String(best);
+        text += String(best);
         count++;
         group++;
-      } else digits += "?";
+      } else {
+        digits += "?";
+        text += "?";
+      }
     }
     if (group) lineGroups.push(group);
     if (lineGroups.length >= 4 && Math.max(...lineGroups) <= 3) listy = true;
     groups.push(...lineGroups);
   }
-  return { digits, count, length, groups, listy };
+  return { digits, count, length, groups, listy, text };
+}
+
+/** One number read from two parts (a row and the row under it, or two parts of one line). */
+const joinReadings = (a: Reading, b: Reading): HandwrittenNumber => ({
+  digits: a.digits + b.digits, count: a.count + b.count, length: a.length + b.length, groups: [...a.groups, ...b.groups], listy: a.listy || b.listy, joined: true, text: `${a.text} ${b.text}`,
+});
+
+/**
+ * The colons among the characters: two small specks, one right above the other, with a character as big as the
+ * writing just before them and just after them on the same line (the dots of "10:45"). Each becomes one sign.
+ */
+function colonsIn(glyphs: Glyph[], extraDots: Glyph[] = []): { glyph: Glyph; dots: Glyph[] }[] {
+  const sizes = glyphs.map((g) => Math.max(w(g), h(g))).sort((a, b) => a - b);
+  const typical = sizes[Math.floor(sizes.length / 2)] ?? 0;
+  if (!typical) return [];
+  const big = glyphs.filter((g) => g.kind === "ink" && h(g) >= 0.6 * typical);
+  // Only dots with writing right beside them (a page of text has hundreds of full stops and dots on "i").
+  const nearWriting = (d: Glyph) => big.some((g) => Math.max(0, Math.max(g.x0, d.x0) - Math.min(g.x1, d.x1)) <= 0.8 * typical && d.y0 >= g.y0 - 0.2 * typical && d.y1 <= g.y1 + 0.2 * typical);
+  const dots = [...glyphs, ...extraDots].filter((g) => {
+    const s = Math.max(w(g), h(g));
+    return g.kind === "ink" && s <= 0.35 * typical && s >= 0.04 * typical && w(g) <= 2.5 * h(g) && h(g) <= 2.5 * w(g) && nearWriting(g);
+  });
+  const used = new Set<Glyph>();
+  const out: { glyph: Glyph; dots: Glyph[] }[] = [];
+  for (const a of dots) {
+    if (used.has(a)) continue;
+    for (const b of dots) {
+      if (b === a || used.has(b) || b.y0 <= a.y1) continue;
+      const cx = (g: Box) => (g.x0 + g.x1) / 2;
+      const space = b.y0 - a.y1;
+      const tall = b.y1 - a.y0;
+      if (Math.abs(cx(a) - cx(b)) > 0.6 * Math.max(w(a), w(b)) + 1 || space < 0.1 * typical || space > typical || tall < 0.3 * typical || tall > 1.3 * typical) continue;
+      const box: Box = { x0: Math.min(a.x0, b.x0), y0: a.y0, x1: Math.max(a.x1, b.x1), y1: b.y1 };
+      const midY = (box.y0 + box.y1) / 2;
+      const onLine = (g: Glyph) => midY >= g.y0 && midY <= g.y1;
+      const before = big.some((g) => onLine(g) && g.x1 <= box.x0 + 1 && box.x0 - g.x1 <= 0.8 * typical);
+      const after = big.some((g) => onLine(g) && g.x0 >= box.x1 - 1 && g.x0 - box.x1 <= 0.8 * typical);
+      if (!before || !after) continue;
+      used.add(a).add(b);
+      out.push({ glyph: { ...box, kind: "colon", mask: a.mask, s: a.s, ox: a.ox, oy: a.oy }, dots: [a, b] });
+      break;
+    }
+  }
+  return out;
 }
 
 /**
  * The numbers in a set of characters: each row (split at signs), rows that go on underneath, and digits
  * close together in any direction (a column, a zigzag, written turned or upside down).
  */
-async function numbersIn(glyphs: Glyph[], min: number): Promise<HandwrittenNumber[]> {
+async function numbersIn(glyphs: Glyph[], min: number, dots: Glyph[] = []): Promise<HandwrittenNumber[]> {
   // Specks (much smaller than the writing around them) are dots; much bigger shapes are frames, circles or
   // underlines drawn around the writing. Neither is a character.
   // Tall thin lines much taller than the writing (the edges of a sheet of paper held up to a camera) aren't
@@ -441,7 +501,12 @@ async function numbersIn(glyphs: Glyph[], min: number): Promise<HandwrittenNumbe
       chars: list.filter((c) => Math.max(w(c), h(c)) >= 0.2 * typical && (c.kind !== "ink" || (Math.max(w(c), h(c)) <= 3 * typical && !(h(c) > 2.2 * tall && h(c) > 6 * w(c))))),
     };
   };
-  const { chars } = keep(glyphs.flatMap((g) => splitWide(g)));
+  // Colons: two specks one above the other, between digits (a clock or a timer, "10:45", "00:53:150"). They'd be
+  // dropped as specks, and the time read as one long number; kept as a colon, judge can tell a time from a phone number.
+  const colons = colonsIn(glyphs, dots);
+  const specks = new Set(colons.flatMap((c) => c.dots));
+  const { chars: kept } = keep(glyphs.filter((g) => !specks.has(g)).flatMap((g) => splitWide(g)));
+  const chars = [...kept, ...colons.map((c) => c.glyph)];
   const found: HandwrittenNumber[] = [];
   const add = (n: HandwrittenNumber) => {
     if (n.count >= min && !found.some((f) => f.digits === n.digits)) found.push(n);
@@ -467,9 +532,7 @@ async function numbersIn(glyphs: Glyph[], min: number): Promise<HandwrittenNumbe
       if (a === b) continue;
       const size = Math.max(a.size, b.size);
       const startsUnder = b.box.x0 >= a.box.x0 - size && b.box.x0 <= a.box.x1 + 0.5 * size;
-      if (b.box.y0 > (a.box.y0 + a.box.y1) / 2 && b.box.y0 - a.box.y1 <= 1.2 * size && startsUnder) {
-        add({ digits: a.text.digits + b.text.digits, count: a.text.count + b.text.count, length: a.text.length + b.text.length, groups: [...a.text.groups, ...b.text.groups], listy: a.text.listy || b.text.listy, joined: true });
-      }
+      if (b.box.y0 > (a.box.y0 + a.box.y1) / 2 && b.box.y0 - a.box.y1 <= 1.2 * size && startsUnder) add(joinReadings(a.text, b.text));
     }
   }
   // A number broken in two along one line (a wider gap, or paper held up at a slight tilt, where the right-hand
@@ -480,16 +543,15 @@ async function numbersIn(glyphs: Glyph[], min: number): Promise<HandwrittenNumbe
       const size = Math.max(a.size, b.size);
       const gap = b.box.x0 - a.box.x1;
       const dy = Math.abs((a.box.y0 + a.box.y1) / 2 - (b.box.y0 + b.box.y1) / 2);
-      if (gap >= -0.3 * size && gap <= 2 * size && dy <= 0.8 * size) {
-        add({ digits: a.text.digits + b.text.digits, count: a.text.count + b.text.count, length: a.text.length + b.text.length, groups: [...a.text.groups, ...b.text.groups], listy: a.text.listy || b.text.listy, joined: true });
-      }
+      if (gap >= -0.3 * size && gap <= 2 * size && dy <= 0.8 * size) add(joinReadings(a.text, b.text));
     }
   }
   // Digits close together in any direction, with no sum signs near them (a column of digits, a zigzag,
   // digits around a drawing), read upright, turned either way and upside down. Each character is turned
   // before touching digits are split, since a sideways digit is wider than it is tall.
-  const whole = keep(glyphs);
-  const signs = whole.chars.filter((c) => c.kind === "plus" || c.kind === "equals" || c.kind === "times");
+  const whole = keep(glyphs.filter((g) => !specks.has(g)));
+  // A time's colons count as signs here: the digits round a clock aren't gathered into one long number.
+  const signs = [...whole.chars.filter((c) => c.kind === "plus" || c.kind === "equals" || c.kind === "times"), ...colons.map((c) => c.glyph)];
   const inks = whole.chars.filter((c) => c.kind === "ink");
   const sz = (c: Box) => Math.max(h(c), w(c));
   const gapBetween = (a: Box, b: Box) => Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1), Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1));
@@ -507,6 +569,53 @@ async function numbersIn(glyphs: Glyph[], min: number): Promise<HandwrittenNumbe
   return found;
 }
 
+/** A part of a time: digits ("?" for one that wasn't clear) worth at most 59. */
+const upTo59 = (p: string) => /^[0-5?]?[\d?]$/.test(p);
+
+/**
+ * What's left of a reading once the times in it are taken out, in pieces (a piece doesn't run on across a time),
+ * or null when there's no time in it. A time has one or two colons: "h:mm", "mm:ss", "hh:mm:ss", "mm:ss:ms"
+ * ("10:45", "00:53:150"), every part 00–59 except milliseconds. Digits that run into it on either side (a word
+ * misread as digits, "Time 10:45" → "7177810:45", or a number written right after it) are a piece of their own.
+ * Colons that don't make a time ("98765:43210", "98:76:54:32:10") are left out and the digits read as one.
+ */
+export function timesTakenOut(text: string): { pieces: string[]; runOn: boolean } | null {
+  let any = false, runOn = false;
+  const pieces: string[] = [];
+  let current: string[] = [];
+  for (const token of text.trim().split(/\s+/)) {
+    const parts = token.split(":");
+    const [first, ...rest] = parts;
+    const last = rest[rest.length - 1] ?? "";
+    // The hours (or minutes) are the last one or two digits before the first colon; the time ends two digits
+    // after the last colon (three for milliseconds).
+    // With digits running into it, the hours are two digits ("98765:43210" isn't "5:43").
+    const hours = first.length <= 2 ? first : first.slice(-2);
+    const end = parts.length === 3 && /^[\d?]{3}/.test(last) ? 3 : 2;
+    const time =
+      (parts.length === 2 || parts.length === 3) &&
+      !!hours && upTo59(hours) &&
+      rest.slice(0, -1).every((p) => p.length === 2 && upTo59(p)) &&
+      last.length >= 2 && (end === 3 || upTo59(last.slice(0, 2)));
+    if (!time) {
+      current.push(parts.join(""));
+      continue;
+    }
+    any = true;
+    const before = first.slice(0, first.length - hours.length);
+    const after = last.slice(end);
+    if (before || after) runOn = true;
+    if (before) current.push(before);
+    pieces.push(current.join(" "));
+    current = after ? [after] : [];
+  }
+  pieces.push(current.join(" "));
+  return any ? { pieces: pieces.filter((p) => p.trim()), runOn } : null;
+}
+
+/** A clock or a timer somewhere in a reading ("10:45", "00:53:1…"), even with digits running on after it. */
+const CLOCK = /(?<![\d?])[0-5?]?[\d?]:[0-5?][\d?]/;
+
 /**
  * What a number read by hand is:
  *  - "phone": reads like a mobile number (10 digits starting 6–9, maybe after 91 or 0), not a line of small
@@ -516,6 +625,20 @@ async function numbersIn(glyphs: Glyph[], min: number): Promise<HandwrittenNumbe
  *  - null: anything shorter.
  */
 export function judge(n: HandwrittenNumber): "phone" | "maybe" | null {
+  // A time on a clock, a timer or a video ("10:45", "00:53:150") isn't a phone number: it's taken out and what's
+  // left either side is judged on its own. Colons that don't make a time ("98765:43210") are ignored instead.
+  const timed = n.text?.includes(":") ? timesTakenOut(n.text) : null;
+  if (timed) {
+    const verdicts = timed.pieces.map((piece) => {
+      const digits = piece.replace(/\s+/g, "");
+      return judge({ ...n, digits, count: digits.replace(/\?/g, "").length, length: digits.length, groups: piece.trim().split(/\s+/).map((p) => p.length), text: undefined });
+    });
+    if (verdicts.includes("phone")) return "phone";
+    // Digits ran into the time, and read as one they'd be a phone number ("98765432:10", or a word misread as
+    // digits before a clock): not sure, so not shown until the writer says what it is (nothing is recorded).
+    if (timed.runOn && judge({ ...n, text: undefined }) === "phone") return "maybe";
+    return verdicts.includes("maybe") ? "maybe" : null;
+  }
   const clean = n.digits.replace(/\?/g, "");
   const list = n.listy;
   // A mobile number, or one inside a slightly longer reading (a stray mark or a touching digit read as two).
@@ -566,9 +689,14 @@ const turnPoint = (p: Pt, turns: number): Pt => {
  */
 async function everyWayRound(pieces: number, read: (turns: number) => Promise<HandwrittenNumber[]>): Promise<HandwrittenNumber[]> {
   const out: HandwrittenNumber[] = [];
+  let clock = false;
   for (const turns of pieces > 400 ? [0] : [0, 1, 3, 2]) {
     for (const n of await read(turns)) {
+      if (!turns && n.text && CLOCK.test(n.text)) clock = true;
       if (turns && !(n.count >= MIN_DIGITS && n.count === n.length)) continue;
+      // A clock read the right way up: its colons, read turned or upside down, are the same clock (upside down
+      // "00:53:150" reads like "…56:85:00"), not a number written that way.
+      if (turns && clock && n.text?.includes(":")) continue;
       if (!out.some((o) => o.digits === n.digits)) out.push(turns ? { ...n, joined: true } : n);
     }
   }
@@ -632,23 +760,28 @@ export async function numbersInPicture(frame: Frame, minCharPx = 22, min = 3): P
   }
   const found: HandwrittenNumber[] = [];
   for (const ink of [dark, light]) {
-    const pieces = components(ink, W, H, minCharPx);
+    const { pieces, dots } = components(ink, W, H, minCharPx);
     if (pieces.length < Math.min(min, MIN_DIGITS) || pieces.length > 600) continue;
     // Pieces of one character (the lines of "=", a "4" written in two strokes) are merged, in each direction.
+    // The small dots go along separately (turned too), only to find the colons of a time.
     found.push(
       ...(await everyWayRound(pieces.length, async (turns) => {
         const turned = pieces.map((p) => turnGlyph(p, turns));
-        return numbersIn(groupBoxes(turned).map((ids) => mergePieces(ids.map((i) => turned[i]))), min);
+        return numbersIn(groupBoxes(turned).map((ids) => mergePieces(ids.map((i) => turned[i]))), min, dots.map((d) => turnGlyph(d, turns)));
       })),
     );
   }
   return found;
 }
 
-/** The shapes in a black-and-white picture big enough to be written characters. */
-function components(ink: Uint8Array, W: number, H: number, minCharPx: number): Glyph[] {
+/**
+ * The shapes in a black-and-white picture big enough to be written characters, and the small solid dots (at
+ * most a few thousand: a colon's dots, full stops) that are too small to be characters.
+ */
+function components(ink: Uint8Array, W: number, H: number, minCharPx: number): { pieces: Glyph[]; dots: Glyph[] } {
   const label = new Int32Array(W * H);
   const out: Glyph[] = [];
+  const dots: Glyph[] = [];
   const stack: number[] = [];
   let next = 0;
   for (let start = 0; start < W * H; start++) {
@@ -678,6 +811,11 @@ function components(ink: Uint8Array, W: number, H: number, minCharPx: number): G
       }
     }
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    // A dot: small, round or square, solid.
+    if (bh < minCharPx && bh >= 2 && bw >= 2 && bw <= 2.5 * bh && bh <= 2.5 * bw && area >= 0.45 * bw * bh) {
+      if (dots.length < 3000) dots.push({ x0, y0, x1: x1 + 1, y1: y1 + 1, kind: "ink", mask: { w: 1, h: 1, data: new Uint8Array([1]) }, s: 1, ox: 0, oy: 0 });
+      continue;
+    }
     // Writing: tall enough, not a frame or a panel edge, not a filled block (a straight "1" fills its thin box,
     // so only wider shapes count as blocks).
     if (bh < minCharPx || bh > 0.6 * H || bw > 6 * bh || area < 20 || (area > 0.6 * bw * bh && bw > 0.25 * bh)) continue;
@@ -685,7 +823,7 @@ function components(ink: Uint8Array, W: number, H: number, minCharPx: number): G
     for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) data[y * bw + x] = label[(y + y0) * W + x + x0] === next ? 1 : 0;
     out.push({ x0, y0, x1: x1 + 1, y1: y1 + 1, kind: "ink", mask: { w: bw, h: bh, data }, s: 1, ox: 0, oy: 0 });
   }
-  return out;
+  return { pieces: out, dots };
 }
 
 function mergePieces(list: Glyph[]): Glyph {
@@ -1085,7 +1223,7 @@ export async function handwrittenContactsInPicture(frame: Frame, minCharPx = 22,
   }
   const found: HandwrittenContact[] = [];
   for (const ink of [dark, light]) {
-    const pieces = components(ink, W, H, minCharPx);
+    const { pieces } = components(ink, W, H, minCharPx);
     if (pieces.length < 3 || pieces.length > 600) continue;
     for (const words of await linesOfText(groupBoxes(pieces).map((ids) => mergePieces(ids.map((i) => pieces[i]))))) {
       lines?.push(words.join(" "));
@@ -1101,7 +1239,7 @@ export async function debugPictureLines(frame: Frame, minCharPx = 22): Promise<s
   const W = frame.width, H = frame.height;
   const ink = new Uint8Array(W * H);
   for (let i = 0, p = 0; i < W * H; i++, p += 4) ink[i] = (frame.data[p] * 299 + frame.data[p + 1] * 587 + frame.data[p + 2] * 114) / 1000 < 128 ? 1 : 0;
-  const pieces = components(ink, W, H, minCharPx);
+  const { pieces } = components(ink, W, H, minCharPx);
   return linesOfText(groupBoxes(pieces).map((ids) => mergePieces(ids.map((i) => pieces[i]))));
 }
 

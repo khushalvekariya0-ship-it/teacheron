@@ -122,7 +122,10 @@ export async function GET(request: Request, ctx: RouteContext<"/api/classroom/[o
         const stop = limited(`class-join:${user.id}`, 30, 10);
         if (stop) return stop;
         const lesson = await lessonOf(q.get("id"));
-        return json({ ok: true, ticket: await joinTicket(user, lesson), title: `${subjectName(lesson.booking.subject)} lesson` });
+        const ticket = await joinTicket(user, lesson);
+        // The text reader the whiteboard's and shared screens' checks use starts now, so the first drawing isn't slow.
+        after(() => warmScreenReaders().catch(() => {}));
+        return json({ ok: true, ticket, title: `${subjectName(lesson.booking.subject)} lesson` });
       }
       case "guest": {
         const stop = limited(`class-guest-poll:${ip}`, 400, 10);

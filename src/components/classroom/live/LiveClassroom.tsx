@@ -40,6 +40,8 @@ export interface ClassChat {
   disabledReason?: string;
   note: string;
   peerName: string;
+  /** The tutor–family conversation this chat is (none yet before its first message). */
+  conversationId?: string;
 }
 
 interface Props {
@@ -86,6 +88,12 @@ const mask = (text: string) => {
 };
 const clock = (s: number) => `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 const timeLabel = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+/**
+ * When to ask the server again about a pause that isn't over yet, on this device's clock: `inMs` is the time
+ * left by the server's own clock (this device's clock can be seconds off). At least a second, and never the
+ * same moment twice in a row (`Date.now()` moves on), so the waiting effect always runs again.
+ */
+const laterBy = (inMs: number | undefined, until: string) => Date.now() + Math.max(1000, inMs ?? Date.parse(until) - Date.now());
 
 function useNarrow() {
   return React.useSyncExternalStore(
@@ -496,9 +504,11 @@ function MeetingRoom({
     const end = async () => {
       try {
         const res = await fetch("/api/classroom/unpause", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: bookingId }) });
-        const data = (await res.json().catch(() => ({}))) as { paused?: boolean; until?: string };
+        const data = (await res.json().catch(() => ({}))) as { paused?: boolean; until?: string; inMs?: number };
         if (stop) return;
-        if (data.paused && data.until) return setPausedUntil(Date.parse(data.until));
+        // Still paused by the server's clock (this device's clock can be seconds off): ask again when the server
+        // says, always with a new time, so this runs again even if the end time itself hasn't changed.
+        if (data.paused && data.until) return setPausedUntil(laterBy(data.inMs, data.until));
         setPausedUntil(null);
         // The server allows the microphone again; turn it back on if it was on.
         if (micWanted.current) {
@@ -612,9 +622,10 @@ function MeetingRoom({
     const back = async () => {
       try {
         const res = await fetch("/api/classroom/camera-back", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: bookingId }) });
-        const data = (await res.json().catch(() => ({}))) as { blocked?: boolean; until?: string };
+        const data = (await res.json().catch(() => ({}))) as { blocked?: boolean; until?: string; inMs?: number };
         if (stop) return;
-        if (data.blocked && data.until) return setCameraOffUntil(Date.parse(data.until));
+        // Still off by the server's clock: ask again when the server says (see the audio pause above).
+        if (data.blocked && data.until) return setCameraOffUntil(laterBy(data.inMs, data.until));
         if (res.ok) setCameraOffUntil(null);
         else window.setTimeout(() => void back(), 15_000);
       } catch {
@@ -1168,6 +1179,29 @@ function MeetingRoom({
 
   /* ── devices ── */
 
+  /**
+   * The microphone or camera wouldn't turn on, maybe because LiveKit still holds an old pause or camera time
+   * off. Asks the server (which corrects LiveKit before answering when it's over) and tries once more. True: on.
+   */
+  const startAfterCheck = async (what: "mic" | "cam"): Promise<boolean> => {
+    if (guest) return false;
+    try {
+      const res = await fetch(`/api/classroom/${what === "mic" ? "unpause" : "camera-back"}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: bookingId }) });
+      const data = (await res.json().catch(() => ({}))) as { paused?: boolean; blocked?: boolean; until?: string; inMs?: number };
+      if (!res.ok) return false;
+      if (data.until && (data.paused || data.blocked)) {
+        if (what === "mic") setPausedUntil(laterBy(data.inMs, data.until));
+        else setCameraOffUntil(laterBy(data.inMs, data.until));
+        return false;
+      }
+      if (what === "mic") await localParticipant.setMicrophoneEnabled(true);
+      else await localParticipant.setCameraEnabled(true);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const toggle = async (what: "mic" | "cam" | "screen") => {
     try {
       if (what === "mic") {
@@ -1221,6 +1255,10 @@ function MeetingRoom({
     } catch (e) {
       const name = (e as DOMException)?.name;
       if (what === "screen" && name === "NotAllowedError") return; // the picker was cancelled
+      // Turning it on failed for a reason that isn't the device (LiveKit's permissions): check with the server and retry.
+      const turningOn = what === "mic" ? !isMicrophoneEnabled : what === "cam" ? !isCameraEnabled : false;
+      const deviceFault = ["NotFoundError", "OverconstrainedError", "DevicesNotFoundError", "NotAllowedError", "PermissionDeniedError", "SecurityError", "NotReadableError", "TrackStartError", "AbortError"].includes(name);
+      if (what !== "screen" && turningOn && !deviceFault && (await startAfterCheck(what))) return;
       say(what === "screen" ? (name === "NotAllowedError" ? "Your browser is blocking the screen. Allow it from the address bar." : "The screen share couldn't start.") : deviceProblem(what, e), 8000);
     }
   };
@@ -1556,7 +1594,7 @@ function MeetingRoom({
             </div>
           </div>
           <div className="min-h-0 flex-1">
-            <MeetingWhiteboard isHost={isHost} bookingId={bookingId} title={title} participants={others} onCanDrawChange={setBoardCanDraw} onCaught={(res) => caught("board", res)} onHostDrew={openBoardOnce} checkDrawings={safety.images && safety.whiteboard} keepRef={keepBoardRef} />
+            <MeetingWhiteboard isHost={isHost} bookingId={bookingId} title={title} participants={others} onCanDrawChange={setBoardCanDraw} onCaught={(res) => caught("board", res)} onHostDrew={openBoardOnce} checkDrawings={safety.images && safety.whiteboard} serverFirst={safety.aiReading} keepRef={keepBoardRef} />
           </div>
         </div>
 

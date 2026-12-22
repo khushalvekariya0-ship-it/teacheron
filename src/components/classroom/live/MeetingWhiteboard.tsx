@@ -306,6 +306,7 @@ export function MeetingWhiteboard({
   onCaught,
   onHostDrew,
   checkDrawings = true,
+  serverFirst = false,
   keepRef,
 }: {
   isHost: boolean;
@@ -320,6 +321,9 @@ export function MeetingWhiteboard({
   onHostDrew?: () => void;
   /** Read this person's drawings for contact details (Admin → Chat safety → Settings: pictures). */
   checkDrawings?: boolean;
+  /** Wait for the server's reading before others see a line (Admin → Chat safety → AI reading). Otherwise lines go out once
+   *  the on-device check passes and the server's reading takes them back off everyone's board if it finds contact details. */
+  serverFirst?: boolean;
   /** Gets the function that saves the board and keeps its pages on the lesson page (called when the host leaves). */
   keepRef?: React.RefObject<(() => Promise<void>) | null>;
 }) {
@@ -423,6 +427,10 @@ export function MeetingWhiteboard({
   React.useEffect(() => {
     onCaughtRef.current = onCaught;
   }, [onCaught]);
+  const serverFirstRef = React.useRef(serverFirst);
+  React.useEffect(() => {
+    serverFirstRef.current = serverFirst;
+  }, [serverFirst]);
 
   const nextStrokeId = () => `${room.localParticipant.identity || "me"}-${Date.now()}-${++strokeSeq.current}`;
   const flash = (msg: string, ms = 2500) => {
@@ -897,9 +905,10 @@ export function MeetingWhiteboard({
 
   // Check before showing: this person's new drawings stay on their own screen until they're read for contact
   // details: handwritten phone numbers in this browser (nothing leaves the computer), printed text, QR codes
-  // and (when switched on) AI reading on the server. Clean drawings then go to everyone, in order, about a
-  // second after the pen stops; drawings with contact details never leave this screen. If the server can't
-  // answer in time the lesson goes on (the drawing is shown). Typed text and pictures are checked when added.
+  // and (when switched on) AI reading on the server. Clean drawings then go to everyone, in order, within
+  // a second or so of the pen stopping (the server reads only the part near the new lines, while this browser
+  // reads the handwriting); drawings with contact details never leave this screen. If the server can't answer
+  // in time the lesson goes on (the drawing is shown). Typed text and pictures are checked when added.
   // Guests' drawings too (their checks carry their claim: guestPass.ts).
   const gate = !!checkDrawings;
   const checkTimer = React.useRef<number | undefined>(undefined);
@@ -913,6 +922,38 @@ export function MeetingWhiteboard({
     window.clearTimeout(checkTimer.current);
     checkTimer.current = window.setTimeout(() => void runCheckRef.current(), ms);
   }, []);
+
+  /**
+   * A picture of some of this person's strokes for the server's check: solid black on white (a pencil's grain or a
+   * highlighter's see-through ink would read faintly), cut to just round them. "" when there's nothing to show.
+   */
+  const boardPicture = React.useCallback(
+    (list: Stroke[]): string => {
+      const pts = list.flatMap((s) => s.pts ?? []);
+      if (!pts.length) return "";
+      const c = document.createElement("canvas");
+      c.width = BOARD_W;
+      c.height = BOARD_H;
+      const ctx = c.getContext("2d");
+      if (!ctx) return "";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      for (const s of list) drawStroke(ctx, { ...s, tool: s.tool === "pencil" || s.tool === "highlighter" ? "pen" : s.tool, color: "#000000", size: Math.max(3, s.size ?? 4) });
+      // The strokes' area with a margin (the line's own width and some white round it); never tiny.
+      const pad = 48;
+      const xs = pts.map((p) => p.x * BOARD_W), ys = pts.map((p) => p.y * BOARD_H);
+      let x0 = Math.max(0, Math.floor(Math.min(...xs) - pad)), y0 = Math.max(0, Math.floor(Math.min(...ys) - pad));
+      let x1 = Math.min(BOARD_W, Math.ceil(Math.max(...xs) + pad)), y1 = Math.min(BOARD_H, Math.ceil(Math.max(...ys) + pad));
+      if (x1 - x0 < 160) [x0, x1] = [Math.max(0, x0 - 80), Math.min(BOARD_W, x1 + 80)];
+      if (y1 - y0 < 120) [y0, y1] = [Math.max(0, y0 - 60), Math.min(BOARD_H, y1 + 60)];
+      const out = document.createElement("canvas");
+      out.width = x1 - x0;
+      out.height = y1 - y0;
+      out.getContext("2d")?.drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+      return out.toDataURL("image/png");
+    },
+    [drawStroke],
+  );
 
   const runCheck = React.useCallback(async () => {
     window.clearTimeout(checkTimer.current);
@@ -934,6 +975,10 @@ export function MeetingWhiteboard({
       const ink = (list: Stroke[]) => list.filter((s) => HANDWRITING.includes(s.tool as Tool)).map((s) => ({ pts: s.pts ?? [] }));
       // Only the writing near the new strokes is read (a busy board stays quick to check).
       const near = nearNew(mine, (s) => batch.has(s.id), BOARD_W, BOARD_H);
+      // The picture for the server: that same writing, cut out of the board (a small picture is read in a fraction
+      // of the time) in solid black on white. It's sent straight away, while this browser reads the handwriting.
+      const image = boardPicture(near.length ? near : mine.filter((s) => batch.has(s.id)));
+      const serverCheck: Promise<SafetyResult | null> = image ? sendSafety(bookingId, { source: "board", image }, 5000) : Promise.resolve(null);
       // A handwritten phone number this drawing adds (one already on the board before doesn't count again).
       let local: string | null = null;
       let written: "email" | "social" | "link" | null = null;
@@ -981,32 +1026,24 @@ export function MeetingWhiteboard({
       }
       heldSince.current = 0;
       // Ten or so digits that may be maths (counting, a list, a long answer): nobody else sees them until the
-      // writer says what they are.
-      if (unsure) {
+      // writer says what they are (unless the server read contact details on it: then it's removed below).
+      if (unsure && !(await serverCheck)?.found) {
         maybeRef.current = { ids: [...batch], digits: unsure };
         setMaybe(maybeRef.current);
         return;
       }
-      const c = document.createElement("canvas");
-      c.width = BOARD_W;
-      c.height = BOARD_H;
-      const ctx = c.getContext("2d");
-      if (ctx) {
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, c.width, c.height);
-        // Solid black lines read best (a pencil's grain or a highlighter's see-through ink would be faint).
-        for (const s of mine) drawStroke(ctx, { ...s, tool: s.tool === "pencil" || s.tool === "highlighter" ? "pen" : s.tool, color: "#000000", size: Math.max(3, s.size ?? 4) });
-      }
-      const image = ctx ? c.toDataURL("image/png") : "";
-      const removeBatch = (why: "caught" | "blocked" = "caught") => {
+      const removeBatch = (why: "caught" | "blocked" = "caught", shown = false) => {
         strokesRef.current = strokesRef.current.filter((s) => !batch.has(s.id));
         rebaseHistory((list) => list.filter((s) => !batch.has(s.id)));
         redraw();
+        // Already on the others' boards: taken back off them too.
+        if (shown) sendRemoves([...batch]);
         const until = new Date(boardBlockedUntil.current).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const tail = shown ? "Your drawing was taken off everyone's board." : "Your drawing wasn't shown to anyone.";
         setPasteMsg(
           why === "blocked"
-            ? `Drawing on the whiteboard is blocked for you until ${until}: personal information was written again. Your drawing wasn't shown to anyone.`
-            : "TutorLink Privacy Protection Alert! Personal information has been detected. Your content has been automatically hidden to protect your privacy. Your drawing wasn't shown to anyone.",
+            ? `Drawing on the whiteboard is blocked for you until ${until}: personal information was written again. ${tail}`
+            : `TutorLink Privacy Protection Alert! Personal information has been detected. Your content has been automatically hidden to protect your privacy. ${tail}`,
         );
         window.setTimeout(() => setPasteMsg(""), 8000);
       };
@@ -1026,9 +1063,10 @@ export function MeetingWhiteboard({
             noteBlock(res);
             if (res?.found) onCaughtRef.current?.(res);
           });
-      } else {
-        // Printed text, QR codes and (when on) AI reading on the server; if it can't answer in 5 s the lesson goes on.
-        const res: SafetyResult | null = image ? await sendSafety(bookingId, { source: "board", image }, 5000) : null;
+      } else if (serverFirstRef.current) {
+        // AI reading is on: the server's reading (printed text, QR codes, AI), sent above, comes first; if it can't
+        // answer in 5 s the lesson goes on.
+        const res = await serverCheck;
         noteBlock(res);
         if (res?.found) {
           removeBatch();
@@ -1038,6 +1076,20 @@ export function MeetingWhiteboard({
         } else {
           for (const s of strokesRef.current) if (batch.has(s.id)) broadcastStroke(s);
         }
+      } else {
+        // Passed the check on this device: shown to everyone now, so the board keeps up with the pen. The server's
+        // reading (printed text, QR codes), sent above, still finishes; if it finds contact details the drawing is
+        // taken back off everyone's board and the catch counts as usual.
+        for (const s of strokesRef.current) if (batch.has(s.id)) broadcastStroke(s);
+        void serverCheck.then((res) => {
+          noteBlock(res);
+          if (res?.found) {
+            removeBatch("caught", true);
+            onCaughtRef.current?.(res);
+          } else if (res?.blockedUntil) {
+            removeBatch("blocked", true);
+          }
+        });
       }
       for (const id of batch) heldRef.current.delete(id);
     } finally {
@@ -1045,7 +1097,7 @@ export function MeetingWhiteboard({
       setHolding(heldRef.current.size > 0);
       if (heldRef.current.size && !maybeRef.current) checkLater(waitMore || 300);
     }
-  }, [myId, bookingId, drawStroke, rebaseHistory, redraw, broadcastStroke, checkLater]);
+  }, [myId, bookingId, boardPicture, rebaseHistory, redraw, broadcastStroke, sendRemoves, checkLater]);
 
   /** "It's fine": the held drawing goes to everyone, and moderators get a note (what was read, masked). */
   const showMaybe = React.useCallback(() => {
@@ -1080,7 +1132,7 @@ export function MeetingWhiteboard({
   }, [runCheck]);
 
   /**
-   * Keeps a new drawing on this screen until it's checked, about a second after the pen stops. Nothing is sent
+   * Keeps a new drawing on this screen until it's checked, 0.6 s after the pen stops, then the check itself. Nothing is sent
    * while the writer is still writing (half a number must never go out); only after 20 s of non-stop drawing.
    */
   const hold = React.useCallback(
@@ -1089,7 +1141,7 @@ export function MeetingWhiteboard({
       setHolding(true);
       lastPenUp.current = Date.now();
       heldSince.current ||= Date.now();
-      checkLater(Date.now() - heldSince.current > 20_000 ? 0 : 900);
+      checkLater(Date.now() - heldSince.current > 20_000 ? 0 : 600);
     },
     [checkLater],
   );

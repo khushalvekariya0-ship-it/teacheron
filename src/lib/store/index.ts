@@ -70,6 +70,11 @@ interface ClientOnly {
   /** Reloads everything from the server. */
   refresh(): Promise<void>;
   /**
+   * Loads the latest messages of one conversation (GET /api/chat?messages=1) and adds the new ones, without
+   * reloading everything: the live classroom, when the other side says a message was just saved.
+   */
+  loadChat(conversationId: string): Promise<void>;
+  /**
    * The whole subject catalog, for Admin → Subjects only (everyone's state carries part of it).
    * `edits` is the catalogEdits it was loaded at; a catalog change makes it stale.
    */
@@ -358,6 +363,22 @@ export const useApp = create<AppState>()(
             /* offline: keep what's shown */
           }
           set({ hydrated: true, loadFailed: !loaded });
+        },
+        async loadChat(conversationId) {
+          try {
+            const res = await fetch(`/api/chat?id=${encodeURIComponent(conversationId)}&messages=1`, { cache: "no-store", credentials: "same-origin" });
+            if (!res.ok) return;
+            const body = (await res.json().catch(() => null)) as { messages?: Message[] } | null;
+            const fresh = (body?.messages ?? []).filter((m) => m.conversationId === conversationId);
+            if (!fresh.length) return;
+            // Saved copies replace what's shown (same id), new ones are added, in the order they were sent.
+            set((s) => {
+              const ids = new Set(fresh.map((m) => m.id));
+              return { messages: [...s.messages.filter((m) => !ids.has(m.id)), ...fresh].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) };
+            });
+          } catch {
+            /* offline: the next full refresh brings it */
+          }
         },
 
         async signIn(email, password) {

@@ -281,10 +281,16 @@ function LiveLesson({ booking, me, actor, lessonHref }: { booking: Booking; me: 
   const router = useRouter();
   const tz = useViewerTimezone();
   const refresh = useApp((s) => s.refresh);
+  const loadChat = useApp((s) => s.loadChat);
   const chat = useLessonChat(booking, me, actor);
   const tutor = useTutor(booking.tutorId);
   const title = `${subjectName(booking.subject)} with ${actor === "tutor" ? chat.peerName : (tutor?.firstName ?? "your tutor")} · ${formatTime(booking.startUtc, tz)}`;
-  return <LiveClassroom bookingId={booking.id} title={title} chat={chat} onRefresh={() => void refresh()} onLeave={() => router.push(lessonHref)} />;
+  const conversationId = chat.conversationId;
+  // A new message was saved: this chat's latest messages first (quick), then everything else as before.
+  const onRefresh = React.useCallback(() => {
+    void (conversationId ? loadChat(conversationId) : Promise.resolve()).finally(() => void refresh());
+  }, [conversationId, loadChat, refresh]);
+  return <LiveClassroom bookingId={booking.id} title={title} chat={chat} onRefresh={onRefresh} onLeave={() => router.push(lessonHref)} />;
 }
 
 /** The lesson's chat is the family's existing conversation with the tutor (moderated and kept in the inbox). */
@@ -348,6 +354,7 @@ function useLessonChat(booking: Booking, me: User, actor: "booker" | "tutor" | "
     lines,
     onSend,
     peerName,
+    conversationId,
     disabledReason: actor === "admin" ? "Staff can view a classroom but can't post in its chat." : undefined,
     note: `Messages here are saved to your conversation with ${peerName.split(" ")[0]}.`,
   };

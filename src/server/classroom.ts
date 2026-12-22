@@ -461,6 +461,9 @@ const LIVE_SOURCES: LiveSource[] = ["speech", "board", "screen", "camera"];
 /** This person's catches in this lesson's class that still count (dismissed ones don't). */
 const lessonFlags = (userId: string, bookingId: string) => ({ channel: "lesson", context_id: bookingId, user_id: userId, status: { $ne: "dismissed" } });
 /** When their latest catch of this kind in this lesson was recorded. */
+/** A catch on the camera, a shared screen or the whiteboard this soon after the last one there is the same moment (one strike). */
+const SAME_MOMENT_MS = 2 * 60_000;
+
 async function lastFlagAt(userId: string, bookingId: string, source: LiveSource): Promise<string | null> {
   const r = await (await db()).findOne("contact_flags", { ...lessonFlags(userId, bookingId), source }, { sort: { created_at: -1 }, projection: { created_at: 1 } });
   return (r?.created_at as string | undefined) ?? null;
@@ -542,12 +545,19 @@ async function syncPublishRights(userId: string, bookingId: string): Promise<boo
   return setPublishAllowed(roomFor(bookingId), `u-${userId}`, { microphone: !audioOff, camera: !cameraOff });
 }
 
+/**
+ * How long until `iso`, by this server's clock. The person's page waits this long before asking again: its
+ * own clock can be seconds off, and waiting for "until" by that clock would ask too early (or too late).
+ */
+const msUntil = (iso: string) => Math.max(0, new Date(iso).getTime() - Date.now());
+
 /** The person's own page when their camera's time off is over: the camera may be turned on again. */
 export async function cameraBack(user: User, lesson: Lesson) {
   requireRole(user, lesson);
   const until = await cameraBlockedUntil(user.id, lesson.booking.id);
-  if (until) return { blocked: true as const, until };
-  after(() => syncPublishRights(user.id, lesson.booking.id));
+  if (until) return { blocked: true as const, until, inMs: msUntil(until) };
+  // Done before answering: the page turns the camera on as soon as it hears back, and LiveKit must allow it by then.
+  await syncPublishRights(user.id, lesson.booking.id);
   return { blocked: false as const };
 }
 
@@ -574,10 +584,21 @@ const clockUtc = (iso: string) => new Date(iso).toISOString().slice(11, 16) + " 
 async function caughtInClass(user: User, lesson: Lesson, source: LiveSource, kinds: ContactKind[], excerpt: string, origin: string, detector: "speech" | "ocr" | "qr" | "ai", heard = false) {
   const s = await contactSafety();
   const recipient = user.id === lesson.booking.bookerId ? lesson.tutorUserId : lesson.booking.bookerId;
-  await insertFlag({ user_id: user.id, source, context_id: lesson.booking.id, recipient_id: recipient, kinds, excerpt: excerpt.slice(0, 300), detector });
+  // The same thing seen again in the same place soon after (the camera's two checks, a shared screen whose reading
+  // flickers, a drawing checked twice) is the same moment: it's still hidden, but counts once, not as a new strike.
+  // Shown again after that, it counts again.
+  const last = source === "speech" ? null : await lastFlagAt(user.id, lesson.booking.id, source);
+  const sameMoment = !!last && Date.now() - new Date(last).getTime() < SAME_MOMENT_MS;
+  if (!sameMoment) await insertFlag({ user_id: user.id, source, context_id: lesson.booking.id, recipient_id: recipient, kinds, excerpt: excerpt.slice(0, 300), detector });
   const strikes = await liveStrikes(user.id, lesson.booking.id);
   const level: SafetyMessage["level"] =
     s.removeAt > 0 && strikes >= s.removeAt ? "removed" : s.muteAt > 0 && strikes >= s.muteAt ? "muted" : strikes >= s.strongWarningAt ? "strong" : "warning";
+  // The same moment again: hidden as before, nothing more happens (no new strike, the pause isn't made longer,
+  // no new alerts). Its answer still says where the ladder is.
+  if (sameMoment) {
+    const current = await activeRestriction(user.id, lesson.booking.id);
+    return { strikes, level, removed: false, suspended: false, mutedUntil: current?.endsAt };
+  }
   const removed = level === "removed";
   // For the server log (no names or words): which check caught what, and where the ladder is.
   console.info(`[class-safety] ${source} caught ${kinds.join("+")} · ${roleOf(user, lesson) ?? "?"} · ${strikes} (${level}) · ${lesson.booking.id}`);
@@ -731,11 +752,15 @@ export async function endOwnPause(user: User, lesson: Lesson) {
   requireRole(user, lesson);
   const d = await db();
   const r = await d.findOne("class_restrictions", { booking_id: lesson.booking.id, user_id: user.id, lifted_at: null }, { sort: { ends_at: -1 }, projection: { id: 1, ends_at: 1 } });
-  if (r && new Date(r.ends_at as string).getTime() > Date.now()) return { paused: true as const, until: new Date(r.ends_at as string).toISOString() };
+  if (r && new Date(r.ends_at as string).getTime() > Date.now()) {
+    const until = new Date(r.ends_at as string).toISOString();
+    return { paused: true as const, until, inMs: msUntil(until) };
+  }
   const mic = await micBlockedUntil(user.id, lesson.booking.id);
-  if (mic) return { paused: true as const, until: mic };
+  if (mic) return { paused: true as const, until: mic, inMs: msUntil(mic) };
   if (r) await d.updateOne("class_restrictions", { _id: r.id, lifted_at: null }, { $set: { lifted_at: nowIso(), lifted_by: "system" } });
-  after(() => syncPublishRights(user.id, lesson.booking.id));
+  // Done before answering: the page turns the microphone back on as soon as it hears back.
+  await syncPublishRights(user.id, lesson.booking.id);
   return { paused: false as const };
 }
 
@@ -816,11 +841,28 @@ export async function forgetOldSafetyRecords(): Promise<number> {
  * by Gemini too (handwriting, Gujarati / Hindi digits); TutorLink's own rules decide on what was read.
  * An unreadable picture is let through: the check must never block the lesson itself.
  */
-async function readClassPicture(bytes: Buffer, mimeType: string, aiReading: boolean, aiKey?: string): Promise<{ kinds: ContactKind[]; detector: "ocr" | "qr" | "ai" }> {
+async function readClassPicture(bytes: Buffer, mimeType: string, aiReading: boolean, aiKey?: string, quick = false, qr = true): Promise<{ kinds: ContactKind[]; detector: "ocr" | "qr" | "ai" }> {
+  // `quick` (the whiteboard, where the others wait for this answer before they see a drawing): the shared screen's
+  // fast reader (English first, Gujarati and Hindi only where it's unsure) instead of the one for uploaded files.
+  const read = async (): Promise<{ kinds: ContactKind[]; via: "ocr" | "qr" }> => {
+    if (quick) {
+      try {
+        const frame = await checkScreenFrame(bytes, qr);
+        const byCode = frame.codes.some((c) => qrKinds(c.text).length);
+        return { kinds: frame.kinds, via: byCode ? "qr" : "ocr" };
+      } catch (e) {
+        // Couldn't be read in time: let through, like any unreadable picture (the person's own browser checked it too).
+        console.warn("[class-safety] quick read failed:", (e as Error)?.message);
+        return { kinds: [], via: "ocr" };
+      }
+    }
+    const ocr = await checkImageBytes(bytes);
+    return !ocr.ok && ocr.reason === "contact" ? { kinds: ocr.kinds, via: ocr.via === "qr" ? "qr" : "ocr" } : { kinds: [], via: "ocr" };
+  };
   // Gemini gets 6 s: the whiteboard waits for this answer before others see a drawing.
-  const [ocr, ai] = await Promise.all([checkImageBytes(bytes), aiReading ? readTextWithAI(bytes, mimeType, { key: aiKey, timeoutMs: 6_000 }) : Promise.resolve(null)]);
-  const kinds = new Set<ContactKind>(!ocr.ok && ocr.reason === "contact" ? ocr.kinds : []);
-  let detector: "ocr" | "qr" | "ai" = !ocr.ok && ocr.reason === "contact" && ocr.via === "qr" ? "qr" : "ocr";
+  const [found, ai] = await Promise.all([read(), aiReading ? readTextWithAI(bytes, mimeType, { key: aiKey, timeoutMs: 6_000 }) : Promise.resolve(null)]);
+  const kinds = new Set<ContactKind>(found.kinds);
+  let detector: "ocr" | "qr" | "ai" = found.kinds.length && found.via === "qr" ? "qr" : "ocr";
   if (ai) {
     const fromAi = scanContact(ai, "file").kinds;
     if (fromAi.length && !kinds.size) detector = "ai";
@@ -835,7 +877,7 @@ async function readClassImage(
   handwriting: string, written: ("email" | "social" | "link")[], qrText: string, seenText: string,
 ): Promise<{ kinds: ContactKind[]; detector: "ocr" | "qr" | "ai" }> {
   const img = decodeImage(dataUrl, 3 * 1024 * 1024);
-  const read = await readClassPicture(img.bytes, img.type, s.aiReading, `${lesson.booking.id}:${source}`);
+  const read = await readClassPicture(img.bytes, img.type, s.aiReading, `${lesson.booking.id}:${source}`, source === "board", s.qr);
   // Digits the person's own browser read in their handwriting (whiteboard, shared screen): TutorLink's rules decide on them too.
   const digits = handwriting.replace(/\?/g, "");
   for (const k of written) if (!read.kinds.includes(k)) read.kinds.push(k);
