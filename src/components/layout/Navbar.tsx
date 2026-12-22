@@ -8,7 +8,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion } from "framer-motion";
 import { watchScroll } from "@/components/motion/scrollWatch";
 import {
-  ArrowRight, Bell, BookOpen, Briefcase, ChevronDown, ChevronRight, CircleHelp, ClipboardList, Compass, GitCompareArrows, Info, LayoutDashboard,
+  ArrowRight, Bell, BookOpen, Briefcase, ChevronDown, ChevronRight, ChevronUp, CircleHelp, ClipboardList, Compass, GitCompareArrows, Info, LayoutDashboard,
   LogOut, Mail, MapPin, Menu, MessagesSquare, Newspaper, Route, Search, ShieldCheck, Sparkles, Tag, UserRound, Users, Wallet, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -243,6 +243,62 @@ function MegaMenu({ group: g, pathname }: { group: NavGroup; pathname: string })
 /** Areas that have a photo; the rest get a gradient panel with their icon. */
 const AREA_PHOTOS = new Set(["math", "science", "english", "test-prep", "languages", "computer-science", "social-studies", "arts", "learning-support"]);
 
+/** The subject areas, five on show at a time; arrows (and the wheel) scroll to the rest. */
+function AreaList({ areas, area, onArea }: { areas: { slug: string; name: string }[]; area: string; onArea: (slug: string) => void }) {
+  const list = React.useRef<HTMLUListElement>(null);
+  const [ends, setEnds] = React.useState({ top: true, bottom: true });
+  const check = React.useCallback(() => {
+    const el = list.current;
+    if (el) setEnds({ top: el.scrollTop < 2, bottom: el.scrollTop + el.clientHeight > el.scrollHeight - 2 });
+  }, []);
+  React.useEffect(check, [check, areas.length]);
+  const move = (dir: 1 | -1) => list.current?.scrollBy({ top: dir * 4 * ROW_H, behavior: "smooth" });
+  const arrow = "flex h-7 w-full items-center justify-center text-ink-2 transition-colors hover:bg-surface hover:text-ink disabled:pointer-events-none disabled:opacity-30";
+  return (
+    <div className="flex flex-col border-r border-line bg-canvas">
+      <button type="button" aria-label="Show earlier subject areas" onClick={() => move(-1)} disabled={ends.top} className={cn(arrow, "border-b border-line")}>
+        <ChevronUp className="size-4" />
+      </button>
+      <ul
+        ref={list}
+        onScroll={check}
+        className="overscroll-contain overflow-y-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        style={{ maxHeight: 5 * ROW_H + 8 }}
+        aria-label="Subject areas"
+      >
+        {areas.map((c) => {
+          const on = c.slug === area;
+          return (
+            <li key={c.slug} style={{ height: ROW_H }} className="py-px">
+              <Link
+                href={`/subjects#${c.slug}`}
+                onMouseEnter={() => onArea(c.slug)}
+                onFocus={(e) => {
+                  onArea(c.slug);
+                  e.currentTarget.scrollIntoView({ block: "nearest" });
+                }}
+                className={cn("group flex h-full items-center gap-2.5 rounded-lg px-2.5 text-[14px] transition-colors", on ? "bg-surface font-semibold text-ink shadow-sm ring-1 ring-line" : "text-ink-2 hover:text-ink")}
+              >
+                <span className={cn("grid size-7 shrink-0 place-items-center rounded-md transition-colors", on ? "bg-brand-gradient text-on-brand" : "bg-surface text-ink-2 ring-1 ring-line")}>
+                  <CategoryIcon slug={c.slug} className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <ChevronRight className={cn("size-4 shrink-0 transition-opacity", on ? "text-brand opacity-100" : "opacity-0")} aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <button type="button" aria-label="Show more subject areas" onClick={() => move(1)} disabled={ends.bottom} className={cn(arrow, "mt-auto border-t border-line")}>
+        <ChevronDown className="size-4" />
+      </button>
+    </div>
+  );
+}
+
+/** Height of one subject area row in the menu. */
+const ROW_H = 44;
+
 /** Subjects mega menu: hover an area on the left to see its subjects and a picture. */
 function SubjectsMenu() {
   // Areas and subjects come from the live catalog (Admin → Catalog).
@@ -278,76 +334,53 @@ function SubjectsMenu() {
       transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
       className="absolute left-0 top-full z-50 pt-[18px]"
     >
-      <div className="w-[920px] overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
-        <div className="grid grid-cols-[262px_minmax(0,1fr)_210px]">
-          {/* Areas */}
-          <ul className="space-y-0.5 border-r border-line bg-canvas p-2.5" aria-label="Subject areas">
-            {catalog.categories.map((c) => {
-              const on = c.slug === area;
-              return (
-                <li key={c.slug}>
-                  <Link
-                    href={`/subjects#${c.slug}`}
-                    onMouseEnter={() => setArea(c.slug)}
-                    onFocus={() => setArea(c.slug)}
-                    className={cn("group flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14px] transition-colors", on ? "bg-surface font-semibold text-ink shadow-sm ring-1 ring-line" : "text-ink-2 hover:text-ink")}
-                  >
-                    <span className={cn("grid size-7 shrink-0 place-items-center rounded-md transition-colors", on ? "bg-brand-gradient text-on-brand" : "bg-surface text-ink-2 ring-1 ring-line")}>
-                      <CategoryIcon slug={c.slug} className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                    <ChevronRight className={cn("size-4 shrink-0 transition-opacity", on ? "text-brand opacity-100" : "opacity-0")} aria-hidden />
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+      <div className="w-[640px] overflow-hidden rounded-2xl border border-line bg-surface shadow-xl">
+        <div className="grid grid-cols-[240px_minmax(0,1fr)]">
+          {/* Areas: five at a time, the rest by scrolling or the arrows */}
+          <AreaList areas={catalog.categories} area={cat.slug} onArea={setArea} />
 
           {/* Subjects in the hovered area */}
-          <div className="p-6">
+          <div className="p-4">
             <motion.div key={cat.slug} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}>
-              <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-brand">{count.toLocaleString()} topics</p>
-              <p className="mt-1 font-heading text-[20px] font-bold tracking-[-0.02em] text-ink">{cat.name}</p>
-              <p className="mt-1 text-[13.5px] leading-snug text-muted">{cat.description}</p>
+              <div className="flex items-center gap-3">
+                <div className="relative size-14 shrink-0 overflow-hidden rounded-xl bg-canvas">
+                  {AREA_PHOTOS.has(cat.slug) ? (
+                    <Image key={cat.slug} src={`/images/subject-areas/${cat.slug}.jpg`} alt="" fill sizes="56px" className="object-cover" />
+                  ) : (
+                    <div className="absolute inset-0 grid place-items-center bg-brand-soft">
+                      <CategoryIcon slug={cat.slug} className="size-6 text-brand" />
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-brand">{count.toLocaleString()} topics</p>
+                  <p className="truncate font-heading text-[17px] font-bold tracking-[-0.02em] text-ink">{cat.name}</p>
+                </div>
+              </div>
+              <p className="mt-2 line-clamp-2 text-[13px] leading-snug text-muted">{cat.description}</p>
               <SubjectSearch
                 key={cat.slug}
                 hideLabel
                 compact
                 area={cat.slug}
                 placeholder={`Search ${count.toLocaleString()} topics…`}
-                className="mt-4"
+                className="mt-3"
               />
-              <Link href={`/subjects#${cat.slug}`} className="group mt-4 inline-flex items-center gap-1.5 px-2 text-[14px] font-semibold text-brand">
+              <Link href={`/subjects#${cat.slug}`} className="group mt-3 inline-flex items-center gap-1.5 px-1 text-[13.5px] font-semibold text-brand">
                 All {cat.name} subjects <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
+              <Link href="/concierge" className="group mt-3 flex items-center gap-2 rounded-xl border border-line px-3 py-2 transition-colors hover:border-brand/40 hover:bg-brand-50">
+                <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
+                <span className="min-w-0 text-[12.5px] leading-snug text-muted">
+                  <span className="font-semibold text-ink">Not sure what you need?</span> Get a shortlist of tutors in two minutes.
+                </span>
+              </Link>
             </motion.div>
-          </div>
-
-          {/* Picture + quick actions */}
-          <div className="flex flex-col gap-3 border-l border-line p-4">
-            <div className="relative aspect-[4/3.6] overflow-hidden rounded-xl bg-canvas">
-              {AREA_PHOTOS.has(cat.slug) ? (
-                <Image key={cat.slug} src={`/images/subject-areas/${cat.slug}.jpg`} alt="" fill sizes="200px" className="object-cover" />
-              ) : (
-                <div className="absolute inset-0 grid place-items-center bg-brand-soft">
-                  <CategoryIcon slug={cat.slug} className="size-12 text-brand" />
-                </div>
-              )}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-night/80 to-transparent p-3 pt-10">
-                <span className="text-[13px] font-semibold text-white">{cat.name}</span>
-              </div>
-            </div>
-            <Link href="/concierge" className="group rounded-xl border border-line p-3 transition-colors hover:border-brand/40 hover:bg-brand-50">
-              <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
-                <Sparkles className="size-4 text-brand" aria-hidden /> Not sure what you need?
-              </span>
-              <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">Get a shortlist of tutors in two minutes.</span>
-            </Link>
           </div>
         </div>
 
         {/* Popular subjects + browse all */}
-        <div className="flex items-center justify-between gap-4 border-t border-line px-5 py-3.5">
+        <div className="flex items-center justify-between gap-4 border-t border-line px-4 py-3">
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-[12.5px] font-medium text-muted">Popular:</span>
             <ul className="flex min-w-0 gap-1.5 overflow-hidden">
