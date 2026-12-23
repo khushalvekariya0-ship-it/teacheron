@@ -142,6 +142,14 @@ export function nextOpening(tutor: Pick<Tutor, "availability" | "exceptions" | "
   return slots[0] ?? null;
 }
 
+/** The dashboard greeting for an hour of the day (0–23), the same for learners, tutors and staff. */
+export function greetingFor(hour: number): string {
+  if (hour < 5) return "Good evening";
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 export function browserTimezone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York";

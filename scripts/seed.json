@@ -90,6 +90,97 @@
    "description": "Preschool and kindergarten learning through play.",
    "hidden": false,
    "position": 12
+  },
+  {
+   "slug": "music",
+   "name": "Music",
+   "description": "Instruments, singing, Indian classical and music theory.",
+   "hidden": false,
+   "position": 13
+  },
+  {
+   "slug": "dance",
+   "name": "Dance",
+   "description": "Classical, Bollywood, hip hop, ballet and more.",
+   "hidden": false,
+   "position": 14
+  },
+  {
+   "slug": "fitness",
+   "name": "Yoga & Fitness",
+   "description": "Yoga, meditation, fitness, sports and martial arts.",
+   "hidden": false,
+   "position": 15
+  },
+  {
+   "slug": "hobbies",
+   "name": "Hobbies & Life Skills",
+   "description": "Chess, cooking, photography, public speaking and everyday skills.",
+   "hidden": false,
+   "position": 16
+  },
+  {
+   "slug": "school",
+   "name": "School Classes & Boards",
+   "description": "Every class and board: CBSE, ICSE, GSEB, state boards, IB, IGCSE and more.",
+   "hidden": false,
+   "position": 17
+  },
+  {
+   "slug": "law",
+   "name": "Law & Legal Studies",
+   "description": "Criminal, contract, constitutional, corporate and international law.",
+   "hidden": false,
+   "position": 18
+  },
+  {
+   "slug": "psychology",
+   "name": "Psychology & Social Sciences",
+   "description": "Psychology, sociology, philosophy, political science and linguistics.",
+   "hidden": false,
+   "position": 19
+  },
+  {
+   "slug": "software",
+   "name": "Software & Tools",
+   "description": "Excel, Photoshop, AutoCAD, Tally, video editing and other software.",
+   "hidden": false,
+   "position": 20
+  },
+  {
+   "slug": "certifications",
+   "name": "Professional Certifications",
+   "description": "CA, CFA, PMP, AWS, Cisco and other professional qualifications.",
+   "hidden": false,
+   "position": 21
+  },
+  {
+   "slug": "sports",
+   "name": "Sports & Martial Arts",
+   "description": "Cricket, football, swimming, tennis, karate, kung fu and more.",
+   "hidden": false,
+   "position": 22
+  },
+  {
+   "slug": "cooking",
+   "name": "Cooking & Baking",
+   "description": "Cuisines, baking, desserts and cooking techniques.",
+   "hidden": false,
+   "position": 23
+  },
+  {
+   "slug": "crafts",
+   "name": "Crafts & DIY",
+   "description": "Knitting, pottery, woodwork, paper craft and handmade skills.",
+   "hidden": false,
+   "position": 24
+  },
+  {
+   "slug": "spirituality",
+   "name": "Religion & Spirituality",
+   "description": "Meditation, Vedas, Sanskrit texts, theology and spiritual practice.",
+   "hidden": false,
+   "position": 25
   }
  ],
  "subjects": [
@@ -2009,6 +2100,1374 @@
    "popular": false,
    "hidden": false,
    "position": 274
+  },
+  {
+   "slug": "general-music",
+   "name": "Music",
+   "category": "music",
+   "summary": "Learn music from the basics: rhythm, melody, notes and practice.",
+   "popular": true,
+   "hidden": false,
+   "position": 275
+  },
+  {
+   "slug": "general-dance",
+   "name": "Dance",
+   "category": "dance",
+   "summary": "Rhythm, movement and choreography for every level.",
+   "popular": true,
+   "hidden": false,
+   "position": 276
+  },
+  {
+   "slug": "maths",
+   "name": "Maths",
+   "category": "math",
+   "summary": "Maths at every level, from school to university.",
+   "popular": true,
+   "hidden": false,
+   "position": 277
+  },
+  {
+   "slug": "general-english",
+   "name": "English",
+   "category": "english",
+   "summary": "English for school, college and everyday use.",
+   "popular": true,
+   "hidden": false,
+   "position": 278
+  },
+  {
+   "slug": "keyboard",
+   "name": "Keyboard",
+   "category": "music",
+   "summary": "Chords, scales and songs on the keyboard.",
+   "popular": false,
+   "hidden": false,
+   "position": 279
+  },
+  {
+   "slug": "violin",
+   "name": "Violin",
+   "category": "music",
+   "summary": "Bowing, tone, scales and pieces for the violin.",
+   "popular": false,
+   "hidden": false,
+   "position": 280
+  },
+  {
+   "slug": "flute",
+   "name": "Flute",
+   "category": "music",
+   "summary": "Breath, fingering and melodies on the flute.",
+   "popular": false,
+   "hidden": false,
+   "position": 281
+  },
+  {
+   "slug": "ukulele",
+   "name": "Ukulele",
+   "category": "music",
+   "summary": "Strumming patterns, chords and songs on the ukulele.",
+   "popular": false,
+   "hidden": false,
+   "position": 282
+  },
+  {
+   "slug": "saxophone",
+   "name": "Saxophone",
+   "category": "music",
+   "summary": "Tone, technique and jazz basics on the saxophone.",
+   "popular": false,
+   "hidden": false,
+   "position": 283
+  },
+  {
+   "slug": "tabla",
+   "name": "Tabla",
+   "category": "music",
+   "summary": "Bols, taals and compositions on the tabla.",
+   "popular": false,
+   "hidden": false,
+   "position": 284
+  },
+  {
+   "slug": "harmonium",
+   "name": "Harmonium",
+   "category": "music",
+   "summary": "Swaras, ragas and accompaniment on the harmonium.",
+   "popular": false,
+   "hidden": false,
+   "position": 285
+  },
+  {
+   "slug": "sitar",
+   "name": "Sitar",
+   "category": "music",
+   "summary": "Technique, ragas and compositions on the sitar.",
+   "popular": false,
+   "hidden": false,
+   "position": 286
+  },
+  {
+   "slug": "hindustani-classical-music",
+   "name": "Hindustani Classical Music",
+   "category": "music",
+   "summary": "Swaras, ragas, taals and riyaz in the Hindustani tradition.",
+   "popular": false,
+   "hidden": false,
+   "position": 287
+  },
+  {
+   "slug": "carnatic-music",
+   "name": "Carnatic Music",
+   "category": "music",
+   "summary": "Swaras, varnams, kritis and ragas in the Carnatic tradition.",
+   "popular": false,
+   "hidden": false,
+   "position": 288
+  },
+  {
+   "slug": "western-vocals",
+   "name": "Western Vocals",
+   "category": "music",
+   "summary": "Breathing, pitch, range and performance for Western singing.",
+   "popular": false,
+   "hidden": false,
+   "position": 289
+  },
+  {
+   "slug": "music-theory",
+   "name": "Music Theory",
+   "category": "music",
+   "summary": "Notation, harmony, scales and ear training.",
+   "popular": false,
+   "hidden": false,
+   "position": 290
+  },
+  {
+   "slug": "music-production",
+   "name": "Music Production",
+   "category": "music",
+   "summary": "Recording, mixing and producing music on a computer.",
+   "popular": false,
+   "hidden": false,
+   "position": 291
+  },
+  {
+   "slug": "trinity-and-abrsm-music-exams",
+   "name": "Trinity & ABRSM Music Exams",
+   "category": "music",
+   "summary": "Grade exam pieces, scales, aural and theory.",
+   "popular": false,
+   "hidden": false,
+   "position": 292
+  },
+  {
+   "slug": "bharatanatyam",
+   "name": "Bharatanatyam",
+   "category": "dance",
+   "summary": "Adavus, mudras and abhinaya in Bharatanatyam.",
+   "popular": false,
+   "hidden": false,
+   "position": 293
+  },
+  {
+   "slug": "kathak",
+   "name": "Kathak",
+   "category": "dance",
+   "summary": "Tatkar, chakkars and expression in Kathak.",
+   "popular": false,
+   "hidden": false,
+   "position": 294
+  },
+  {
+   "slug": "bollywood-dance",
+   "name": "Bollywood Dance",
+   "category": "dance",
+   "summary": "Fun, energetic choreography to Bollywood songs.",
+   "popular": false,
+   "hidden": false,
+   "position": 295
+  },
+  {
+   "slug": "hip-hop-dance",
+   "name": "Hip Hop Dance",
+   "category": "dance",
+   "summary": "Grooves, popping, locking and freestyle.",
+   "popular": false,
+   "hidden": false,
+   "position": 296
+  },
+  {
+   "slug": "contemporary-dance",
+   "name": "Contemporary Dance",
+   "category": "dance",
+   "summary": "Floor work, flow and expressive movement.",
+   "popular": false,
+   "hidden": false,
+   "position": 297
+  },
+  {
+   "slug": "ballet",
+   "name": "Ballet",
+   "category": "dance",
+   "summary": "Positions, barre work and classical ballet technique.",
+   "popular": false,
+   "hidden": false,
+   "position": 298
+  },
+  {
+   "slug": "salsa",
+   "name": "Salsa",
+   "category": "dance",
+   "summary": "Partner work, turns and Latin rhythm.",
+   "popular": false,
+   "hidden": false,
+   "position": 299
+  },
+  {
+   "slug": "garba-and-folk-dance",
+   "name": "Garba & Folk Dance",
+   "category": "dance",
+   "summary": "Garba, dandiya and Indian folk dance steps.",
+   "popular": false,
+   "hidden": false,
+   "position": 300
+  },
+  {
+   "slug": "zumba",
+   "name": "Zumba",
+   "category": "dance",
+   "summary": "Dance fitness to Latin and world music.",
+   "popular": false,
+   "hidden": false,
+   "position": 301
+  },
+  {
+   "slug": "yoga",
+   "name": "Yoga",
+   "category": "fitness",
+   "summary": "Asanas, pranayama and flexibility for body and mind.",
+   "popular": true,
+   "hidden": false,
+   "position": 302
+  },
+  {
+   "slug": "meditation",
+   "name": "Meditation",
+   "category": "fitness",
+   "summary": "Mindfulness, breathing and focus practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 303
+  },
+  {
+   "slug": "pilates",
+   "name": "Pilates",
+   "category": "fitness",
+   "summary": "Core strength, posture and controlled movement.",
+   "popular": false,
+   "hidden": false,
+   "position": 304
+  },
+  {
+   "slug": "fitness-training",
+   "name": "Fitness Training",
+   "category": "fitness",
+   "summary": "Strength, cardio and personal workout plans.",
+   "popular": false,
+   "hidden": false,
+   "position": 305
+  },
+  {
+   "slug": "aerobics",
+   "name": "Aerobics",
+   "category": "fitness",
+   "summary": "Cardio routines for stamina and fitness.",
+   "popular": false,
+   "hidden": false,
+   "position": 306
+  },
+  {
+   "slug": "martial-arts",
+   "name": "Martial Arts",
+   "category": "fitness",
+   "summary": "Discipline, technique and self-defence.",
+   "popular": false,
+   "hidden": false,
+   "position": 307
+  },
+  {
+   "slug": "karate",
+   "name": "Karate",
+   "category": "fitness",
+   "summary": "Kata, kumite and belt preparation.",
+   "popular": false,
+   "hidden": false,
+   "position": 308
+  },
+  {
+   "slug": "taekwondo",
+   "name": "Taekwondo",
+   "category": "fitness",
+   "summary": "Kicks, forms and sparring.",
+   "popular": false,
+   "hidden": false,
+   "position": 309
+  },
+  {
+   "slug": "self-defense",
+   "name": "Self Defense",
+   "category": "fitness",
+   "summary": "Practical skills to stay safe.",
+   "popular": false,
+   "hidden": false,
+   "position": 310
+  },
+  {
+   "slug": "swimming",
+   "name": "Swimming",
+   "category": "fitness",
+   "summary": "Strokes, breathing and water confidence.",
+   "popular": false,
+   "hidden": false,
+   "position": 311
+  },
+  {
+   "slug": "cricket-coaching",
+   "name": "Cricket Coaching",
+   "category": "fitness",
+   "summary": "Batting, bowling and fielding skills.",
+   "popular": false,
+   "hidden": false,
+   "position": 312
+  },
+  {
+   "slug": "badminton",
+   "name": "Badminton",
+   "category": "fitness",
+   "summary": "Footwork, strokes and game play.",
+   "popular": false,
+   "hidden": false,
+   "position": 313
+  },
+  {
+   "slug": "nutrition-and-diet",
+   "name": "Nutrition & Diet",
+   "category": "fitness",
+   "summary": "Healthy eating plans and nutrition basics.",
+   "popular": false,
+   "hidden": false,
+   "position": 314
+  },
+  {
+   "slug": "chess",
+   "name": "Chess",
+   "category": "hobbies",
+   "summary": "Openings, tactics and endgames for every rating.",
+   "popular": true,
+   "hidden": false,
+   "position": 315
+  },
+  {
+   "slug": "cooking",
+   "name": "Cooking",
+   "category": "hobbies",
+   "summary": "Recipes, techniques and everyday cooking.",
+   "popular": false,
+   "hidden": false,
+   "position": 316
+  },
+  {
+   "slug": "baking",
+   "name": "Baking",
+   "category": "hobbies",
+   "summary": "Cakes, breads and pastries from scratch.",
+   "popular": false,
+   "hidden": false,
+   "position": 317
+  },
+  {
+   "slug": "photography",
+   "name": "Photography",
+   "category": "hobbies",
+   "summary": "Camera settings, composition and editing.",
+   "popular": false,
+   "hidden": false,
+   "position": 318
+  },
+  {
+   "slug": "calligraphy",
+   "name": "Calligraphy",
+   "category": "hobbies",
+   "summary": "Lettering styles, pens and beautiful writing.",
+   "popular": false,
+   "hidden": false,
+   "position": 319
+  },
+  {
+   "slug": "handwriting-improvement",
+   "name": "Handwriting Improvement",
+   "category": "hobbies",
+   "summary": "Neat, fast and legible handwriting.",
+   "popular": false,
+   "hidden": false,
+   "position": 320
+  },
+  {
+   "slug": "public-speaking",
+   "name": "Public Speaking",
+   "category": "hobbies",
+   "summary": "Confidence, structure and delivery when speaking.",
+   "popular": false,
+   "hidden": false,
+   "position": 321
+  },
+  {
+   "slug": "communication-skills",
+   "name": "Communication Skills",
+   "category": "hobbies",
+   "summary": "Speaking, listening and writing clearly.",
+   "popular": false,
+   "hidden": false,
+   "position": 322
+  },
+  {
+   "slug": "personality-development",
+   "name": "Personality Development",
+   "category": "hobbies",
+   "summary": "Confidence, etiquette and soft skills.",
+   "popular": false,
+   "hidden": false,
+   "position": 323
+  },
+  {
+   "slug": "interview-preparation",
+   "name": "Interview Preparation",
+   "category": "hobbies",
+   "summary": "Answers, mock interviews and confidence.",
+   "popular": false,
+   "hidden": false,
+   "position": 324
+  },
+  {
+   "slug": "sewing-and-embroidery",
+   "name": "Sewing & Embroidery",
+   "category": "hobbies",
+   "summary": "Stitching, tailoring and embroidery.",
+   "popular": false,
+   "hidden": false,
+   "position": 325
+  },
+  {
+   "slug": "mehndi-design",
+   "name": "Mehndi Design",
+   "category": "hobbies",
+   "summary": "Henna patterns from simple to bridal.",
+   "popular": false,
+   "hidden": false,
+   "position": 326
+  },
+  {
+   "slug": "driving-theory",
+   "name": "Driving Theory",
+   "category": "hobbies",
+   "summary": "Road rules and theory test preparation.",
+   "popular": false,
+   "hidden": false,
+   "position": 327
+  },
+  {
+   "slug": "art-and-craft",
+   "name": "Art and Craft",
+   "category": "arts",
+   "summary": "Creative projects with paper, colour and craft.",
+   "popular": false,
+   "hidden": false,
+   "position": 328
+  },
+  {
+   "slug": "painting",
+   "name": "Painting",
+   "category": "arts",
+   "summary": "Watercolour, acrylic and oil painting.",
+   "popular": false,
+   "hidden": false,
+   "position": 329
+  },
+  {
+   "slug": "sketching",
+   "name": "Sketching",
+   "category": "arts",
+   "summary": "Pencil drawing, shading and perspective.",
+   "popular": false,
+   "hidden": false,
+   "position": 330
+  },
+  {
+   "slug": "graphic-design",
+   "name": "Graphic Design",
+   "category": "arts",
+   "summary": "Layout, typography and design tools.",
+   "popular": false,
+   "hidden": false,
+   "position": 331
+  },
+  {
+   "slug": "adobe-photoshop",
+   "name": "Adobe Photoshop",
+   "category": "arts",
+   "summary": "Photo editing, retouching and design in Photoshop.",
+   "popular": false,
+   "hidden": false,
+   "position": 332
+  },
+  {
+   "slug": "video-editing",
+   "name": "Video Editing",
+   "category": "arts",
+   "summary": "Cutting, effects and storytelling in video.",
+   "popular": false,
+   "hidden": false,
+   "position": 333
+  },
+  {
+   "slug": "animation",
+   "name": "Animation",
+   "category": "arts",
+   "summary": "2D and 3D animation basics.",
+   "popular": false,
+   "hidden": false,
+   "position": 334
+  },
+  {
+   "slug": "fashion-design",
+   "name": "Fashion Design",
+   "category": "arts",
+   "summary": "Sketching, fabrics and garment design.",
+   "popular": false,
+   "hidden": false,
+   "position": 335
+  },
+  {
+   "slug": "interior-design",
+   "name": "Interior Design",
+   "category": "arts",
+   "summary": "Space planning, colour and decor.",
+   "popular": false,
+   "hidden": false,
+   "position": 336
+  },
+  {
+   "slug": "programming",
+   "name": "Programming",
+   "category": "computer-science",
+   "summary": "Programming basics and problem solving in any language.",
+   "popular": false,
+   "hidden": false,
+   "position": 337
+  },
+  {
+   "slug": "c-programming",
+   "name": "C Programming",
+   "category": "computer-science",
+   "summary": "Pointers, memory and the C language.",
+   "popular": false,
+   "hidden": false,
+   "position": 338
+  },
+  {
+   "slug": "csharp",
+   "name": "C#",
+   "category": "computer-science",
+   "summary": "C# and object-oriented programming.",
+   "popular": false,
+   "hidden": false,
+   "position": 339
+  },
+  {
+   "slug": "dotnet",
+   "name": ".NET",
+   "category": "computer-science",
+   "summary": "Building apps with .NET and ASP.NET.",
+   "popular": false,
+   "hidden": false,
+   "position": 340
+  },
+  {
+   "slug": "javascript",
+   "name": "JavaScript",
+   "category": "computer-science",
+   "summary": "The language of the web, from basics to async.",
+   "popular": true,
+   "hidden": false,
+   "position": 341
+  },
+  {
+   "slug": "jquery",
+   "name": "jQuery",
+   "category": "computer-science",
+   "summary": "DOM, events and effects with jQuery.",
+   "popular": false,
+   "hidden": false,
+   "position": 342
+  },
+  {
+   "slug": "html-and-css",
+   "name": "HTML & CSS",
+   "category": "computer-science",
+   "summary": "Building and styling web pages.",
+   "popular": false,
+   "hidden": false,
+   "position": 343
+  },
+  {
+   "slug": "react",
+   "name": "React",
+   "category": "computer-science",
+   "summary": "Components, hooks and modern front-end apps.",
+   "popular": false,
+   "hidden": false,
+   "position": 344
+  },
+  {
+   "slug": "node-js",
+   "name": "Node.js",
+   "category": "computer-science",
+   "summary": "Back-end JavaScript, APIs and servers.",
+   "popular": false,
+   "hidden": false,
+   "position": 345
+  },
+  {
+   "slug": "php",
+   "name": "PHP",
+   "category": "computer-science",
+   "summary": "Server-side web development with PHP.",
+   "popular": false,
+   "hidden": false,
+   "position": 346
+  },
+  {
+   "slug": "r-programming",
+   "name": "R Programming",
+   "category": "computer-science",
+   "summary": "Data analysis and statistics in R.",
+   "popular": false,
+   "hidden": false,
+   "position": 347
+  },
+  {
+   "slug": "sql",
+   "name": "SQL",
+   "category": "computer-science",
+   "summary": "Queries, joins and database design.",
+   "popular": false,
+   "hidden": false,
+   "position": 348
+  },
+  {
+   "slug": "dbms",
+   "name": "DBMS",
+   "category": "computer-science",
+   "summary": "Database concepts, normalisation and transactions.",
+   "popular": false,
+   "hidden": false,
+   "position": 349
+  },
+  {
+   "slug": "algorithms-and-data-structures",
+   "name": "Algorithms & Data Structures",
+   "category": "computer-science",
+   "summary": "Arrays, trees, graphs, sorting and complexity.",
+   "popular": false,
+   "hidden": false,
+   "position": 350
+  },
+  {
+   "slug": "operating-systems",
+   "name": "Operating Systems",
+   "category": "computer-science",
+   "summary": "Processes, memory, scheduling and file systems.",
+   "popular": false,
+   "hidden": false,
+   "position": 351
+  },
+  {
+   "slug": "machine-learning",
+   "name": "Machine Learning",
+   "category": "computer-science",
+   "summary": "Models, training and evaluation.",
+   "popular": false,
+   "hidden": false,
+   "position": 352
+  },
+  {
+   "slug": "data-science",
+   "name": "Data Science",
+   "category": "computer-science",
+   "summary": "Data cleaning, analysis and visualisation.",
+   "popular": false,
+   "hidden": false,
+   "position": 353
+  },
+  {
+   "slug": "artificial-intelligence",
+   "name": "Artificial Intelligence",
+   "category": "computer-science",
+   "summary": "Search, reasoning, neural networks and AI basics.",
+   "popular": false,
+   "hidden": false,
+   "position": 354
+  },
+  {
+   "slug": "android-development",
+   "name": "Android Development",
+   "category": "computer-science",
+   "summary": "Building Android apps with Kotlin and Java.",
+   "popular": false,
+   "hidden": false,
+   "position": 355
+  },
+  {
+   "slug": "ios-development",
+   "name": "iOS Development",
+   "category": "computer-science",
+   "summary": "Building iPhone apps with Swift.",
+   "popular": false,
+   "hidden": false,
+   "position": 356
+  },
+  {
+   "slug": "cloud-computing",
+   "name": "Cloud Computing",
+   "category": "computer-science",
+   "summary": "AWS, Azure and cloud basics.",
+   "popular": false,
+   "hidden": false,
+   "position": 357
+  },
+  {
+   "slug": "cyber-security",
+   "name": "Cyber Security",
+   "category": "computer-science",
+   "summary": "Security basics, ethical hacking and networks.",
+   "popular": false,
+   "hidden": false,
+   "position": 358
+  },
+  {
+   "slug": "selenium-webdriver",
+   "name": "Selenium WebDriver",
+   "category": "computer-science",
+   "summary": "Automated web testing with Selenium.",
+   "popular": false,
+   "hidden": false,
+   "position": 359
+  },
+  {
+   "slug": "software-testing",
+   "name": "Software Testing",
+   "category": "computer-science",
+   "summary": "Manual and automated testing.",
+   "popular": false,
+   "hidden": false,
+   "position": 360
+  },
+  {
+   "slug": "computer-basics",
+   "name": "Computer Basics",
+   "category": "computer-science",
+   "summary": "Using a computer, the internet and email.",
+   "popular": false,
+   "hidden": false,
+   "position": 361
+  },
+  {
+   "slug": "ms-office",
+   "name": "MS Office",
+   "category": "computer-science",
+   "summary": "Word, Excel and PowerPoint skills.",
+   "popular": false,
+   "hidden": false,
+   "position": 362
+  },
+  {
+   "slug": "tally",
+   "name": "Tally",
+   "category": "computer-science",
+   "summary": "Accounting and GST in Tally.",
+   "popular": false,
+   "hidden": false,
+   "position": 363
+  },
+  {
+   "slug": "scratch-coding-for-kids",
+   "name": "Scratch Coding for Kids",
+   "category": "computer-science",
+   "summary": "Fun first steps in coding with Scratch.",
+   "popular": false,
+   "hidden": false,
+   "position": 364
+  },
+  {
+   "slug": "civil-engineering",
+   "name": "Civil Engineering",
+   "category": "engineering",
+   "summary": "Structures, surveying and construction.",
+   "popular": false,
+   "hidden": false,
+   "position": 365
+  },
+  {
+   "slug": "chemical-engineering",
+   "name": "Chemical Engineering",
+   "category": "engineering",
+   "summary": "Process design, mass and heat transfer.",
+   "popular": false,
+   "hidden": false,
+   "position": 366
+  },
+  {
+   "slug": "basic-electronics",
+   "name": "Basic Electronics",
+   "category": "engineering",
+   "summary": "Circuits, components and measurements.",
+   "popular": false,
+   "hidden": false,
+   "position": 367
+  },
+  {
+   "slug": "analog-electronics",
+   "name": "Analog Electronics",
+   "category": "engineering",
+   "summary": "Amplifiers, op-amps and analog circuits.",
+   "popular": false,
+   "hidden": false,
+   "position": 368
+  },
+  {
+   "slug": "digital-electronics",
+   "name": "Digital Electronics",
+   "category": "engineering",
+   "summary": "Logic gates, flip-flops and digital design.",
+   "popular": false,
+   "hidden": false,
+   "position": 369
+  },
+  {
+   "slug": "control-systems",
+   "name": "Control Systems",
+   "category": "engineering",
+   "summary": "Feedback, stability and system response.",
+   "popular": false,
+   "hidden": false,
+   "position": 370
+  },
+  {
+   "slug": "signals-and-systems",
+   "name": "Signals and Systems",
+   "category": "engineering",
+   "summary": "Transforms, filters and system analysis.",
+   "popular": false,
+   "hidden": false,
+   "position": 371
+  },
+  {
+   "slug": "engineering-mechanics",
+   "name": "Engineering Mechanics",
+   "category": "engineering",
+   "summary": "Statics, dynamics and forces.",
+   "popular": false,
+   "hidden": false,
+   "position": 372
+  },
+  {
+   "slug": "fluid-mechanics",
+   "name": "Fluid Mechanics",
+   "category": "engineering",
+   "summary": "Fluid statics, flow and pressure.",
+   "popular": false,
+   "hidden": false,
+   "position": 373
+  },
+  {
+   "slug": "strength-of-materials",
+   "name": "Strength of Materials",
+   "category": "engineering",
+   "summary": "Stress, strain, bending and torsion.",
+   "popular": false,
+   "hidden": false,
+   "position": 374
+  },
+  {
+   "slug": "thermodynamics",
+   "name": "Thermodynamics",
+   "category": "engineering",
+   "summary": "Laws, cycles and energy transfer.",
+   "popular": false,
+   "hidden": false,
+   "position": 375
+  },
+  {
+   "slug": "engineering-drawing",
+   "name": "Engineering Drawing",
+   "category": "engineering",
+   "summary": "Projections, sections and technical drawing.",
+   "popular": false,
+   "hidden": false,
+   "position": 376
+  },
+  {
+   "slug": "autocad",
+   "name": "AutoCAD",
+   "category": "engineering",
+   "summary": "2D drafting and 3D modelling in AutoCAD.",
+   "popular": false,
+   "hidden": false,
+   "position": 377
+  },
+  {
+   "slug": "solidworks",
+   "name": "SolidWorks",
+   "category": "engineering",
+   "summary": "3D CAD modelling and assemblies.",
+   "popular": false,
+   "hidden": false,
+   "position": 378
+  },
+  {
+   "slug": "accountancy",
+   "name": "Accountancy",
+   "category": "business",
+   "summary": "Journal, ledger, final accounts and school accountancy.",
+   "popular": false,
+   "hidden": false,
+   "position": 379
+  },
+  {
+   "slug": "commerce",
+   "name": "Commerce",
+   "category": "business",
+   "summary": "Commerce subjects for school and college.",
+   "popular": false,
+   "hidden": false,
+   "position": 380
+  },
+  {
+   "slug": "financial-management",
+   "name": "Financial Management",
+   "category": "business",
+   "summary": "Capital budgeting, cost of capital and finance decisions.",
+   "popular": false,
+   "hidden": false,
+   "position": 381
+  },
+  {
+   "slug": "cost-accounting",
+   "name": "Cost Accounting",
+   "category": "business",
+   "summary": "Costing methods, budgets and variance.",
+   "popular": false,
+   "hidden": false,
+   "position": 382
+  },
+  {
+   "slug": "auditing",
+   "name": "Auditing",
+   "category": "business",
+   "summary": "Audit process, evidence and reporting.",
+   "popular": false,
+   "hidden": false,
+   "position": 383
+  },
+  {
+   "slug": "taxation",
+   "name": "Taxation",
+   "category": "business",
+   "summary": "Direct and indirect tax basics, including GST.",
+   "popular": false,
+   "hidden": false,
+   "position": 384
+  },
+  {
+   "slug": "income-tax",
+   "name": "Income Tax",
+   "category": "business",
+   "summary": "Heads of income, deductions and returns.",
+   "popular": false,
+   "hidden": false,
+   "position": 385
+  },
+  {
+   "slug": "company-law",
+   "name": "Company Law",
+   "category": "business",
+   "summary": "Companies Act, directors and compliance.",
+   "popular": false,
+   "hidden": false,
+   "position": 386
+  },
+  {
+   "slug": "marketing",
+   "name": "Marketing",
+   "category": "business",
+   "summary": "Market research, branding and strategy.",
+   "popular": false,
+   "hidden": false,
+   "position": 387
+  },
+  {
+   "slug": "digital-marketing",
+   "name": "Digital Marketing",
+   "category": "business",
+   "summary": "SEO, social media and online ads.",
+   "popular": false,
+   "hidden": false,
+   "position": 388
+  },
+  {
+   "slug": "human-resource-management",
+   "name": "Human Resource Management",
+   "category": "business",
+   "summary": "Recruitment, training and HR practice.",
+   "popular": false,
+   "hidden": false,
+   "position": 389
+  },
+  {
+   "slug": "stock-market-trading",
+   "name": "Stock Market Trading",
+   "category": "business",
+   "summary": "Shares, charts and investing basics.",
+   "popular": false,
+   "hidden": false,
+   "position": 390
+  },
+  {
+   "slug": "chartered-accountancy-ca",
+   "name": "Chartered Accountancy (CA)",
+   "category": "business",
+   "summary": "CA Foundation, Intermediate and Final.",
+   "popular": false,
+   "hidden": false,
+   "position": 391
+  },
+  {
+   "slug": "company-secretary-cs",
+   "name": "Company Secretary (CS)",
+   "category": "business",
+   "summary": "CS Executive and Professional.",
+   "popular": false,
+   "hidden": false,
+   "position": 392
+  },
+  {
+   "slug": "cma",
+   "name": "CMA",
+   "category": "business",
+   "summary": "Cost and management accounting exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 393
+  },
+  {
+   "slug": "zoology",
+   "name": "Zoology",
+   "category": "science",
+   "summary": "Animal biology, classification and physiology.",
+   "popular": false,
+   "hidden": false,
+   "position": 394
+  },
+  {
+   "slug": "botany",
+   "name": "Botany",
+   "category": "science",
+   "summary": "Plant biology, anatomy and physiology.",
+   "popular": false,
+   "hidden": false,
+   "position": 395
+  },
+  {
+   "slug": "biotechnology",
+   "name": "Biotechnology",
+   "category": "science",
+   "summary": "Genetic engineering, cell culture and bioprocess.",
+   "popular": false,
+   "hidden": false,
+   "position": 396
+  },
+  {
+   "slug": "environmental-science",
+   "name": "Environmental Science",
+   "category": "science",
+   "summary": "Ecosystems, pollution and sustainability.",
+   "popular": false,
+   "hidden": false,
+   "position": 397
+  },
+  {
+   "slug": "astronomy",
+   "name": "Astronomy",
+   "category": "science",
+   "summary": "Stars, planets and the universe.",
+   "popular": false,
+   "hidden": false,
+   "position": 398
+  },
+  {
+   "slug": "trigonometry",
+   "name": "Trigonometry",
+   "category": "math",
+   "summary": "Ratios, identities and graphs.",
+   "popular": false,
+   "hidden": false,
+   "position": 399
+  },
+  {
+   "slug": "linear-algebra",
+   "name": "Linear Algebra",
+   "category": "math",
+   "summary": "Vectors, matrices and linear maps.",
+   "popular": false,
+   "hidden": false,
+   "position": 400
+  },
+  {
+   "slug": "vedic-maths",
+   "name": "Vedic Maths",
+   "category": "math",
+   "summary": "Fast mental calculation tricks.",
+   "popular": false,
+   "hidden": false,
+   "position": 401
+  },
+  {
+   "slug": "abacus",
+   "name": "Abacus",
+   "category": "math",
+   "summary": "Mental arithmetic with the abacus.",
+   "popular": false,
+   "hidden": false,
+   "position": 402
+  },
+  {
+   "slug": "spoken-english",
+   "name": "Spoken English",
+   "category": "english",
+   "summary": "Fluent, confident everyday English conversation.",
+   "popular": true,
+   "hidden": false,
+   "position": 403
+  },
+  {
+   "slug": "academic-writing",
+   "name": "Academic Writing",
+   "category": "english",
+   "summary": "Essays, research papers and citations.",
+   "popular": false,
+   "hidden": false,
+   "position": 404
+  },
+  {
+   "slug": "jee-main-and-advanced",
+   "name": "JEE (Main & Advanced)",
+   "category": "test-prep",
+   "summary": "Physics, chemistry and maths for JEE.",
+   "popular": true,
+   "hidden": false,
+   "position": 405
+  },
+  {
+   "slug": "neet",
+   "name": "NEET",
+   "category": "test-prep",
+   "summary": "Physics, chemistry and biology for NEET.",
+   "popular": true,
+   "hidden": false,
+   "position": 406
+  },
+  {
+   "slug": "cbse",
+   "name": "CBSE",
+   "category": "test-prep",
+   "summary": "Board-exam tutoring for CBSE classes.",
+   "popular": false,
+   "hidden": false,
+   "position": 407
+  },
+  {
+   "slug": "icse",
+   "name": "ICSE",
+   "category": "test-prep",
+   "summary": "Board-exam tutoring for ICSE and ISC.",
+   "popular": false,
+   "hidden": false,
+   "position": 408
+  },
+  {
+   "slug": "state-board",
+   "name": "State Board",
+   "category": "test-prep",
+   "summary": "Tutoring for state board syllabi, including GSEB.",
+   "popular": false,
+   "hidden": false,
+   "position": 409
+  },
+  {
+   "slug": "upsc",
+   "name": "UPSC",
+   "category": "test-prep",
+   "summary": "Prelims, mains and interview preparation.",
+   "popular": false,
+   "hidden": false,
+   "position": 410
+  },
+  {
+   "slug": "gate",
+   "name": "GATE",
+   "category": "test-prep",
+   "summary": "Engineering subjects for GATE.",
+   "popular": false,
+   "hidden": false,
+   "position": 411
+  },
+  {
+   "slug": "cat",
+   "name": "CAT",
+   "category": "test-prep",
+   "summary": "Quant, verbal and logical reasoning for CAT.",
+   "popular": false,
+   "hidden": false,
+   "position": 412
+  },
+  {
+   "slug": "gmat",
+   "name": "GMAT",
+   "category": "test-prep",
+   "summary": "Quant, verbal and data insights for GMAT.",
+   "popular": false,
+   "hidden": false,
+   "position": 413
+  },
+  {
+   "slug": "cuet",
+   "name": "CUET",
+   "category": "test-prep",
+   "summary": "Domain subjects and general test for CUET.",
+   "popular": false,
+   "hidden": false,
+   "position": 414
+  },
+  {
+   "slug": "olympiads",
+   "name": "Olympiads",
+   "category": "test-prep",
+   "summary": "Maths and science olympiad preparation.",
+   "popular": false,
+   "hidden": false,
+   "position": 415
+  },
+  {
+   "slug": "bank-and-ssc-exams",
+   "name": "Bank & SSC Exams",
+   "category": "test-prep",
+   "summary": "Reasoning, quant and English for bank and SSC exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 416
+  },
+  {
+   "slug": "nda",
+   "name": "NDA",
+   "category": "test-prep",
+   "summary": "Maths and general ability for NDA.",
+   "popular": false,
+   "hidden": false,
+   "position": 417
+  },
+  {
+   "slug": "duolingo-english-test",
+   "name": "Duolingo English Test",
+   "category": "test-prep",
+   "summary": "Practice and strategy for the Duolingo English Test.",
+   "popular": false,
+   "hidden": false,
+   "position": 418
+  },
+  {
+   "slug": "civics",
+   "name": "Civics",
+   "category": "social-studies",
+   "summary": "Constitution, rights and government.",
+   "popular": false,
+   "hidden": false,
+   "position": 419
+  },
+  {
+   "slug": "anthropology",
+   "name": "Anthropology",
+   "category": "social-studies",
+   "summary": "Human societies, cultures and evolution.",
+   "popular": false,
+   "hidden": false,
+   "position": 420
+  },
+  {
+   "slug": "pharmacy",
+   "name": "Pharmacy",
+   "category": "health",
+   "summary": "Pharmaceutics, pharmacology and pharmacy exams.",
+   "popular": false,
+   "hidden": false,
+   "position": 421
+  },
+  {
+   "slug": "mbbs-subjects",
+   "name": "MBBS Subjects",
+   "category": "health",
+   "summary": "Tutoring across MBBS subjects.",
+   "popular": false,
+   "hidden": false,
+   "position": 422
+  },
+  {
+   "slug": "dental-subjects",
+   "name": "Dental Subjects",
+   "category": "health",
+   "summary": "Tutoring across BDS subjects.",
+   "popular": false,
+   "hidden": false,
+   "position": 423
+  },
+  {
+   "slug": "homework-help",
+   "name": "Homework Help",
+   "category": "learning-support",
+   "summary": "Help with daily homework in any subject.",
+   "popular": true,
+   "hidden": false,
+   "position": 424
+  },
+  {
+   "slug": "special-education",
+   "name": "Special Education",
+   "category": "learning-support",
+   "summary": "Support for learners with special needs.",
+   "popular": false,
+   "hidden": false,
+   "position": 425
+  },
+  {
+   "slug": "nursery-rhymes-and-phonics",
+   "name": "Nursery Rhymes & Phonics",
+   "category": "early-years",
+   "summary": "Songs, sounds and early reading for little ones.",
+   "popular": false,
+   "hidden": false,
+   "position": 426
   }
  ],
  "faqs": [

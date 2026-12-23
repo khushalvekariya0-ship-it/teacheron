@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useCreditBalance, useFlag, useNow, useViewerTimezone } from "@/lib/store/hooks";
 import { canTransition, endMs, meetingLinkVisible, startMs } from "@/lib/booking";
+import { greetingFor } from "@/lib/time";
 import { formatDateTime, formatDuration, formatRelative, formatTime, formatWeekdayDate } from "@/lib/format";
 import { formatMoney, formatSums } from "@/lib/money";
 import { GRADE_LABEL, MODE_LABEL, subjectName } from "@/lib/data/catalog";
@@ -36,7 +37,7 @@ import { JoinVideoButton } from "@/components/dashboard/bookings/LessonVideo";
 
 function greeting(now: number, tz: string): string {
   const h = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(new Date(now)));
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  return greetingFor(h);
 }
 
 function countdown(ms: number): string {

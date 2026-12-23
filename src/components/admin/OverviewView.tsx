@@ -6,7 +6,7 @@ import { ArrowRight, BookOpen, CircleDollarSign, FileCheck2, Flag, Gavel, Scroll
 import type { Permission } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useNow, useTutors, useViewerTimezone } from "@/lib/store/hooks";
-import { zonedParts, zonedToUtc } from "@/lib/time";
+import { greetingFor, zonedParts, zonedToUtc } from "@/lib/time";
 import { formatDate, formatDateTime, formatRelative } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { subjectName } from "@/lib/data/catalog";
@@ -113,7 +113,7 @@ export function OverviewView() {
   const thisWeek = m.perWeek[WEEKS - 1];
   const lastWeek = m.perWeek[WEEKS - 2];
   const hour = zonedParts(new Date(now), tz).hour;
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const greeting = greetingFor(hour);
   const bookingByid = new Map(bookings.map((b) => [b.id, b]));
 
   return (

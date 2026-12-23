@@ -360,7 +360,7 @@ function ToggleCard({ pressed, onPress, icon, title, description }: { pressed: b
 export function ModesStep({ formId, defaults, onValid, bindValues, country }: StepProps<ModesValues> & { country?: string }) {
   const form = useForm<ModesValues>({ resolver: zodResolver(modesSchema), defaultValues: defaults, mode: "onTouched" });
   useBind(form, bindValues);
-  const { register, control, handleSubmit, formState: { errors } } = form;
+  const { control, handleSubmit, formState: { errors } } = form;
   const modes = useWatch({ control, name: "modes" });
   const inPerson = modes.includes("in_person");
   return (

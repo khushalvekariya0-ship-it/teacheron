@@ -22,7 +22,7 @@ import { useNow, useSession, useUnreadMessages, useViewerTimezone } from "@/lib/
 import { isUpcoming, meetingLinkVisible, startMs, endMs, meetingPlaceOf } from "@/lib/booking";
 import { formatDate, formatDuration, formatTime, formatWeekdayDate, pluralize, tzAbbrev } from "@/lib/format";
 import { subjectName, GRADE_LABEL } from "@/lib/data/catalog";
-import { zonedParts } from "@/lib/time";
+import { greetingFor, zonedParts } from "@/lib/time";
 import { NotificationRow } from "@/components/dashboard/shared/notificationMeta";
 import { tutorFullName, useTutorMap } from "@/components/dashboard/shared/hooks";
 import { useMyChildren, todayKey } from "./data";
@@ -230,13 +230,6 @@ function QuickActions() {
   );
 }
 
-function greeting(hour: number) {
-  if (hour < 5) return "Good evening";
-  if (hour < 12) return "Good morning";
-  if (hour < 17) return "Good afternoon";
-  return "Good evening";
-}
-
 /* ─── Overview ──────────────────────────────────────────────────────────────── */
 
 export function LearnerOverview() {
@@ -310,7 +303,7 @@ function Overview({ me }: { me: User }) {
     <div>
       <PageHeader
         eyebrow={<p className="eyebrow">{formatWeekdayDate(new Date(now).toISOString(), tz)}</p>}
-        title={<>{greeting(hour)}, <span className="marker">{me.firstName}</span></>}
+        title={<>{greetingFor(hour)}, <span className="marker">{me.firstName}</span></>}
         description={isParent ? "Here's what's coming up for your family." : "Here's what's coming up in your lessons."}
         actions={
           <>

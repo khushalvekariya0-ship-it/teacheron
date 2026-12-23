@@ -48,7 +48,7 @@
   --color-ink: #18181b;
   --color-ink-2: #3f3f46;
   --color-muted: #6b6b73;
-  --color-subtle: #a1a1aa;
+  --color-subtle: #6e6e77;
   /* Second tone of two-tone headlines: the same ink (see `text-aurora`). */
   --color-ink-soft: #18181b;
 
@@ -61,16 +61,16 @@
   /* Always-dark surface (dark bands, overlays, the classroom video stage). */
   --color-night: #18181b;
   /* Highlighter behind a word and text selection. */
-  --color-marker: rgb(217 72 15 / 0.18);
+  --color-marker: rgb(192 61 12 / 0.18);
 
-  /* Brand: TutorLink orange. Links, markers, selected states. White text on it is 5.5:1. */
-  --color-brand: #d9480f;
-  --color-brand-hover: #c2410c;
-  --color-brand-press: #a8380b;
-  --color-brand-soft: rgb(217 72 15 / 0.1);
-  --color-brand-50: rgb(217 72 15 / 0.06);
+  /* Brand: TutorLink orange. Links, markers, selected states. White text on it is 5:1. */
+  --color-brand: #c03d0c;
+  --color-brand-hover: #ad360a;
+  --color-brand-press: #962f08;
+  --color-brand-soft: rgb(192 61 12 / 0.1);
+  --color-brand-50: rgb(192 61 12 / 0.06);
   --color-brand-deep: #18181b;
-  --color-brand-glow: rgb(217 72 15 / 0.25);
+  --color-brand-glow: rgb(192 61 12 / 0.25);
   --color-on-brand: #ffffff;
 
   /* CTA: the main button is a solid block of ink with white text. */
@@ -82,7 +82,7 @@
   --color-cta-50: rgb(24 24 27 / 0.04);
   --color-cta-glow: rgb(0 0 0 / 0);
   /* Orange as text on a light surface. */
-  --color-cta-ink: #d9480f;
+  --color-cta-ink: #c03d0c;
 
   /* "navy" is the interactive neutral across the app (primary buttons, selected states). It is ink. */
   --color-navy: #18181b;
@@ -720,7 +720,7 @@ h2,
   --color-ink: #eee9dd;
   --color-ink-2: #d6d0c1;
   --color-muted: #a49d8c;
-  --color-subtle: #6e6959;
+  --color-subtle: #8f8978;
   --color-ink-soft: #eee9dd;
 
   --color-line: #35322a;
@@ -728,15 +728,15 @@ h2,
 
   --color-on-ink: #15140f;
   --color-night: #0f0e0b;
-  --color-marker: rgb(229 88 47 / 0.35);
+  --color-marker: rgb(236 110 72 / 0.35);
 
-  --color-brand: #e5582f;
-  --color-brand-hover: #ef6b45;
-  --color-brand-press: #cf4a25;
-  --color-brand-soft: rgb(229 88 47 / 0.14);
-  --color-brand-50: rgb(229 88 47 / 0.08);
+  --color-brand: #ec6e48;
+  --color-brand-hover: #f2805e;
+  --color-brand-press: #e8673f;
+  --color-brand-soft: rgb(236 110 72 / 0.14);
+  --color-brand-50: rgb(236 110 72 / 0.08);
   --color-brand-deep: #1f1d17;
-  --color-brand-glow: rgb(229 88 47 / 0.4);
+  --color-brand-glow: rgb(236 110 72 / 0.4);
   --color-on-brand: #15140f;
 
   --color-cta: #eee9dd;
@@ -746,7 +746,7 @@ h2,
   --color-cta-soft: rgb(238 233 221 / 0.1);
   --color-cta-50: rgb(238 233 221 / 0.06);
   --color-cta-glow: rgb(0 0 0 / 0);
-  --color-cta-ink: #e5582f;
+  --color-cta-ink: #ec6e48;
 
   --color-navy: #eee9dd;
   --color-navy-hover: #ffffff;
@@ -785,7 +785,7 @@ h2,
   --color-live-soft: rgb(74 222 128 / 0.14);
 
   --mesh-indigo: rgb(181 155 195 / 0.08);
-  --mesh-coral: rgb(229 88 47 / 0.08);
+  --mesh-coral: rgb(236 110 72 / 0.08);
   --mesh-teal: rgb(78 111 103 / 0.12);
   --mesh-violet: rgb(181 155 195 / 0.06);
   --mesh-sky: rgb(78 111 103 / 0.06);
@@ -819,7 +819,7 @@ h2,
   --color-ink: #111827;
   --color-ink-2: #374151;
   --color-muted: #6b7280;
-  --color-subtle: #9ca3af;
+  --color-subtle: #687080;
   --color-ink-soft: #111827;
 
   --color-line: #e5e7eb;
@@ -827,15 +827,15 @@ h2,
 
   --color-on-ink: #ffffff;
   --color-night: #111827;
-  --color-marker: rgb(217 72 15 / 0.18);
+  --color-marker: rgb(192 61 12 / 0.18);
 
-  --color-brand: #d9480f;
-  --color-brand-hover: #c2410c;
-  --color-brand-press: #a8380b;
-  --color-brand-soft: rgb(217 72 15 / 0.1);
-  --color-brand-50: rgb(217 72 15 / 0.06);
+  --color-brand: #c03d0c;
+  --color-brand-hover: #ad360a;
+  --color-brand-press: #962f08;
+  --color-brand-soft: rgb(192 61 12 / 0.1);
+  --color-brand-50: rgb(192 61 12 / 0.06);
   --color-brand-deep: #111827;
-  --color-brand-glow: rgb(217 72 15 / 0.25);
+  --color-brand-glow: rgb(192 61 12 / 0.25);
   --color-on-brand: #ffffff;
 
   --color-cta: #111827;
@@ -844,7 +844,7 @@ h2,
   --color-on-cta: #ffffff;
   --color-cta-soft: rgb(17 24 39 / 0.06);
   --color-cta-50: rgb(17 24 39 / 0.04);
-  --color-cta-ink: #d9480f;
+  --color-cta-ink: #c03d0c;
 
   --color-navy: #111827;
   --color-navy-hover: #1f2937;
@@ -904,7 +904,7 @@ h2,
   --color-ink: #ffffff;
   --color-ink-2: #c9d0da;
   --color-muted: #8a94a6;
-  --color-subtle: #6b7280;
+  --color-subtle: #858fa1;
   --color-line: rgb(255 255 255 / 0.08);
   --color-line-strong: rgb(255 255 255 / 0.16);
   --color-on-ink: #111827;
