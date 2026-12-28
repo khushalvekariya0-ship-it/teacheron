@@ -2,7 +2,7 @@ import {
   Bell, BookOpen, Briefcase, CalendarDays, ClipboardList, Coins, CreditCard, FileCheck2, Flag, Gavel, Heart, Home, Inbox,
   LayoutDashboard, LineChart, MessagesSquare, NotebookPen, Receipt, ScrollText, Search, Settings,
   ShieldCheck, SlidersHorizontal, Star, Tag, ToggleLeft, UserRound, Users, Wallet, BadgeCheck, Clock, Bookmark, Newspaper, Mail,
-  MapPin, Layers, MessageSquareWarning,
+  MapPin, Layers, MessageSquareWarning, Bug,
 } from "lucide-react";
 import type * as React from "react";
 import type { Permission, Role } from "@/lib/types";
@@ -150,6 +150,7 @@ export const ADMIN_NAV: NavSection[] = [
       { label: "Feature flags", href: "/admin/feature-flags", icon: ToggleLeft, permission: "flags.manage" },
       { label: "Settings", href: "/admin/settings", icon: SlidersHorizontal, permission: "settings.manage" },
       { label: "Security", href: "/admin/security", icon: ShieldCheck },
+      { label: "Site errors", href: "/admin/errors", icon: Bug, permission: "settings.manage" },
       { label: "Audit log", href: "/admin/audit-log", icon: ScrollText, permission: "audit.read" },
     ],
   },

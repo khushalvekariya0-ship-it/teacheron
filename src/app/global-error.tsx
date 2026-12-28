@@ -1,10 +1,14 @@
 "use client";
 
+import * as React from "react";
+import { reportBrowserError } from "@/lib/site-errors";
+
 /**
  * Last-resort error page, used only if the site's root layout itself fails. It replaces the whole
  * document, so it brings its own <html>, <body> and simple styles (TutorLink charcoal and cream).
  */
 export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
+  React.useEffect(() => reportBrowserError(error), [error]);
   return (
     <html lang="en">
       <body style={{ margin: 0, minHeight: "100vh", display: "grid", placeItems: "center", background: "#15140f", color: "#eee9dd", fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" }}>

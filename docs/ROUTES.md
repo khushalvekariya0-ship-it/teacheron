@@ -129,6 +129,7 @@ Layout: `DashboardShell area="admin"`; items hidden unless the user holds the pe
 | `/admin/feature-flags` | `flags.manage` | Toggle flags and rollout percentage | Built |
 | `/admin/settings` | `settings.manage` | Booking policy, platform fee, match weights | Built |
 | `/admin/security` | any staff | Own MFA and sessions; staff sign-in activity | Built |
+| `/admin/errors` | `settings.manage` | Unexpected server and browser errors; mark fixed | Built |
 | `/admin/audit-log` | `audit.read` | Append-only audit trail | Built |
 | `/admin/staff` | `staff.manage` (super admin) | Staff accounts and permission grants | Planned (production) |
 

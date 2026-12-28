@@ -81,6 +81,9 @@ export const env = {
    */
   paymentProvider: paymentProviderFromEnv(),
   paymentsEnabled: paymentProviderFromEnv() !== null,
+  /** Optional ClamAV server (clamd) that looks for viruses in uploads (src/server/file-safety.ts). */
+  clamavHost: process.env.CLAMAV_HOST ?? "",
+  clamavPort: Number(process.env.CLAMAV_PORT ?? 3310) || 3310,
   /** Live classroom media server (LiveKit Cloud or self-hosted). The key and secret never leave the server. */
   livekitKey: process.env.LIVEKIT_API_KEY ?? "",
   livekitSecret: process.env.LIVEKIT_API_SECRET ?? "",

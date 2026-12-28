@@ -29,7 +29,7 @@ import { paymentProviderName } from "@/lib/checkout";
 type TabKey = "payments" | "refunds" | "payouts";
 type KindFilter = "all" | Payment["kind"];
 type PayStatusFilter = "all" | Payment["status"];
-type SourceFilter = "all" | "dispute" | "policy";
+type SourceFilter = "all" | "bank" | "dispute" | "policy";
 type PayoutFilter = "all" | Payout["status"];
 
 const KIND_OPTIONS: { value: KindFilter; label: string }[] = [
@@ -44,13 +44,14 @@ const SOURCE_OPTIONS: { value: SourceFilter; label: string }[] = [
   { value: "all", label: "Any source" },
   { value: "dispute", label: "Dispute resolution" },
   { value: "policy", label: "Booking policy" },
+  { value: "bank", label: "Bank dispute" },
 ];
 const PAYOUT_OPTIONS: { value: PayoutFilter; label: string }[] = [
   { value: "all", label: "Any status" },
   ...(Object.keys(PAYOUT_META) as Payout["status"][]).map((s) => ({ value: s, label: PAYOUT_META[s].label })),
 ];
 
-const SOURCE_LABEL = { dispute: "Dispute resolution", policy: "Booking policy" } as const;
+const SOURCE_LABEL = { bank: "Bank dispute", dispute: "Dispute resolution", policy: "Booking policy" } as const;
 
 const byNewest = <T extends { createdAt: string }>(a: T, b: T) => b.createdAt.localeCompare(a.createdAt);
 
@@ -409,7 +410,7 @@ function PaymentDetail({ payment: p }: { payment: Payment }) {
             ...(online && p.providerPaymentId ? [{ label: `${providerName} payment ID`, value: <ProviderId id={p.providerPaymentId} /> }] : []),
             ...(online && p.providerOrderId && !refund ? [{ label: p.provider === "stripe" ? "Stripe Checkout session" : "Razorpay order ID", value: <ProviderId id={p.providerOrderId} /> }] : []),
             ...(online && refund
-              ? [{ label: `${providerName} refund ID`, value: p.providerRefundId ? <ProviderId id={p.providerRefundId} /> : <span className="text-warning">Refund pending</span> }]
+              ? [{ label: refundSource(p) === "bank" ? `${providerName} dispute ID` : `${providerName} refund ID`, value: p.providerRefundId ? <ProviderId id={p.providerRefundId} /> : <span className="text-warning">Refund pending</span> }]
               : []),
           ]}
         />

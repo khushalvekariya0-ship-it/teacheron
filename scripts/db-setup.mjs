@@ -148,12 +148,12 @@ const ID_COLLECTIONS = [
   "learning_goals", "progress_notes", "homework", "payments", "payment_orders", "provider_ops", "payouts", "lead_transactions", "wallet_transactions", "reports",
   "contact_messages", "contact_flags", "class_restrictions", "safety_appeals", "verification_requests", "audit_logs", "coupons", "saved_searches", "faqs", "testimonials",
   "login_events", "password_resets", "email_codes", "mfa_recovery_codes", "class_guests", "class_boards", "board_pushes", "parental_consent_tokens",
-  "auth_identities", "auth_sessions", "mfa_factors",
+  "auth_identities", "auth_sessions", "mfa_factors", "chargebacks", "error_logs",
 ];
 
 const OTHER = [
   "student_profiles", "notification_prefs", "onboarding_drafts", "subscriptions", "payout_accounts", "feature_flags", "platform_settings", "catalog_copy",
-  "blog_posts", "faqs", "testimonials", "class_sessions", "locks", "schema_info",
+  "blog_posts", "faqs", "testimonials", "class_sessions", "locks", "schema_info", "chargebacks", "error_logs",
 ];
 
 /** The key each seeded collection's _id is made from (as in src/server/tables.ts). */

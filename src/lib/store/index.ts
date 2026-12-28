@@ -173,7 +173,7 @@ const ACTIONS: (keyof DomainActions)[] = [
   "loadStarterCatalog", "addListSubjects", "logConversationAccess", "contactLearner", "warnChatUser", "restrictChat", "setContactFlagStatus", "requestChatUnlock", "declineChatUnlock", "setStaffAccess", "saveContactSafety", "appealContactFlag", "decideAppeal", "updateUserDetails", "deleteAccount", "setTutorListing", "takeDownRequirement", "sendAnnouncement", "saveBlogPost", "deleteBlogPost", "saveFaq", "deleteFaq", "moveFaq", "saveTestimonial", "deleteTestimonial",
 ];
 /** Actions the scheduler or a public link run; the browser never calls them. */
-const SERVER_ONLY = new Set<keyof DomainActions>(["confirmParentalConsent", "runScheduledJobs", "recordContactFlag", "expireVerification", "grantMonthlyCredits", "closeSuspendedAccount"]);
+const SERVER_ONLY = new Set<keyof DomainActions>(["confirmParentalConsent", "runScheduledJobs", "recordContactFlag", "expireVerification", "grantMonthlyCredits", "closeSuspendedAccount", "recordChargeback", "markPaymentFailed", "quoteBooking"]);
 
 async function post(url: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> | null }> {
   try {

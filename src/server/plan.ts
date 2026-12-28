@@ -114,6 +114,14 @@ export const PLANS: Record<ActionName, Plan> = {
   markPaymentFailed: async (L, me, [id]) => {
     await Promise.all([L.bookingParticipants(str(id), me), staffFor(L, "payments.refund")]);
   },
+  // Every lesson the payment covers, with the people in it (their earlier refunds and payouts count).
+  recordChargeback: async (L, me, [input]) => {
+    const charges = await L.byId("payments", [str(obj(input).paymentId)], "provider_payment_id");
+    const shared = await L.byId("payments", charges.map((p) => p.provider_order_id as string | null), "provider_order_id");
+    const rows = [...charges, ...shared];
+    const bookings = await L.byId("bookings", rows.map((p) => p.booking_id as string | null));
+    await L.world(rows.map((p) => p.user_id as string), bookings.map((b) => b.tutor_id as string));
+  },
   rescheduleBooking: (L, me, [id]) => L.bookingParticipants(str(id), me),
   requestReschedule: (L, me, [id]) => L.bookingParticipants(str(id), me),
   answerRescheduleRequest: (L, me, [id]) => L.bookingParticipants(str(id), me),

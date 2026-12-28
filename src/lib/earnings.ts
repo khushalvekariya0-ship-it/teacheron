@@ -25,7 +25,11 @@ export function isCleared(b: Booking, now: number, policy: BookingPolicy): boole
   return endMs(b) + policy.disputeWindowDays * DAY_MS <= now;
 }
 
-/** Money given back on a lesson (its refund rows). */
+/** How the row of a bank dispute (chargeback) starts, so lists can tell it from a refund. */
+export const BANK_DISPUTE = "Bank dispute";
+export const isBankDispute = (p: Pick<Payment, "amountCents" | "description">): boolean => p.amountCents < 0 && p.description.startsWith(BANK_DISPUTE);
+
+/** Money given back on a lesson (its refund rows, and money a bank took back or is holding). */
 export function refundedCents(bookingId: string, payments: Payment[]): number {
   return payments.filter((p) => p.bookingId === bookingId && p.amountCents < 0).reduce((sum, p) => sum - p.amountCents, 0);
 }

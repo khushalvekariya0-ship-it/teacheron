@@ -3,6 +3,7 @@
  * Money is integers in each currency's minor unit, always shown with its own currency (never added across currencies).
  */
 import type { Booking, BookingStatus, Dispute, DisputeStatus, Payment, Payout } from "@/lib/types";
+import { isBankDispute } from "@/lib/earnings";
 import { CURRENCIES, asCurrency, formatMoney, formatSums, sumByCurrency, type Currency } from "@/lib/money";
 
 type Tone = "neutral" | "accent" | "success" | "warning" | "danger";
@@ -94,8 +95,9 @@ export const PAYOUT_META: Record<Payout["status"], { label: string; tone: Tone }
   failed: { label: "Not received", tone: "danger" },
 };
 
-/** Refund rows come from two places: dispute resolutions and the booking policy. */
-export function refundSource(p: Payment): "dispute" | "policy" {
+/** Where money given back comes from: a bank dispute, a dispute staff resolved, or the booking policy. */
+export function refundSource(p: Payment): "bank" | "dispute" | "policy" {
+  if (isBankDispute(p)) return "bank";
   return p.description.startsWith("Dispute refund") ? "dispute" : "policy";
 }
 

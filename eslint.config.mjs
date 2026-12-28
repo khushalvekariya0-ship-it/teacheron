@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Other people's ready-made files (the PDF and speech readers).
+    "public/**",
+    "models/**",
+    "uploads/**",
   ]),
 ]);
 

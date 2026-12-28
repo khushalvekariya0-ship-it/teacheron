@@ -26,7 +26,7 @@ import { ADMIN_ONLY_PERMISSIONS, ALL_PERMISSIONS } from "@/lib/data/users";
 import { parseIntroVideo } from "@/lib/video";
 import { isPostalCode, postalError, postalLabel, postalRequired } from "@/lib/postal";
 import { isCountryCode } from "@/lib/location";
-import { DAY_MS, payoutBalances, refundedCents } from "@/lib/earnings";
+import { BANK_DISPUTE, DAY_MS, payoutBalances, refundedCents } from "@/lib/earnings";
 import { agreedRateCents } from "@/lib/agreed-rate";
 import { setContactRules, blockedMessage, contactIn, contactRules, fileNameContact, maskMatches, NAME_RULE, numberPiece, redactedExcerpt, scanContact, scanSplitMessages, splitAcrossReplies, type ContactKind } from "./contact";
 import { ABUSE_MESSAGE, abusiveIn } from "./respect";
@@ -240,6 +240,11 @@ export interface DomainActions {
    * bank declined it). The lesson waits for the family to pay again; both sides are told.
    */
   markPaymentFailed(bookingId: string, reason: string): Result;
+  /**
+   * A bank dispute on a card payment (src/server/chargebacks.ts; never from the browser). While it's open and once
+   * it's lost, the money counts as gone from the lessons it paid for; `rows` is how many payment rows changed.
+   */
+  recordChargeback(input: { disputeId: string; paymentId: string; amountCents: number; currency: string; outcome: "open" | "won" | "lost" }): Result<{ rows: number }>;
   /** Server only: what a booking would cost (all the booking checks, nothing saved), for checkout. */
   quoteBooking(input: CreateBookingInput): Result<{ charge: number; currency: Currency; instant: boolean; hold: boolean; description: string }>;
   /** A person whose messaging is paused asks Trust & Safety to unlock it (once per pause). */
@@ -846,15 +851,16 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     const policy = get().policy;
     const paid = b.priceCents - b.discountCents;
     const captured = b.paymentStatus === "paid"; // money actually taken (vs. an authorization hold)
+    // Never more than is left: money a bank already took back (a dispute) isn't returned a second time.
     // Work out any refund first, so staff without refund permission can't move money through a transition.
     let refund: { cents: number; rule: string } | null = null;
     if (to === "cancelled_by_student" || to === "cancelled_by_tutor") {
       const res = opts.fullRefund ? { refundCents: paid, rule: opts.fullRefund } : cancellationRefund(b, actor === "booker" ? "booker" : actor === "tutor" ? "tutor" : "admin", Date.now(), policy);
-      refund = { cents: captured ? res.refundCents : 0, rule: res.rule };
+      refund = { cents: captured ? Math.min(res.refundCents, refundableCents(b)) : 0, rule: res.rule };
     } else if (to === "no_show_tutor") {
-      refund = { cents: captured ? percentOf(paid, policy.tutorNoShowRefundPercent) : 0, rule: `Tutor no-show — ${policy.tutorNoShowRefundPercent}% refund` };
+      refund = { cents: captured ? Math.min(percentOf(paid, policy.tutorNoShowRefundPercent), refundableCents(b)) : 0, rule: `Tutor no-show — ${policy.tutorNoShowRefundPercent}% refund` };
     } else if (to === "no_show_student") {
-      refund = { cents: captured ? percentOf(paid, policy.studentNoShowRefundPercent) : 0, rule: `Student no-show — ${policy.studentNoShowRefundPercent}% refund` };
+      refund = { cents: captured ? Math.min(percentOf(paid, policy.studentNoShowRefundPercent), refundableCents(b)) : 0, rule: `Student no-show — ${policy.studentNoShowRefundPercent}% refund` };
     } else if (to === "refunded") {
       if (b.status === "disputed") return fail("Resolve the dispute to issue a refund — the decision and amount are recorded there.");
     }
@@ -1860,6 +1866,50 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const { tutor, total, currency, instant, hold, starts } = q.data;
       const who = `${tutor.firstName} ${tutor.lastName.charAt(0)}.`;
       return ok({ charge: total, currency, instant, hold, description: starts.length > 1 ? `${starts.length} weekly lessons with ${who}` : `${input.type === "trial" ? "Trial lesson" : "Lesson"} with ${who}` });
+    },
+    recordChargeback({ disputeId, paymentId, amountCents, currency, outcome }) {
+      const charge = get().payments.find((p) => p.providerPaymentId === paymentId && p.amountCents > 0);
+      if (!charge) return fail("Payment not found.");
+      // The dispute's own rows. Their "refund id" is the dispute's, so nothing ever sends them to Stripe / Razorpay as a refund.
+      const mine = (p: Payment) => !!p.providerRefundId?.startsWith(`${disputeId}:`);
+      const had = get().payments.filter(mine);
+      if (outcome === "won") {
+        set((s) => ({ payments: s.payments.filter((p) => !mine(p)) }));
+      } else if (had.length) {
+        if (outcome === "lost") set((s) => ({ payments: s.payments.map((p) => (mine(p) ? { ...p, status: "refunded" as const, description: `${BANK_DISPUTE} lost` } : p)) }));
+      } else {
+        // Weekly lessons share one payment: the amount is spread over them, each up to what is left of its price.
+        const paidRows = charge.providerOrderId ? get().payments.filter((p) => p.providerOrderId === charge.providerOrderId && p.amountCents > 0) : [charge];
+        const startOf = (p: Payment) => get().bookings.find((b) => b.id === p.bookingId)?.startUtc ?? "";
+        // A bank working in another currency disputes the whole payment.
+        let left = currency === charge.currency ? amountCents : paidRows.reduce((sum, p) => sum + p.amountCents, 0);
+        for (const p of [...paidRows].sort((a, b) => startOf(a).localeCompare(startOf(b)))) {
+          const back = p.bookingId ? refundedCents(p.bookingId, get().payments) : get().payments.filter((x) => !x.bookingId && x.providerPaymentId === paymentId && x.amountCents < 0).reduce((sum, x) => sum - x.amountCents, 0);
+          const amount = Math.min(left, p.amountCents - back);
+          if (amount <= 0) continue;
+          left -= amount;
+          addPayment({
+            bookingId: p.bookingId, userId: p.userId, kind: p.kind, amountCents: -amount, currency: p.currency, status: outcome === "lost" ? "refunded" : "pending", description: outcome === "lost" ? `${BANK_DISPUTE} lost` : `${BANK_DISPUTE}, waiting for the bank`,
+            method: p.method, provider: p.provider, providerPaymentId: paymentId, providerOrderId: p.providerOrderId, providerRefundId: `${disputeId}:${p.bookingId ?? p.id}`,
+          });
+        }
+      }
+      const rows = outcome === "won" ? had : get().payments.filter(mine);
+      for (const row of rows) {
+        const b = get().bookings.find((x) => x.id === row.bookingId);
+        if (!b) continue;
+        if (outcome === "lost") patchBooking(b.id, { paymentStatus: refundedCents(b.id, get().payments) >= b.priceCents - b.discountCents ? "refunded" : "partially_refunded" });
+        const to = tutorUserId(b.tutorId);
+        const lesson = `${subjectName(b.subject)} · ${formatDateTime(b.startUtc, tzOf(to))}`;
+        notify(to, {
+          type: "payout",
+          title: outcome === "open" ? "A lesson payment is on hold" : outcome === "won" ? "A lesson payment is no longer on hold" : "A lesson payment was taken back by the bank",
+          body: outcome === "open" ? `${lesson}. The family's bank is checking this payment, so it can't be paid out until the bank decides. Our team is answering the bank.` : outcome === "won" ? `${lesson}. The bank decided in our favour, so it counts in your earnings again.` : `${lesson}. The bank returned this money to the family, so it can't be paid out. Contact support if you have questions.`,
+          href: "/dashboard/earnings",
+        });
+      }
+      audit(`payment.chargeback_${outcome}`, "payment", charge.id, { dispute: disputeId, amountCents, currency });
+      return ok({ rows: rows.length });
     },
     markPaymentFailed(bookingId, reason) {
       const b = get().bookings.find((x) => x.id === bookingId);

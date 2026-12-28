@@ -197,25 +197,25 @@ export function WeeklyAvailabilityEditor({
   };
 
   return (
-    <ul className={cn("divide-y divide-line", className)}>
+    <ul className={cn("@container divide-y divide-line", className)}>
       {DAY_ORDER.map((day) => {
         const ranges = value.filter((w) => w.day === day).map(({ start, end }) => ({ start, end }));
         const on = ranges.length > 0;
         const name = DAY_NAMES[day];
         return (
-          <li key={day} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 py-3.5 sm:grid-cols-[9rem_1fr_auto] sm:items-start sm:gap-x-4">
+          <li key={day} className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 py-3.5 @2xl:grid-cols-[9rem_1fr_auto] @2xl:items-start @2xl:gap-x-4">
             <div className="flex h-10 items-center gap-3">
               <Switch checked={on} onCheckedChange={(v) => setDay(day, v ? [{ start: "16:00", end: "19:00" }] : [])} aria-label={`Available on ${name}`} />
               <span className={cn("text-sm font-medium", on ? "text-ink" : "text-muted")}>{name}</span>
             </div>
-            <div className="col-span-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+            <div className="col-span-2 min-w-0 @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">
               {on ? (
                 <RangeList ranges={ranges} onChange={(r) => setDay(day, r)} labelPrefix={name} error={errors[day]} />
               ) : (
                 <p className="flex h-10 items-center text-sm text-muted">Unavailable</p>
               )}
             </div>
-            <div className="col-start-2 row-start-1 flex h-10 items-center gap-0.5 sm:col-start-3">
+            <div className="col-start-2 row-start-1 flex h-10 items-center gap-0.5 @2xl:col-start-3">
               {on && <AddRangeButton ranges={ranges} onChange={(r) => setDay(day, r)} label={`Add hours on ${name}`} />}
               <DropdownMenu>
                 <Tooltip content={`Copy ${name}'s hours`}>

@@ -54,6 +54,7 @@ The admin panel is at `/admin`. Administrators can manage other staff in Admin â
 | `STRIPE_*` (or `RAZORPAY_*`) | Free lessons and trials work; paid lessons, credits and paid plans are refused |
 | `LIVEKIT_*` | Lessons use the basic classroom (own camera, whiteboard, chat) |
 | `GEMINI_API_KEY` | No AI recap of lessons |
+| `CLAMAV_HOST` | Uploads are checked for type, scripts and macros, but not for known viruses |
 | `CRON_SECRET` | `/api/cron` can't be called; the other triggers for scheduled jobs still work |
 
 > **Test payments.** `PAYMENTS_DEMO=1` makes "Pay" succeed without any money moving, so the paid flows can be tried. Anyone can then book paid lessons for free, so it must be off before real users arrive. Adding Stripe or Razorpay keys switches it off.
@@ -98,6 +99,7 @@ src/
     data/            Subject catalog, countries, plans and platform defaults
     booking.ts â€¦     Pure rules: bookings, matching, search, time zones, money
   server/            Server only: database, action engine, sign-in, payments, files, email, scheduler
+tests/               unit (rules) and flows (the built site)
 scripts/             Database setup, starting content, first administrator, email check
 docs/                Documentation (below)
 ```
@@ -114,14 +116,14 @@ The browser sends `POST /api/actions { action, args }`. The server checks the si
 | `npm run build` | Production build |
 | `npm run start` | Serve the production build (also runs the scheduled jobs) |
 | `npm run lint` | ESLint (Next.js + React Compiler rules) |
+| `npm test` | Quick tests of the rules (money, disputes, uploads, contact details) |
+| `npm run test:flows` | Tests of the main flows on the built site; run `npm run build` first ([details](docs/BACKEND.md#testing)) |
 | `npm run db:migrate` | Create collections, indexes and starting content |
 | `npm run db:status` | Check the database without changing it |
 | `npm run db:make-admin -- <email>` | Give or remove staff access, or reset two-step login |
 | `npm run db:backup` | Copy the live database to this computer ([steps](docs/BACKUP.md)); `db:backup:schedule` does it daily |
 | `npm run db:restore` | Put a backup into a new database |
 | `npm run email:check` | Check the email settings |
-
-There is no automated test suite in the repository yet.
 
 ## Tech stack
 

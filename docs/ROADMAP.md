@@ -46,14 +46,17 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 - [x] Uploads with access checks and short-lived links
 - [x] Email: codes, password reset, parent approval, notification copies (needs a mailbox or Resend)
 - [x] Contact form, saved and answered in Admin → Messages
+- [x] Upload safety: a file must be what it says it is, and PDFs with scripts or Word files with macros are refused
+- [x] Error monitoring: server and browser errors in Admin → Site errors, with alerts to staff
+- [x] Automated tests of the money rules and the main flows (`npm test`, `npm run test:flows`)
 - [x] Admin console: users, tutors, verification, reports, reviews, jobs, subjects, content, announcements, staff permissions, audit log
 
 **Left**
 
-- [ ] Virus scanning of uploaded files (they are checked for contact details only)
+- [ ] Scanning uploads for known viruses: built, but it needs a ClamAV server (`CLAMAV_HOST`)
 - [ ] Rate limits in a shared store; today each server instance counts on its own
-- [ ] Error monitoring and product analytics
-- [ ] Automated tests and a CI pipeline; a staging site
+- [ ] Product analytics
+- [ ] A staging site; the tests on GitHub (`.github/workflows/tests.yml`) haven't run there yet
 
 ## Phase 2: Scheduling and payments
 
@@ -69,6 +72,7 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 - [x] Lesson reminders, the day before and an hour before
 - [x] Card payments through Stripe, or Razorpay (card and UPI): held for requests, taken on acceptance, refunds with retries, paying again after a failure, checked webhooks (needs keys; the Stripe code hasn't taken a real payment yet)
 - [x] Study Credits (learner wallet), including the credit for a tutor no-show; free tutor switch after a paid trial
+- [x] Bank disputes (chargebacks) reported by Stripe or Razorpay: the tutor's pay is held, staff are told, and the bank's decision is applied
 - [x] Local currencies; tutor plans and lead-credit packs that staff can edit; promo codes
 - [x] Tutor payouts sent by hand: what each tutor is owed, recording a payout, marking one failed
 - [x] Live classroom: video, screen share, whiteboard, PDF worksheets, guests, device check, recording to the person's device, captions, attendance (needs LiveKit)
@@ -80,7 +84,7 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 **Left**
 
 - [ ] Automatic tutor payouts (for example Stripe Connect)
-- [ ] Chargebacks: a bank dispute reported by Stripe or Razorpay isn't handled
+- [ ] Bank disputes over Study Credits, plans or lead credits: recorded and staff are told, but the credits aren't taken back
 - [ ] Automatic renewal of tutor plans. A plan is paid a month at a time and nothing renews by itself
 - [ ] An earlier deadline for unanswered requests than the lesson's start time ([D13](DECISIONS.md#d13-unanswered-booking-requests))
 - [ ] Keep the policy a lesson was booked under; today a policy change also applies to existing bookings ([D16](DECISIONS.md#d16-policy-changes-vs-existing-bookings))

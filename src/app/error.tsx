@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { House, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { reportBrowserError } from "@/lib/site-errors";
 import { Logo } from "@/components/ui/Logo";
 
 /**
@@ -13,6 +14,7 @@ import { Logo } from "@/components/ui/Logo";
 export default function ErrorPage({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   React.useEffect(() => {
     console.error("[page error]", error.digest ?? "", error);
+    reportBrowserError(error);
   }, [error]);
 
   return (

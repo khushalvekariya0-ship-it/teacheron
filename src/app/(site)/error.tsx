@@ -6,11 +6,12 @@ import { motion } from "framer-motion";
 import { CircleAlert, House, LifeBuoy, RotateCcw } from "lucide-react";
 import { EASE } from "@/components/motion";
 import { Button } from "@/components/ui/Button";
+import { reportBrowserError } from "@/lib/site-errors";
 
 export default function SiteError({ error, retry, reset }: { error: Error & { digest?: string }; retry?: () => void; reset?: () => void }) {
   React.useEffect(() => {
-    // Hook for an error-reporting service (e.g. Sentry) once one is configured.
     console.error(error);
+    reportBrowserError(error);
   }, [error]);
 
   const tryAgain = retry ?? reset;

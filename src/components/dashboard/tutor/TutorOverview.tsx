@@ -134,7 +134,7 @@ export function TutorOverview() {
       {/* KPIs */}
       <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6 [&>div>div]:h-full [&>div]:h-full" stagger={0.05}>
         <StaggerItem>
-          <StatTile label="Upcoming" value={<span className="tabular-nums">{upcoming.length}</span>} icon={<CalendarClock />} hint={next ? `Next ${formatRelative(next.startUtc, now)}` : "None scheduled"} />
+          <StatTile label="Upcoming" value={<span className="tabular-nums">{upcoming.length}</span>} icon={<CalendarClock />} hint={next ? (new Date(next.startUtc).getTime() <= now ? "In progress now" : `Next ${formatRelative(next.startUtc, now)}`) : "None scheduled"} />
         </StaggerItem>
         <StaggerItem>
           <StatTile label="Requests" value={<span className="tabular-nums">{pending.length}</span>} icon={<Inbox />} hint={pending.length ? "Awaiting your reply" : "All caught up"} />

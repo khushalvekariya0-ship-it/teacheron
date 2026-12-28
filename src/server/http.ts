@@ -1,5 +1,6 @@
 import "server-only";
 import { NotConfiguredError } from "./env";
+import { noteError } from "./error-log";
 
 /** JSON response that is never cached (it carries per-account data). */
 export function json(body: unknown, init?: ResponseInit) {
@@ -64,10 +65,11 @@ export async function readJson<T = unknown>(request: Request, maxBytes = 3_000_0
   }
 }
 
-/** Turns unexpected errors into a safe response; details go to the server log only. */
+/** Turns unexpected errors into a safe response; details go to the server log and Admin → Site errors only. */
 export function serverError(e: unknown, where: string) {
   if (e instanceof NotConfiguredError) return json({ ok: false, error: e.message, notConfigured: true }, { status: 503 });
   console.error(`[${where}]`, e);
+  noteError(where, e);
   if (databaseBusy(e)) return json({ ok: false, error: "The site is very busy for a moment. Please try again in a few seconds.", busy: true }, { status: 503, headers: { "retry-after": "5" } });
   return json({ ok: false, error: "Something went wrong on our side. Please try again." }, { status: 500 });
 }

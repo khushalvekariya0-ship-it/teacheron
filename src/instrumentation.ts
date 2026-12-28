@@ -1,3 +1,5 @@
+import type { Instrumentation } from "next";
+
 /*
  * Runs once when a Next.js server starts. On a long-running Node server (`next start` on a VPS) it starts
  * the scheduled jobs that GET /api/cron runs (lesson reminders, finishing past lessons, expiring requests,
@@ -35,6 +37,7 @@ export async function register() {
       if (processed) console.info(`[scheduler] ${processed} change(s) in ${Date.now() - started} ms`);
     } catch (e) {
       console.error("[scheduler] run failed", e);
+      await import("./server/error-log").then((m) => m.reportError("scheduler", e)).catch(() => {});
     } finally {
       running = false;
     }
@@ -45,3 +48,10 @@ export async function register() {
     setInterval(() => void tick(), EVERY_MS).unref();
   }, FIRST_AFTER_MS).unref();
 }
+
+/** Errors while showing a page or in a route that doesn't catch its own (Admin → Site errors). */
+export const onRequestError: Instrumentation.onRequestError = async (e, _request, context) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { reportError } = await import("./server/error-log");
+  await reportError(context.routePath, e);
+};

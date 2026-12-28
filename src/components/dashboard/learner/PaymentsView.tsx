@@ -23,11 +23,13 @@ import { subjectName } from "@/lib/data/catalog";
 import { SITE } from "@/lib/site";
 import { tutorFullName, useTutorMap } from "@/components/dashboard/shared/hooks";
 import { paymentProviderName } from "@/lib/checkout";
+import { isBankDispute } from "@/lib/earnings";
 
 type Tone = "neutral" | "success" | "warning" | "danger";
 
 function statusMeta(p: Payment): { label: string; tone: Tone } {
   // A card / UPI refund without a refund id hasn't been confirmed by the payment provider yet (it's retried automatically).
+  if (isBankDispute(p)) return p.status === "pending" ? { label: "At bank", tone: "warning" } : { label: "Refunded", tone: "neutral" };
   if (p.amountCents < 0) return !!p.provider && !p.providerRefundId ? { label: "Refund on its way", tone: "warning" } : { label: "Refund", tone: "neutral" };
   switch (p.status) {
     case "succeeded":

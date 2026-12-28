@@ -244,7 +244,8 @@ the alternative for when they are empty.
 3. **Webhook** (so a payment still counts if someone closes the browser right after paying): **Developers →
    Webhooks → Add endpoint**: URL `https://your-domain.com/api/pay/webhook`, events
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `refund.created`,
-   `refund.updated`. Copy the endpoint's **Signing secret** (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
+   `refund.updated`, and for bank disputes `charge.dispute.created`, `charge.dispute.updated`,
+   `charge.dispute.closed`. Copy the endpoint's **Signing secret** (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
 4. **Going live:** switch Test mode off, copy the **live** keys (`sk_live_...`, `pk_live_...`), add the
    same webhook again in live mode (it has its own signing secret), and replace the three test values.
    To switch payments off in an emergency without removing the keys, set `PAYMENTS_DISABLED=1`.
@@ -278,7 +279,8 @@ in that currency. Study Credits are kept in each family's own currency.
    Razorpay's test cards and the UPI id `success@razorpay`; no real money moves.
 3. **Webhook** (so a payment still counts if someone closes the browser right after paying): Dashboard →
    **Webhooks → Add New Webhook**: URL `https://your-domain.com/api/pay/webhook`, a secret you make up,
-   events `payment.authorized`, `payment.captured`, `payment.failed`, `refund.processed`. Put the same
+   events `payment.authorized`, `payment.captured`, `payment.failed`, `refund.processed`, and every
+   `payment.dispute.…` event (bank disputes). Put the same
    secret in `.env.local` as `RAZORPAY_WEBHOOK_SECRET=...`. (Webhooks need your real https domain; on your
    own computer the site still works, it just relies on the browser's confirmation.)
 4. **Payments in other currencies** ($, £, € …): ask Razorpay to switch on **International payments**

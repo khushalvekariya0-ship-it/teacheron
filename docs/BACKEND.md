@@ -315,6 +315,8 @@ Staff get notifications of type `staff` for their own sections, only with the ma
 | new booking or request (`createBooking`) | `bookings.manage` | `/admin/bookings?id=<booking>` |
 | contact details stopped (chat, homework, notes, files; in class: speech, whiteboard, screen, board pictures) | `reports.moderate` | `/admin/chat-safety?user=<person>`, one unread alert per person (a repeat refreshes it) |
 | report (`report`; class reports also email) | `reports.moderate` | `/admin/reports?id=<report>` |
+| bank dispute | `payments.refund` | `/admin/payments?id=<payment>` |
+| new site error, or a fixed one that came back | `settings.manage` | `/admin/errors?id=<error>` |
 | contact form message | `reports.moderate` | `/admin/messages?id=<message>` |
 | dispute opened | `disputes.manage` | `/admin/disputes/<id>` |
 | verification sent (and the ID at tutor sign-up) | `tutors.verify` | `/admin/verification?id=<request>` |
@@ -347,6 +349,26 @@ Automatic tutor payouts (Razorpay Route / RazorpayX need Razorpay's approval; pa
 
 **Booking approval:** every booking, trials included, follows the tutor's `rules.requiresApproval`: `pending` (the tutor is notified in-app and by email) until the tutor accepts it (`transitionBooking → confirmed`), or `confirmed` straight away when the tutor has instant booking on and the `instant_booking` flag is enabled.
 
+## Bank disputes (chargebacks)
+
+The webhook passes Stripe's `charge.dispute.*` and Razorpay's `payment.dispute.*` events to `src/server/chargebacks.ts`. `chargebacks` keeps the last step of each dispute, so repeated or late events change nothing. The server-only action `recordChargeback` keeps the money right:
+
+- **open:** a negative `payments` row ("Bank dispute, waiting for the bank") on the lesson, so the tutor isn't owed for it and a cancellation can't refund it a second time. Its `provider_refund_id` is `<dispute>:<lesson>`, so it's never sent to the provider as a refund. Weekly lessons paid together share the amount.
+- **won:** the row is removed. **lost:** the row stays and the lesson counts as refunded.
+
+Staff with `payments.refund` get an alert, and `SITE.supportEmail` an email with the bank's last day for an answer. The answer itself is sent in Stripe's or Razorpay's dashboard.
+
+## Upload safety (`src/server/file-safety.ts`)
+
+`PUT /api/storage/upload` checks every file before storing it: the first bytes must match the type; PDFs with JavaScript, launch actions or files inside, and Word files with macros or embedded objects, are refused. With `CLAMAV_HOST` set, a ClamAV server (`clamd`, TCP) also looks for known viruses, and a file it can't check is refused. Without it, known viruses hidden in other ways aren't found.
+
+## Site errors (`src/server/error-log.ts`)
+
+Unexpected errors are kept in `error_logs`, one document per kind with a count, and shown in Admin → Site errors (`settings.manage`). They come from `serverError` (API routes), `onRequestError` in `src/instrumentation.ts` (pages), the scheduled jobs, the payment webhook, and browsers (`src/instrumentation-client.ts` and the error pages, through `POST /api/errors`, rate limited). Emails, numbers, tokens and query strings are taken out before saving. A new kind, or one that comes back after "Mark fixed", alerts staff; server errors are also emailed to `SITE.supportEmail`, at most 5 an hour. If the database itself is down, one email an hour is sent instead. Errors not seen for 30 days are removed.
+
 ## Testing
 
-The Supabase version of the backend was tested end to end (sign-up, bookings and their races, messaging, files, admin tools, two-step login, social sign-in, the classroom API, the scheduler). After the move to MongoDB, run `npm run db:status` and `GET /api/health` to check a real database, and go through those flows again before going live.
+- `npm test`: the rules on their own (money, bank disputes, webhook signatures, contact details, upload safety). A few seconds, nothing else needed.
+- `npm run build`, then `npm run test:flows`: the built site's main flows, about a minute. `tests/flows/setup.ts` starts the site twice, on two new databases named `teacheron_test_…` (removed afterwards; the everyday database isn't touched), with stand-ins for Stripe and Resend. Needs a MongoDB replica set: the local one, or `TEST_MONGODB_URI`. `KEEP_LOGS=1` keeps the servers' logs.
+
+Not covered: real Stripe, Razorpay, email and Google / Facebook / Apple sign-in, video and sound in the live class, and clicking through the pages. Check those by hand. `npm run db:status` and `GET /api/health` check a real database.
