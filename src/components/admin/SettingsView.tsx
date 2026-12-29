@@ -261,7 +261,7 @@ function SettingsInner() {
               title="Booking policy"
               description={
                 <>
-                  Applies to every booking, including ones already confirmed — refunds and reschedule limits are checked against the policy in force when the action happens.{" "}
+                  Applies to new bookings. Lessons already booked keep the policy they were booked under; only the no-show grace period and the meeting link time change for them too.{" "}
                   {deviations ? `${pluralize(deviations, "value")} differ from the launch defaults.` : "All values match the launch defaults."}
                 </>
               }
@@ -340,7 +340,7 @@ function SettingsInner() {
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={`Save ${pluralize(changed.length, "policy change")}?`}
-        description="The new policy applies immediately to every booking, including confirmed ones."
+        description="New bookings use the new policy. Lessons already booked keep theirs, except the no-show grace period and the meeting link time."
         confirmLabel="Save policy"
         onConfirm={confirm}
       >

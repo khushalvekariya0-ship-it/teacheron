@@ -3,6 +3,7 @@
  * ("cents": paise for ₹, cents for $, pence for £), with the currency stored next to them (src/lib/money.ts).
  * Timestamps are ISO-8601 strings in UTC; convert to the viewer's time zone only when rendering.
  */
+import type { BookingTerms } from "./data/platform";
 import type { Currency } from "./money";
 
 /** The service that took a card / UPI payment ("demo": a test payment, no money moved; PAYMENTS_DEMO=1). */
@@ -467,6 +468,8 @@ export interface Booking {
   rescheduledFromId?: ID;
   /** How many times this lesson has been moved (carried across the reschedule chain). */
   rescheduleCount?: number;
+  /** The policy it was booked under (see termsOf in src/lib/booking.ts). Missing on lessons from before this was kept. */
+  policySnapshot?: BookingTerms;
   reviewId?: ID;
   idempotencyKey: string;
   history: BookingEvent[];

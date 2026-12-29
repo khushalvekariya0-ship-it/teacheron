@@ -1,6 +1,6 @@
 import type { Booking, Payment, Payout } from "@/lib/types";
 import type { BookingPolicy } from "@/lib/data/platform";
-import { endMs } from "@/lib/booking";
+import { endMs, termsOf } from "@/lib/booking";
 import { asCurrency, type Currency } from "@/lib/money";
 
 /*
@@ -22,7 +22,7 @@ export const isEarned = (b: Booking): boolean => EARNED_STATUSES.includes(b.stat
 
 /** Earned lessons become available for payout once the dispute window has passed. */
 export function isCleared(b: Booking, now: number, policy: BookingPolicy): boolean {
-  return endMs(b) + policy.disputeWindowDays * DAY_MS <= now;
+  return endMs(b) + termsOf(b, policy).disputeWindowDays * DAY_MS <= now;
 }
 
 /** How the row of a bank dispute (chargeback) starts, so lists can tell it from a refund. */

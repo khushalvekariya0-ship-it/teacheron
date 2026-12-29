@@ -130,7 +130,7 @@ const BOOKING: Record<string, Col> = {
   platformFeeCents: ["platform_fee_cents", "v"], discountCents: ["discount_cents", "v"], paymentStatus: ["payment_status", "v"],
   meetingUrl: ["meeting_url", "v", true], videoLink: ["video_link", "v", true], videoPasscode: ["video_passcode", "v", true], recordingUrl: ["recording_url", "v", true],
   locationNote: ["location_note", "v", true], notes: ["notes", "v", true],
-  rescheduledFromId: ["rescheduled_from_id", "v", true], rescheduleCount: ["reschedule_count", "v", true], reviewId: ["review_id", "v", true],
+  rescheduledFromId: ["rescheduled_from_id", "v", true], rescheduleCount: ["reschedule_count", "v", true], policySnapshot: ["policy_snapshot", "json", true], reviewId: ["review_id", "v", true],
   idempotencyKey: ["idempotency_key", "v"], history: ["history", "json"], createdAt: ["created_at", "ts"],
   reminded24hAt: ["reminded_24h_at", "ts", true], reminded1hAt: ["reminded_1h_at", "ts", true],
 };

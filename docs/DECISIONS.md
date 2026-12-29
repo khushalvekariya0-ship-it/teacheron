@@ -21,7 +21,7 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 | D13 | Unanswered booking requests | No expiry today | Proposed |
 | D14 | Matching weights and rules | Subject 30, grade 15, schedule 15, budget 15, location 10, experience 7, language 4, support 4 | Proposed |
 | D15 | Verification requirements | Badges only after completion; 2-year expiry | Proposed |
-| D16 | Policy changes vs existing bookings | Live policy applies to all bookings | Proposed |
+| D16 | Policy changes vs existing bookings | Each lesson keeps the policy it was booked under | Adopted |
 | D17 | Account deletion and retention | Hard delete in preview | Proposed |
 | D18 | Coupons | First-booking and minimum-spend rules; redemptions not returned | Proposed |
 | D19 | Rate limits for tutors | Profile $15–$500; applications $10–$500 | Proposed |
@@ -155,9 +155,7 @@ The preview build had to pick concrete behaviour for every rule. These are **def
 
 ## D16. Policy changes vs existing bookings
 
-**Current:** policy edits apply immediately to every booking, including ones already paid under the old terms.
-
-**Recommendation:** snapshot the policy and commission on each booking (`bookings.policySnapshot`) and apply changes to new bookings only.
+**Adopted:** each booking keeps the policy it was made under (`policySnapshot`, read through `termsOf` in `src/lib/booking.ts`) and its commission (`platformFeeCents`), also when it is moved. Policy edits apply to new bookings only. Two settings follow the current value for every lesson: the no-show grace period and when the meeting link appears. Lessons from before this was kept get the policy in force at the next policy edit.
 
 ## D17. Account deletion and data retention
 

@@ -72,6 +72,7 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 - [x] Lesson reminders, the day before and an hour before
 - [x] Card payments through Stripe, or Razorpay (card and UPI): held for requests, taken on acceptance, refunds with retries, paying again after a failure, checked webhooks (needs keys; the Stripe code hasn't taken a real payment yet)
 - [x] Study Credits (learner wallet), including the credit for a tutor no-show; free tutor switch after a paid trial
+- [x] Each lesson keeps the policy it was booked under ([D16](DECISIONS.md#d16-policy-changes-vs-existing-bookings)), and a lesson with an open dispute is closed only by the dispute's decision
 - [x] Bank disputes (chargebacks) reported by Stripe or Razorpay: the tutor's pay is held, staff are told, and the bank's decision is applied
 - [x] Local currencies; tutor plans and lead-credit packs that staff can edit; promo codes
 - [x] Tutor payouts sent by hand: what each tutor is owed, recording a payout, marking one failed
@@ -87,8 +88,6 @@ Setup and decisions for the site owner, not code. The full checklist is in [MONG
 - [ ] Bank disputes over Study Credits, plans or lead credits: recorded and staff are told, but the credits aren't taken back
 - [ ] Automatic renewal of tutor plans. A plan is paid a month at a time and nothing renews by itself
 - [ ] An earlier deadline for unanswered requests than the lesson's start time ([D13](DECISIONS.md#d13-unanswered-booking-requests))
-- [ ] Keep the policy a lesson was booked under; today a policy change also applies to existing bookings ([D16](DECISIONS.md#d16-policy-changes-vs-existing-bookings))
-- [ ] Staff can still move a disputed lesson to refunded or completed without going through the dispute's resolution
 - [ ] Text messages ([D22](DECISIONS.md#d22-sms-referrals-and-tax))
 - [ ] Two-way calendar sync
 

@@ -7,7 +7,7 @@ import type { Booking, BookingStatus, BookingType, Payment } from "@/lib/types";
 import type { BookingPolicy } from "@/lib/data/platform";
 import { useApp } from "@/lib/store";
 import { useFlag, useNow, useViewerTimezone } from "@/lib/store/hooks";
-import { availableTransitions, cancellationRefund, endMs, STATUS_META, meetingPlaceOf } from "@/lib/booking";
+import { availableTransitions, cancellationRefund, endMs, STATUS_META, meetingPlaceOf, termsOf } from "@/lib/booking";
 import { subjectName } from "@/lib/data/catalog";
 import { formatDateTime, formatDuration, formatTime, percentOf, pluralize, tzAbbrev } from "@/lib/format";
 import { CURRENCIES, asCurrency, formatMoney, fromDollarSetting } from "@/lib/money";
@@ -590,7 +590,7 @@ function consequence(b: Booking, to: BookingStatus, now: number, policy: Booking
 
 function BookingActions({ booking: b }: { booking: Booking }) {
   const transition = useApp((s) => s.transitionBooking);
-  const policy = useApp((s) => s.policy);
+  const policy = termsOf(b, useApp((s) => s.policy));
   const payments = useApp((s) => s.payments);
   const disputes = useApp((s) => s.disputes);
   const { can } = useStaff();
@@ -601,7 +601,8 @@ function BookingActions({ booking: b }: { booking: Booking }) {
   const openDispute = disputes.find((d) => d.bookingId === b.id && isDisputeOpen(d));
   const refunded = refundedCents(payments.filter((p) => p.bookingId === b.id));
   // Disputed lessons are refunded only through a dispute decision; with an open dispute, everything goes through it.
-  const shown = b.status === "disputed" && openDispute ? [] : availableTransitions(b, "admin", now, policy).filter((to) => !(b.status === "disputed" && to === "refunded"));
+  // Staff who can't see disputes can't tell whether one is open, so they get no shortcut either.
+  const shown = b.status === "disputed" && (openDispute || !can("disputes.manage")) ? [] : availableTransitions(b, "admin", now, policy).filter((to) => !(b.status === "disputed" && to === "refunded"));
   const movesMoney = (to: BookingStatus) => transitionRefund(b, to, now, policy).cents > 0;
   const lacksRefund = !can("payments.refund") && shown.some(movesMoney);
 

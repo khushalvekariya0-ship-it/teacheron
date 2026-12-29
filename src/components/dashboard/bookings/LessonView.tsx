@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarX2, Lock, MessageSquare } from "lucide-react";
 import type { Booking, User } from "@/lib/types";
-import { availableTransitions, openRescheduleRequest, openTutorMove, seriesOf, startMs, STATUS_META } from "@/lib/booking";
+import { availableTransitions, openRescheduleRequest, openTutorMove, seriesOf, startMs, STATUS_META, termsOf } from "@/lib/booking";
 import { actorFor, canViewBooking } from "@/lib/permissions";
 import { useApp } from "@/lib/store";
 import { useNow, useSession, useViewerTimezone } from "@/lib/store/hooks";
@@ -77,7 +77,7 @@ function Lesson({ booking: b, me }: { booking: Booking; me: User }) {
   const router = useRouter();
   const now = useNow(15_000);
   const tz = useViewerTimezone();
-  const policy = useApp((s) => s.policy);
+  const policy = termsOf(b, useApp((s) => s.policy));
   const bookings = useApp((s) => s.bookings);
   const users = useApp((s) => s.users);
   const conversations = useApp((s) => s.conversations);

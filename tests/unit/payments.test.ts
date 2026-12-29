@@ -1,8 +1,8 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { cancellationRefund } from "@/lib/booking";
-import { DEFAULT_POLICY } from "@/lib/data/platform";
-import { lessonPayoutCents } from "@/lib/earnings";
+import { cancellationRefund, canTransition } from "@/lib/booking";
+import { bookingTerms, DEFAULT_POLICY } from "@/lib/data/platform";
+import { isCleared, lessonPayoutCents } from "@/lib/earnings";
 import type { Booking, Payment } from "@/lib/types";
 import { razorpayChargeback, stripeChargeback } from "@/server/chargebacks";
 import { validStripeWebhook } from "@/server/stripe";
@@ -18,6 +18,18 @@ describe("money", () => {
     expect(cancellationRefund(lesson(free + 1), "booker", NOW).refundCents).toBe(4000);
     expect(cancellationRefund(lesson(free - 1), "booker", NOW).refundCents).toBe((4000 * late) / 100);
     expect(cancellationRefund(lesson(1), "tutor", NOW).refundCents).toBe(4000);
+  });
+
+  it("keeps a lesson under the policy it was booked with", () => {
+    const now = { ...DEFAULT_POLICY, freeCancellationHours: 72, lateCancellationRefundPercent: 0, maxReschedulesPerBooking: 0, disputeWindowDays: 30 };
+    const old = { status: "confirmed" as const, policySnapshot: bookingTerms(DEFAULT_POLICY) };
+    expect(cancellationRefund(lesson(48, old), "booker", NOW, now).refundCents).toBe(4000);
+    expect(cancellationRefund(lesson(1, old), "booker", NOW, now).refundCents).toBe(2000);
+    expect(cancellationRefund(lesson(48, { status: "confirmed" }), "booker", NOW, now).refundCents).toBe(0);
+    expect(canTransition(lesson(48, old), "rescheduled", "booker", NOW, now).ok).toBe(true);
+    expect(canTransition(lesson(48, { status: "confirmed" }), "rescheduled", "booker", NOW, now).ok).toBe(false);
+    expect(isCleared(lesson(-10 * 24, old), NOW, now)).toBe(true);
+    expect(isCleared(lesson(-10 * 24), NOW, now)).toBe(false);
   });
 
   it("owes the tutor the price less the fee and refunds, never less than nothing", () => {

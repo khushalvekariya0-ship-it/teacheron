@@ -5,7 +5,7 @@ import { ArrowDownToLine, Banknote, CalendarClock, CircleDollarSign, Clock3, Cre
 import type { Booking, Payout } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useNow, useViewerTimezone } from "@/lib/store/hooks";
-import { endMs } from "@/lib/booking";
+import { endMs, termsOf } from "@/lib/booking";
 import { formatDate } from "@/lib/format";
 import { CURRENCIES, asCurrency, formatMoney, formatSums, type Currency } from "@/lib/money";
 import { subjectName } from "@/lib/data/catalog";
@@ -85,7 +85,7 @@ export function EarningsView() {
       const base = { booking: b, currency: asCurrency(b.currency), learner: nameOf(learnerIdOf(b)), gross: grossCents(b), fee: b.platformFeeCents, refund };
       if (isEarned(b)) {
         const cleared = isCleared(b, now, policy);
-        out.push({ ...base, net: keptCents(b, payments), status: cleared ? "available" : "clearing", clearsAt: endMs(b) + policy.disputeWindowDays * DAY_MS });
+        out.push({ ...base, net: keptCents(b, payments), status: cleared ? "available" : "clearing", clearsAt: endMs(b) + termsOf(b, policy).disputeWindowDays * DAY_MS });
       } else if ((b.status === "confirmed" || b.status === "in_progress") && b.paymentStatus === "paid") {
         out.push({ ...base, net: keptCents(b, payments), status: "upcoming" });
       } else if (b.status === "disputed") {

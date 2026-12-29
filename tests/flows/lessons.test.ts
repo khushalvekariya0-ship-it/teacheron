@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, inject, it } from "vitest";
-import { at, book, lesson, moveLesson, newAdmin, newTutor, Person, runJobs, signUp, upload } from "./people";
+import { at, book, database, lesson, moveLesson, newAdmin, newTutor, Person, runJobs, signUp, upload } from "./people";
 
 const site = inject("demo");
 const HOUR = 3_600_000;
@@ -101,8 +101,30 @@ describe("a parent, a child and a tutor", () => {
     await parent.must("openDispute", id, "service_issue", "The lesson ended twenty minutes early and we didn't finish.", []);
     const d = ((await admin.refresh()).disputes as { id: string; bookingId: string }[]).find((x) => x.bookingId === id)!;
     expect((await parent.act("resolveDispute", d.id, "full_refund", 0, "I decide this myself")).ok).toBe(false);
+    // Only the decision closes it: no shortcut past an open dispute.
+    for (const to of ["completed", "refunded"]) expect((await admin.act("transitionBooking", id, to)).ok, to).toBe(false);
+    expect(await parent.booking(id)).toMatchObject({ status: "disputed" });
     await admin.must("resolveDispute", d.id, "partial_refund", 1000, "Twenty minutes were missed.");
     expect(await parent.booking(id)).toMatchObject({ status: "completed", paymentStatus: "partially_refunded" });
+  });
+
+  it("keeps booked lessons under their own policy when the policy changes", async () => {
+    const [kept, older] = [await confirmed(14), await confirmed(15)];
+    // One from before the policy was kept with each lesson.
+    await (await database(site)).collection("bookings").updateOne({ id: older }, { $unset: { policy_snapshot: "" } });
+    const { lateCancellationRefundPercent: before } = (await admin.refresh()).policy as { lateCancellationRefundPercent: number };
+    expect(before).toBe(50);
+    await admin.must("updatePolicy", { lateCancellationRefundPercent: 0 });
+    try {
+      const booked = await confirmed(16);
+      for (const [id, status] of [[kept, "partially_refunded"], [older, "partially_refunded"], [booked, "paid"]]) {
+        await moveLesson(site, id, Date.now() + 2 * HOUR + [kept, older, booked].indexOf(id) * 2 * HOUR);
+        await parent.must("transitionBooking", id, "cancelled_by_student");
+        expect(await parent.booking(id)).toMatchObject({ status: "cancelled_by_student", paymentStatus: status });
+      }
+    } finally {
+      await admin.must("updatePolicy", { lateCancellationRefundPercent: before });
+    }
   });
 
   it("keeps staff tools for staff, and signs out a suspended account", async () => {

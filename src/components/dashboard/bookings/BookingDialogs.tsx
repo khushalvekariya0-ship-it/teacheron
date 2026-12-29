@@ -4,7 +4,7 @@ import * as React from "react";
 import { CalendarClock, Info, Repeat } from "lucide-react";
 import type { Booking, BookingStatus, Tutor } from "@/lib/types";
 import type { Actor } from "@/lib/booking";
-import { cancellationRefund, lateMoveStart, lateToReschedule, policySummary } from "@/lib/booking";
+import { cancellationRefund, lateMoveStart, lateToReschedule, policySummary, termsOf } from "@/lib/booking";
 import { useApp } from "@/lib/store";
 import { useNow, useViewerTimezone } from "@/lib/store/hooks";
 import { formatDateTime, percentOf } from "@/lib/format";
@@ -60,7 +60,7 @@ export function DeclineDialog({ booking, open, onOpenChange, counterpart }: { bo
 
 export function CancelDialog({ booking, actor, open, onOpenChange, counterpart, now }: { booking: Booking; actor: Actor; open: boolean; onOpenChange: (o: boolean) => void; counterpart: string; now: number }) {
   const transition = useApp((s) => s.transitionBooking);
-  const policy = useApp((s) => s.policy);
+  const policy = termsOf(booking, useApp((s) => s.policy));
   const payments = useApp((s) => s.payments);
   const [note, setNote] = React.useState("");
   // Lessons paid with Study Credits are refunded to the wallet, not to a card.
@@ -208,7 +208,7 @@ export function RescheduleDialog({
   const reschedule = useApp((s) => s.rescheduleBooking);
   const requestReschedule = useApp((s) => s.requestReschedule);
   const suggestTime = useApp((s) => s.suggestRescheduleTime);
-  const policy = useApp((s) => s.policy);
+  const policy = termsOf(booking, useApp((s) => s.policy));
   const tz = useViewerTimezone();
   const [slot, setSlot] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -329,7 +329,7 @@ export function TransitionDialog({
   names: { tutor: string; learner: string };
 }) {
   const transition = useApp((s) => s.transitionBooking);
-  const policy = useApp((s) => s.policy);
+  const policy = termsOf(booking, useApp((s) => s.policy));
   const [note, setNote] = React.useState("");
   const paid = booking.priceCents - booking.discountCents;
   const captured = booking.paymentStatus === "paid";
@@ -349,7 +349,7 @@ export function TransitionDialog({
     },
     no_show_student: {
       title: "Report a student no-show?",
-      description: `Use this only if ${names.learner} didn't join within ${policy.noShowGraceMinutes} minutes of the start time. Student no-shows are refunded at ${policy.studentNoShowRefundPercent}%${captured && studentNoShowRefund > 0 ? ` (${money(studentNoShowRefund)})` : ""} under the current policy.`,
+      description: `Use this only if ${names.learner} didn't join within ${policy.noShowGraceMinutes} minutes of the start time. Student no-shows are refunded at ${policy.studentNoShowRefundPercent}%${captured && studentNoShowRefund > 0 ? ` (${money(studentNoShowRefund)})` : ""} under this lesson's policy.`,
       confirm: "Report no-show",
       success: "No-show reported",
       danger: true,

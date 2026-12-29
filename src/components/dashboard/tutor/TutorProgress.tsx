@@ -124,13 +124,16 @@ function StudentPanel({ student, tutorId, tutorSubjects }: { student: Learner; t
       <Card>
         <CardContent className="space-y-5">
           <div className="flex flex-wrap items-center gap-4">
-            <Avatar name={student.name} size="lg" />
-            <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-semibold tracking-tight text-ink">{student.name}</h2>
-              <p className="text-[13px] text-muted">
-                {student.guardian ? `Booked by parent ${student.guardian}` : student.accountRole === "parent" ? "Parent account" : "Student account"}
-                {nextLesson ? ` · next lesson ${formatDateTime(nextLesson.startUtc, tz)}` : ""}
-              </p>
+            {/* On a phone the subjects and the button go below, so the name keeps its room. */}
+            <div className="flex min-w-0 grow basis-72 items-center gap-4">
+              <Avatar name={student.name} size="lg" />
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-semibold tracking-tight text-ink">{student.name}</h2>
+                <p className="text-[13px] text-muted">
+                  {student.guardian ? `Booked by parent ${student.guardian}` : student.accountRole === "parent" ? "Parent account" : "Student account"}
+                  {nextLesson ? ` · next lesson ${formatDateTime(nextLesson.startUtc, tz)}` : ""}
+                </p>
+              </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {student.subjects.map((s) => (

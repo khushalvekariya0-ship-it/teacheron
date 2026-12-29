@@ -280,7 +280,10 @@ export const PLANS: Record<ActionName, Plan> = {
     await Promise.all([L.self(me), L.byId("reviews", [str(id)])]);
   },
   setFlag: self,
-  updatePolicy: self,
+  // Lessons booked before each one kept its policy (none are left after the first change).
+  updatePolicy: async (L, me) => {
+    await Promise.all([L.self(me), L.load("bookings", { policy_snapshot: null, status: { $nin: ["cancelled_by_student", "cancelled_by_tutor", "rescheduled", "refunded"] } })]);
+  },
   setPlatformFee: self,
   savePlan: self,
   // A plan tutors are on (any status) can't be removed.

@@ -8,6 +8,7 @@ import type {
 import {
   CREDITS_PER_APPLICATION, FREE_PLAN_ID, PAY_METHOD_LABEL, activePlanId, findPlan, packPrice, planPrice, starterPlan, studyPackAmount,
   type BookingPolicy, type CreditPack, type Plan, type PlatformCurrency,
+  bookingTerms,
 } from "@/lib/data/platform";
 import { asCurrency, budgetLimits, currencyForCountry, CURRENCIES, formatMoney, fromDollarSetting, isCurrency, rateProblem, trialPriceMax, type Currency } from "@/lib/money";
 import { SITE } from "@/lib/site";
@@ -18,7 +19,7 @@ import { APPEAL_REASON } from "@/lib/safety";
 import { inSection, notePath } from "@/lib/nav-sections";
 import { readContactSafety, rulesOf, type ContactSafety } from "@/lib/safety-settings";
 import { resolveLocation } from "@/lib/data/geo";
-import { askToRescheduleProblem, canSetMeetingPlace, canTransition, cancellationRefund, endMs, freeSwitchCredit, freeSwitchProblem, lateMoveStart, lateToReschedule, MAX_WEEKLY_LESSONS, MEETING_PLACE_MAX, meetingPlaceOf, openRescheduleRequest, openTutorMove, seriesOf, startMs, STATUS_META, type Actor } from "@/lib/booking";
+import { askToRescheduleProblem, canSetMeetingPlace, canTransition, cancellationRefund, endMs, freeSwitchCredit, freeSwitchProblem, lateMoveStart, lateToReschedule, MAX_WEEKLY_LESSONS, MEETING_PLACE_MAX, meetingPlaceOf, openRescheduleRequest, openTutorMove, seriesOf, startMs, STATUS_META, termsOf, type Actor } from "@/lib/booking";
 import { checkPasscode, parseRecordingLink, parseVideoLink, VIDEO_PROVIDER_LABEL } from "@/lib/video-link";
 import { actorFor, hasPermission } from "@/lib/permissions";
 import { STARTER_SUBJECTS, STARTER_SUBJECT_CATEGORIES, slugify, subjectName } from "@/lib/data/catalog";
@@ -847,8 +848,10 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
     const id = b.id;
     const check = canTransition(b, to, actor, Date.now(), get().policy);
     if (!check.ok) return fail(check.reason);
+    // With a report open, only its decision closes the lesson: otherwise the tutor would be paid while it waits.
+    if (b.status === "disputed" && get().disputes.some((d) => d.bookingId === id && !["resolved", "rejected"].includes(d.status))) return fail("This lesson has an open dispute. Resolve the dispute to close it.");
 
-    const policy = get().policy;
+    const policy = termsOf(b, get().policy);
     const paid = b.priceCents - b.discountCents;
     const captured = b.paymentStatus === "paid"; // money actually taken (vs. an authorization hold)
     // Never more than is left: money a bank already took back (a dispute) isn't returned a second time.
@@ -1292,6 +1295,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
           // Online lessons happen in the built-in classroom page.
           meetingUrl: input.mode === "online" ? `/classroom/${id}` : undefined,
           notes: input.notes ? maskContactInfo(input.notes).text : undefined,
+          policySnapshot: bookingTerms(get().policy),
           idempotencyKey: k === 0 ? input.idempotencyKey : `${input.idempotencyKey}_w${k + 1}`,
           history: [
             {
@@ -2495,7 +2499,7 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       const left = refundableCents(b);
       if (outcome !== "no_refund" && outcome !== "credit" && !hasPermission(r.data, "payments.refund")) return fail("Refunds require the payments.refund permission.");
       const disputeCurrency = asCurrency(b.currency);
-      const noShowCredit = fromDollarSetting(get().policy.tutorNoShowCreditCents, disputeCurrency);
+      const noShowCredit = fromDollarSetting(termsOf(b, get().policy).tutorNoShowCreditCents, disputeCurrency);
       const max = outcome === "credit" ? Math.max(b.priceCents - b.discountCents, noShowCredit) : left;
       if (!Number.isInteger(amountCents) || amountCents < 0 || (outcome !== "full_refund" && amountCents > max)) return fail(`${outcome === "credit" ? "Credit" : "Refund"} must be between ${formatMoney(0, disputeCurrency)} and ${formatMoney(max, disputeCurrency)}${outcome === "partial_refund" && left < b.priceCents - b.discountCents ? " (the rest was already refunded)" : ""}.`);
       if (outcome === "partial_refund" && amountCents === 0) return fail("Enter the amount to refund.");
@@ -2654,7 +2658,9 @@ export function createActions(get: () => DomainState, set: SetState, env: Domain
       if (!r.ok) return r;
       if (Object.values(patch).some((v) => typeof v !== "number" || v < 0 || !Number.isFinite(v))) return fail("Enter non-negative numbers.");
       if ((patch.lateCancellationRefundPercent ?? 0) > 100 || (patch.studentNoShowRefundPercent ?? 0) > 100 || (patch.tutorNoShowRefundPercent ?? 0) > 100) return fail("Refund percentages can't exceed 100%.");
-      set((s) => ({ policy: { ...s.policy, ...definedOnly(patch) } }));
+      // Lessons from before the policy was kept with each one: they stay under the policy that applied until now.
+      const until = bookingTerms(get().policy);
+      set((s) => ({ policy: { ...s.policy, ...definedOnly(patch) }, bookings: s.bookings.map((b) => (b.policySnapshot ? b : { ...b, policySnapshot: until })) }));
       audit("policy.update", "settings", "booking_policy", patch as AuditLog["meta"]);
       return ok(undefined);
     },

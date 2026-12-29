@@ -19,6 +19,19 @@ export interface BookingPolicy {
   meetingLinkVisibleMinutesBefore: number;
 }
 
+/**
+ * The part of the policy a lesson keeps from the day it was booked (Booking.policySnapshot). The no-show wait and
+ * when the meeting link appears aren't promises about money or notice: those always follow the current settings.
+ */
+export type BookingTerms = Omit<BookingPolicy, "noShowGraceMinutes" | "meetingLinkVisibleMinutesBefore">;
+
+export function bookingTerms(p: BookingPolicy): BookingTerms {
+  const { noShowGraceMinutes: _wait, meetingLinkVisibleMinutesBefore: _link, ...terms } = p;
+  void _wait;
+  void _link;
+  return terms;
+}
+
 export const DEFAULT_POLICY: BookingPolicy = {
   freeCancellationHours: 24,
   lateCancellationRefundPercent: 50,

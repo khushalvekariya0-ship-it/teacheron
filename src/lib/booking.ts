@@ -12,6 +12,9 @@ export type Actor = "booker" | "tutor" | "admin" | "system";
 
 type Rule = { actors: Actor[]; guard?: (b: Booking, now: number, p: BookingPolicy, actor: Actor) => string | null };
 
+/** The policy for one lesson: what it was booked under, whatever the settings say now. Safe to apply twice. */
+export const termsOf = (b: Pick<Booking, "policySnapshot">, current: BookingPolicy): BookingPolicy => (b.policySnapshot ? { ...current, ...b.policySnapshot } : current);
+
 const startMs = (b: Booking) => new Date(b.startUtc).getTime();
 const endMs = (b: Booking) => startMs(b) + b.durationMin * 60_000;
 
@@ -33,7 +36,7 @@ const canReschedule: Rule["guard"] = (b, now, p, actor) => {
 };
 
 /** Inside the platform's notice the person who booked can no longer move the lesson themselves. */
-export const lateToReschedule = (b: Booking, now: number, p: BookingPolicy) => now >= startMs(b) - p.rescheduleMinHours * 3_600_000;
+export const lateToReschedule = (b: Booking, now: number, p: BookingPolicy) => now >= startMs(b) - termsOf(b, p).rescheduleMinHours * 3_600_000;
 
 /**
  * The open request to move this lesson, or null: asked by the person who booked (inside the late window), or
@@ -59,7 +62,7 @@ export function askToRescheduleProblem(b: Booking, actor: Actor, now: number, p:
   if (actor !== "booker") return "Only the student or parent who booked can ask for a new time.";
   if (!["pending", "confirmed"].includes(b.status)) return "This lesson can't be moved.";
   if (now >= startMs(b)) return "This lesson has already started, so it can't be moved.";
-  if ((b.rescheduleCount ?? 0) >= p.maxReschedulesPerBooking) return "This lesson has reached the reschedule limit.";
+  if ((b.rescheduleCount ?? 0) >= termsOf(b, p).maxReschedulesPerBooking) return "This lesson has reached the reschedule limit.";
   const open = openRescheduleRequest(b, now);
   if (open) return open.byBooker ? "You've already asked for a new time: wait for the tutor's answer, or withdraw it first." : "Your tutor suggested another time: accept it or keep the current time first.";
   return null;
@@ -125,7 +128,7 @@ export function canTransition(b: Booking, to: BookingStatus, actor: Actor, now =
   const rule = TRANSITIONS[b.status][to];
   if (!rule) return { ok: false, reason: `A ${STATUS_META[b.status].label.toLowerCase()} booking cannot become ${STATUS_META[to].label.toLowerCase()}.` };
   if (!rule.actors.includes(actor)) return { ok: false, reason: "You don't have permission to make this change." };
-  const guard = rule.guard?.(b, now, policy, actor);
+  const guard = rule.guard?.(b, now, termsOf(b, policy), actor);
   return guard ? { ok: false, reason: guard } : { ok: true };
 }
 
@@ -143,11 +146,12 @@ const freeHours = (b: Pick<Booking, "type">, p: BookingPolicy) => (b.type === "t
  */
 export function lateMoveStart(b: Booking, now: number, p: BookingPolicy): string | null {
   if (b.status !== "confirmed" || b.priceCents - b.discountCents <= 0) return null;
-  return b.history[0]?.lateMoveFromUtc ?? (now > startMs(b) - freeHours(b, p) * 3_600_000 ? b.startUtc : null);
+  return b.history[0]?.lateMoveFromUtc ?? (now > startMs(b) - freeHours(b, termsOf(b, p)) * 3_600_000 ? b.startUtc : null);
 }
 
 /** Refund owed when a booking is cancelled, per policy. Returns integer cents. */
-export function cancellationRefund(b: Booking, by: "booker" | "tutor" | "admin", now = Date.now(), policy = DEFAULT_POLICY): { refundCents: number; rule: string } {
+export function cancellationRefund(b: Booking, by: "booker" | "tutor" | "admin", now = Date.now(), current = DEFAULT_POLICY): { refundCents: number; rule: string } {
+  const policy = termsOf(b, current);
   const paid = b.priceCents - b.discountCents;
   if (paid <= 0) return { refundCents: 0, rule: "Nothing was charged for this lesson." };
   if (by !== "booker") return { refundCents: paid, rule: "Cancelled by the tutor or platform — full refund." };

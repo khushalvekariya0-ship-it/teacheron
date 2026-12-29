@@ -6,7 +6,7 @@ import { BookOpen, Gavel, Lock, MessageSquare, Paperclip, ScrollText, SearchX, S
 import type { AuditLog, Booking, Dispute, DisputeStatus } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { useNow, useViewerTimezone } from "@/lib/store/hooks";
-import { STATUS_META } from "@/lib/booking";
+import { STATUS_META, termsOf } from "@/lib/booking";
 import { subjectName } from "@/lib/data/catalog";
 import { formatDateTime, formatDuration, pluralize, tzAbbrev } from "@/lib/format";
 import { asCurrency, formatMoney, fromDollarSetting, isCurrency, type Currency } from "@/lib/money";
@@ -534,7 +534,7 @@ function ResolutionSummary({ dispute: d, tz, currency }: { dispute: Dispute; tz:
 
 function ResolveDialog({ open, onOpenChange, dispute: d, booking: b, refunded }: { open: boolean; onOpenChange: (o: boolean) => void; dispute: Dispute; booking: Booking; refunded: number }) {
   const resolve = useApp((s) => s.resolveDispute);
-  const policy = useApp((s) => s.policy);
+  const policy = termsOf(b, useApp((s) => s.policy));
   const { can } = useStaff();
   const paid = bookingPaid(b);
   const currency = asCurrency(b.currency);

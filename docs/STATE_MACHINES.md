@@ -114,8 +114,8 @@ stateDiagram-v2
 | `no_show_tutor` | `disputed` | tutor | `withinDisputeWindow` | `openDispute` only |
 | `payment_failed` | `pending` | booker | — | `transitionBooking` ("Retry payment") |
 | `payment_failed` | `cancelled_by_student` | booker, system | — | `transitionBooking` |
-| `disputed` | `refunded` | admin | — | `resolveDispute` (full/partial refund); also reachable via `transitionBooking` |
-| `disputed` | `completed` | admin | — | `resolveDispute` (credit/no refund); also reachable via `transitionBooking` |
+| `disputed` | `refunded` | admin | — | `resolveDispute` (full refund) only |
+| `disputed` | `completed` | admin | — | `resolveDispute` (partial refund, credit or no refund). `transitionBooking` refuses while a dispute is open |
 
 Terminal states: `cancelled_by_student`, `cancelled_by_tutor`, `rescheduled`, `refunded`. Calendar-blocking states (`BLOCKING_STATUSES`): `pending`, `confirmed`, `in_progress`.
 
@@ -159,7 +159,7 @@ Terminal states: `cancelled_by_student`, `cancelled_by_tutor`, `rescheduled`, `r
 
 1. **Unanswered requests.** A `pending` booking that reaches its start time has no outgoing transition (`confirmed` requires `beforeStart`; `system` is not an allowed actor for cancellation). Add a `system` expiry edge (e.g. `pending → cancelled_by_tutor` with note "Request expired", or a dedicated `expired` status) at the earlier of start time and a response deadline, releasing the authorization.
 2. **Reschedule limit across chains.** The count only looks one link back (`rescheduledFromId ? 1 : 0`), so a chain A → B → C → … never reaches the limit of 2. Production stores a cumulative `rescheduleCount` on the booking (see schema).
-3. **Staff shortcuts.** `transitionBooking` lets an admin move `disputed → refunded/completed` and `no_show_tutor → refunded` without a dispute resolution or refund record. Production routes these through `resolveDispute` / the refunds service only.
+3. **Staff shortcuts.** `transitionBooking` lets an admin move `no_show_tutor → refunded` without a refund record. (A lesson with an open dispute can only be closed by `resolveDispute`.)
 4. **Retry payment.** `payment_failed → pending` does not re-authorize (the preview leaves `paymentStatus: failed`). Production creates a new PaymentIntent before moving to `pending`.
 5. **Policy fields.** `studentNoShowRefundPercent`, `tutorNoShowRefundPercent` and `tutorNoShowCreditCents` are defined but the store hard-codes 0 % / 100 % and never grants the credit.
 6. **Availability re-check.** `createBooking` re-checks notice, alignment, length and overlaps but not that the start falls inside the tutor's weekly windows or outside blocked exception days. Production validates against `generateSlots` output.
